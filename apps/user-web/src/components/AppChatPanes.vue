@@ -9,6 +9,7 @@ import AppChatPane from './AppChatPane.vue'
 
 defineProps<{
   panes: ChatRuntimePane[]
+  serverRunningSessionIds: ReadonlySet<string>
   activeKey: string
   codeStateFor: (key: string) => CodePaneState
   userId?: string
@@ -37,6 +38,7 @@ defineProps<{
   >
     <AppChatPane
       :pane="pane"
+      :server-run-unattached="Boolean(pane.sessionId && serverRunningSessionIds.has(pane.sessionId) && !pane.running && !pane.foreignRun)"
       :code-state="codeStateFor(pane.key)"
       :active="pane.key === activeKey"
       :user-id="userId"
@@ -76,6 +78,7 @@ defineProps<{
       @open-desktop-tool="actions.openDesktopTool($event)"
       @open-desktop-file-tab="actions.openDesktopFileTab($event)"
       @open-desktop-diff-tab="(path, changes) => actions.openDesktopDiffTab(path, changes)"
+      @open-desktop-preview-tab="actions.openDesktopPreviewTab($event)"
       @code-workspace-change="actions.codeWorkspaceChange()"
       @review-code-changes="(changes, path) => actions.reviewCodeChanges(changes, path)"
       @open-code-file="actions.openCodeFile($event)"

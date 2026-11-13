@@ -7,6 +7,7 @@ import CodeTaskChangeCard from '../code/CodeTaskChangeCard.vue'
 import LocalBrowserInterventionPrompt from '../execution/LocalBrowserInterventionPrompt.vue'
 import { ensureMessageExecutionV3 } from '../../features/execution-v3/stores/messageExecution'
 import { visibleAnswerArtifacts } from '../../features/execution-v3/domain/artifactVisibility'
+import { withoutCodeChangeArtifacts } from './codeChangeArtifacts'
 import { normalizeAssistantContent } from '../../utils/assistantMarkdown'
 import type { ArtifactItem } from '../../features/execution-v3/domain/delivery'
 import type { DshCodeSession, DshTaskChangeSet } from '../../platform/types'
@@ -17,6 +18,7 @@ import type { BrowserAssistanceHandoff } from '../../composables/browser/useBrow
 const props = defineProps<{
   message: ChatMessage
   live: boolean
+  connectionLostAt?: number
   codeSession?: DshCodeSession | null
   locale: Locale
   evidenceVisible: boolean
@@ -48,8 +50,17 @@ const emit = defineEmits<{
 const store = computed(() => ensureMessageExecutionV3(props.message))
 const artifactPaths = computed(() => {
   const state = store.value.state
-  return visibleAnswerArtifacts(state.artifacts, state.runStatus)
-    .map(item => item.object_path || '').filter(Boolean)
+  const artifacts = withoutCodeChangeArtifacts(visibleAnswerArtifacts(state.artifacts, state.runStatus), props.codeSession ? props.message._codeChanges : undefined)
+  const references: Record<string, string> = {}
+  const names = new Map<string, string | null>()
+  for (const item of artifacts) {
+    const key = item.object_path || item.id
+    if (!key) continue
+    if (item.object_path) references[item.object_path] = key
+    if (item.filename) names.set(item.filename, names.has(item.filename) ? null : key)
+  }
+  for (const [name, key] of names) if (key) references[name] = key
+  return references
 })
 
 function isPlainAssistantText(content: string): boolean {
@@ -65,6 +76,7 @@ function isPlainAssistantText(content: string): boolean {
     <ExecutionViewV3
       :store="store"
       :live="live"
+      :connection-lost-at="connectionLostAt"
       @resolve-permission="(requestId, decision) => emit('resolve-permission', requestId, decision)"
     />
   </div>
@@ -107,6 +119,7 @@ function isPlainAssistantText(content: string): boolean {
   <div class="mt-3">
     <ArtifactList
       :store="store"
+      :code-changes="codeSession ? message._codeChanges : undefined"
       @open="emit('artifact-open', $event)"
       @edit="emit('artifact-edit', $event)"
       @export="emit('artifact-export', $event)"

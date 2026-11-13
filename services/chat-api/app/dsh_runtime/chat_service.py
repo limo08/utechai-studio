@@ -38,6 +38,7 @@ from app.dsh_runtime.session_access import (
 from app.dsh_runtime.temporal_context import build_temporal_context
 from app.dsh_runtime.turn_cancellation import TurnCancellationCoordinator
 from app.dsh_runtime.turn_runner import DshTurnRunner
+from app.dsh_runtime.plugin_command_runner import PluginCommandRunner
 from app.dsh_runtime.turn_finalization import TurnStateFinalizer
 from app.dsh_runtime.turn_recovery import TurnTerminalRecovery
 from app.enterprise_capabilities.evidence import ExecutionEvidenceRepository
@@ -60,6 +61,7 @@ class ConversationBusyError(RuntimeError):
 # The POST stream's producer wait reauthorizes at least this often even while
 # the live queue is idle (one-second monotonic authorization timer, plan L48).
 _STREAM_AUTH_RECHECK_SECONDS = 1.0
+STREAM_HEARTBEAT_SECONDS = 10.0
 
 
 def _access_revoked_ndjson_line(session_id: str) -> str:
@@ -117,6 +119,10 @@ class DshChatService:
             authoritative_deliveries=authoritative_deliveries,
             plugin_invocations=PluginInvocationRecorder(),
         )
+        self._plugin_command_runner = PluginCommandRunner(
+            gateway=gateway, conversations=conversations, bindings=bindings,
+            events=events, turn_events=turn_events,
+        )
         self._tasks: dict[str, asyncio.Task[str]] = {}
         self._turn_outcomes: dict[str, str] = {}
         self._live_streams: dict[str, LiveTurnStream] = {}
@@ -158,6 +164,7 @@ class DshChatService:
         language_name: str | None = None,
         selected_writing_skill_id: str | None = None,
         selected_skill_id: str | None = None,
+        selected_command_id: str | None = None,
     ) -> PreparedTurn:
         if self._topic_admission is None:
             raise RuntimeError("topic admission is not configured")
@@ -184,6 +191,8 @@ class DshChatService:
             turn_context["selected_writing_skill_id"] = str(selected_writing_skill_id)
         if selected_skill_id:
             turn_context["selected_skill_id"] = str(selected_skill_id)
+        if selected_command_id:
+            turn_context["selected_command_id"] = str(selected_command_id)
         # Server-built turn metadata (plan todo 14): the turn's initiator is
         # recorded here — never copied from ChatRequest — and travels with the
         # claimed turn (claim_turn) for the approval stamp and the
@@ -325,6 +334,7 @@ class DshChatService:
                     user_id=user_id,
                     model_instance_id=sync_model_id,
                     selected_skill_id=selected_skill_id,
+                    selected_command_id=selected_command_id,
                 )).binding
             except BindingReplacementConflict as exc:
                 raise ConversationBusyError(
@@ -465,7 +475,10 @@ class DshChatService:
                 live_stream,
             )
         task = asyncio.create_task(
-            self._turn_runner.run(
+            self._plugin_command_runner.run(
+                binding=claimed, message_id=message_id, text=text,
+                selected_command_id=selected_command_id, live_stream=live_stream,
+            ) if selected_command_id else self._turn_runner.run(
                 binding=claimed,
                 message_id=message_id,
                 request_id=request_id,
@@ -535,6 +548,7 @@ class DshChatService:
         authorizer = SessionReadAuthorizer(get_db())
         send_lock = asyncio.Lock()
         pending_event: asyncio.Task[dict[str, Any]] | None = None
+        last_write = asyncio.get_running_loop().time()
         try:
             events = live_stream.events().__aiter__()
             while True:
@@ -570,6 +584,10 @@ class DshChatService:
                         row.setdefault("session_id", turn.conversation_id)
                         row.setdefault("task_id", turn.conversation_id)
                         yield json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n"
+                        last_write = asyncio.get_running_loop().time()
+                    elif asyncio.get_running_loop().time() - last_write >= STREAM_HEARTBEAT_SECONDS:
+                        yield "\n"
+                        last_write = asyncio.get_running_loop().time()
         finally:
             if pending_event is not None:
                 pending_event.cancel()
@@ -610,6 +628,17 @@ class DshChatService:
             (row for row in reversed(all_rows) if row.get("type") in {"run.completed", "run.failed", "run.cancelled"}),
             None,
         )
+        binding_status = str(((binding or {}).get("active_turn") or {}).get("status") or "")
+        if terminal is None and binding_status in {"completed", "failed", "cancelled"}:
+            from app.dsh_runtime.conversation.terminal_projection import terminal_event
+
+            await self._conversations.ensure_assistant_terminal(
+                message_id=message_id, tenant_id=tenant_id, status=binding_status,
+            )
+            synthesized = terminal_event(message_id, binding_status, all_rows)
+            terminal = synthesized
+            if int(synthesized["stream_seq"]) > after_cursor:
+                rows.append(synthesized)
         next_cursor = max(
             [after_cursor, *[int(row.get("stream_seq_end") or row.get("stream_seq") or 0) for row in rows]]
         )

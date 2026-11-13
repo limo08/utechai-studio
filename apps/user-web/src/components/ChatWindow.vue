@@ -8,12 +8,15 @@ import CodeDraftContextBar from './code/CodeDraftContextBar.vue'
 import CodePermissionPicker from './code/CodePermissionPicker.vue'
 import ChatComposer from './chat/ChatComposer.vue'
 import DocumentEditorDialog from './chat/DocumentEditorDialog.vue'
+import ChatFilePreviewPanel from './chat/ChatFilePreviewPanel.vue'
 import UserMessageContent from './chat/UserMessageContent.vue'
 import AssistantMessageBody from './chat/AssistantMessageBody.vue'
 import ChatTurnInterruptions from './chat/ChatTurnInterruptions.vue'
 import AssistantImagePreview from './chat/AssistantImagePreview.vue'
-import type { PendingDocument } from './chat/types'
+import type { DocumentInfo, PendingDocument } from './chat/types'
 import { useDocumentEditors } from './chat/useDocumentEditors'
+import { useChatFilePreview } from './chat/useChatFilePreview'
+import { useAgentPresentation } from './chat/useAgentPresentation'
 import { useAuthoritativeMessages } from './chat/useAuthoritativeMessages'
 import PromptGuidePanel from './chat/PromptGuidePanel.vue'
 import { usePromptGuide } from './chat/usePromptGuide'
@@ -23,7 +26,7 @@ import KnowledgeSourceViewer from './execution/KnowledgeSourceViewer.vue'
 import { resolvePermission } from '../composables/useChatStream'
 import { useDshToolApprovals } from '../composables/useDshToolApprovals'
 import { useUserQuestions } from '../composables/useUserQuestions'
-import { useLocale } from '../composables/i18n'
+import { t, useLocale } from '../composables/i18n'
 import { useChatModels } from '../composables/useChatModels'
 import { useBrowserWorkspace } from '../composables/browser/useBrowserWorkspace'
 import type { ExecutionStoreV3 } from '../features/execution-v3/stores/executionStore'
@@ -63,6 +66,7 @@ const props = defineProps<{
   authToken?: string
   active: boolean
   running?: boolean
+  serverRunUnattached?: boolean
   foreignRun?: ForeignRun | null
   foreignRunFinished?: boolean
   refreshingSession?: boolean
@@ -118,6 +122,12 @@ const props = defineProps<{
 }>()
 
 const { locale } = useLocale()
+const { welcomeTitle } = useAgentPresentation({
+  token: () => props.authToken,
+  tenantId: () => props.mainId,
+  sessionId: () => props.sessionId,
+  locale,
+})
 const allowCode = computed(() => props.agentPolicy?.capabilities.code_generation !== false)
 const allowBrowser = computed(() => props.agentPolicy?.capabilities.browser_automation !== false)
 const allowKnowledge = computed(() => props.agentPolicy?.capabilities.internal_knowledge !== false)
@@ -151,6 +161,7 @@ const emit = defineEmits<{
   (e: 'close-desktop-tool', id: string): void
   (e: 'open-desktop-tool', kind: DesktopToolLauncherKind): void
   (e: 'open-desktop-file-tab', path: string): void
+  (e: 'open-desktop-preview-tab', document: DocumentInfo): void
   (e: 'open-desktop-diff-tab', path: string, changes?: DshTaskChangeSet): void
   (e: 'code-workspace-change'): void
   (e: 'review-code-changes', changes: DshTaskChangeSet, path?: string): void
@@ -243,7 +254,7 @@ const {
 })
 const desktopActiveTab = computed(() => (props.desktopToolTabs || []).find(tab => tab.id === props.desktopActiveTool) || null)
 watch(() => desktopActiveTab.value?.kind, kind => {
-  isPreviewExpanded.value = kind === 'browser'
+  isPreviewExpanded.value = kind === 'browser' || kind === 'preview'
 })
 const desktopCodePanelMode = computed<ProjectPanelMode | null>(() => {
   const mode = desktopActiveTab.value?.kind
@@ -263,6 +274,27 @@ const {
   openHtmlPreview, closePresentationEditor, onPresentationExported,
   downloadDocument, confirmPresentationPreview, regenerateDocument,
 } = useDocumentEditors({ messages, getUserId: () => props.userId, debugEnabled })
+const filePreview = useChatFilePreview(() => props.sessionId, () => props.userId, () => props.authToken)
+const activePreviewTab = computed(() => desktopActiveTab.value?.kind === 'preview' ? desktopActiveTab.value : null)
+watch(() => activePreviewTab.value?.id, id => {
+  if (!id) return
+  const document = activePreviewTab.value?.resource?.document
+  if (document) filePreview.show(document)
+})
+function openDocumentPreview(document: DocumentInfo) {
+  if (capabilities.embeddedBrowser) {
+    emit('open-desktop-preview-tab', document)
+    isPreviewExpanded.value = true
+  } else filePreview.show(document)
+}
+function closeDocumentPreview() {
+  if (filePreview.pending.value) {
+    filePreview.close()
+    const document = activePreviewTab.value?.resource?.document
+    if (document) filePreview.show(document)
+  } else if (activePreviewTab.value) emit('close-desktop-tool', activePreviewTab.value.id)
+  else filePreview.close()
+}
 const {
   showScrollButton, stickyState, stickyAssistantMsgId,
   stickyNeedsInitialAlign, markUserScrollIntent, recomputeStickyTurnMinHeight,
@@ -322,7 +354,7 @@ const {
   downloadMessageArtifact,
 } = useChatArtifactActions({
   downloadDocument, openDocumentEditor, openPresentationEditor,
-  confirmPresentationPreview, openHtmlPreview,
+  confirmPresentationPreview, openHtmlPreview, openFilePreview: openDocumentPreview,
 })
 
 function openImagePreview(src?: string, alt?: string) {
@@ -355,7 +387,7 @@ useChatWindowLifecycle({
   <BrowserWorkspace
     :active="props.active"
     :enabled="allowBrowser"
-    :open="isPreviewExpanded"
+    :open="isPreviewExpanded && !filePreview.pending.value"
     :tabs="props.desktopToolTabs || []"
     :active-tool="props.desktopActiveTool"
     :active-kind="desktopActiveTab?.kind"
@@ -369,10 +401,10 @@ useChatWindowLifecycle({
     @close-tab="emit('close-desktop-tool', $event)"
     @open-tab="emit('open-desktop-tool', $event)"
   >
-    <div class="relative flex h-full w-full overflow-hidden">
+    <div class="chat-file-workspace relative flex h-full w-full overflow-hidden">
     <!-- Main Chat Area -->
     <div 
-      class="relative flex h-full min-w-0 flex-1 flex-col"
+      class="chat-file-main relative flex h-full min-w-0 flex-1 flex-col"
     >
     <!-- T8: transient concurrent-send notice, in-flow at the top of the
          conversation (never covering messages, never a thread row). The store
@@ -386,7 +418,7 @@ useChatWindowLifecycle({
       leave-to-class="opacity-0 -translate-y-1"
     >
       <div
-        v-if="props.busyNotice"
+        v-if="props.busyNotice || props.serverRunUnattached"
         class="w-full max-w-4xl mx-auto px-4 md:px-6 pt-3 shrink-0"
         role="status"
         aria-live="polite"
@@ -397,7 +429,8 @@ useChatWindowLifecycle({
             <path d="M12 16v-4" />
             <path d="M12 8h.01" />
           </svg>
-          <span class="min-w-0">{{ props.busyNotice }}</span>
+          <span v-if="props.busyNotice" class="min-w-0">{{ props.busyNotice }}</span>
+          <span v-else class="min-w-0">{{ t('chat.server_run_unattached') }}</span>
         </div>
       </div>
     </Transition>
@@ -441,6 +474,7 @@ useChatWindowLifecycle({
               v-if="msg.role === 'assistant'"
               :message="msg"
               :live="isAssistantGenerating(idx, msg)"
+              :connection-lost-at="msg._connectionLostAt"
               :code-session="props.codeSession"
               :locale="locale"
               :intervention="idx === displayMessages.length - 1 ? activeIntervention : null"
@@ -472,6 +506,7 @@ useChatWindowLifecycle({
               :locale="locale"
               :session-id="props.sessionId"
               @image-preview="openImagePreview"
+              @document-preview="openDocumentPreview"
               @schedule="emit('schedule-message', $event)"
             />
           </div>
@@ -529,9 +564,10 @@ useChatWindowLifecycle({
         ref="composerRef"
         :active="props.active"
         :running="isLoading"
-        :blocked="Boolean(props.foreignRun || props.foreignRunFinished)"
+        :blocked="Boolean(props.foreignRun || props.foreignRunFinished || props.serverRunUnattached)"
         :stopping="Boolean(props.stopping)"
         :is-new-session-view="isNewSessionView"
+        :welcome-title="welcomeTitle"
         :chat-models="chatModels"
         :selected-model-id="selectedModelId"
         :model-selector-label="modelSelectorLabel"
@@ -545,6 +581,7 @@ useChatWindowLifecycle({
         @stop="emit('stop')"
         @select-model="selectChatModel"
         @image-preview="({ src, alt }) => openImagePreview(src, alt)"
+        @document-preview="filePreview.showPending"
         @knowledge-source="setKnowledgeSourceSummary"
       >
         <template #model-actions>
@@ -608,6 +645,25 @@ useChatWindowLifecycle({
       @open-file="emit('open-desktop-file-tab', $event)"
       @open-diff="(path, changes) => emit('open-desktop-diff-tab', path, changes)"
       @workspace-change="emit('code-workspace-change')"
+    />
+    <ChatFilePreviewPanel
+      :open="filePreview.open.value && (Boolean(filePreview.pending.value) || !capabilities.embeddedBrowser || Boolean(activePreviewTab))"
+      :embedded="Boolean(activePreviewTab) && !filePreview.pending.value"
+      :tabs="props.desktopToolTabs || []"
+      :active-tool="props.desktopActiveTool"
+      :available-tools="props.desktopAvailableTools || []"
+      :locale="locale === 'en' ? 'en' : 'zh'"
+      :document="filePreview.document.value"
+      :state="filePreview.state.value"
+      :text="filePreview.text.value"
+      :busy="filePreview.busy.value"
+      :error="filePreview.error.value"
+      @close="closeDocumentPreview"
+      @select-tab="emit('select-desktop-tool', $event)"
+      @close-tab="emit('close-desktop-tool', $event)"
+      @open-tab="emit('open-desktop-tool', $event)"
+      @retry="filePreview.refresh(true)"
+      @download="filePreview.pending.value ? filePreview.downloadPending() : filePreview.document.value && downloadDocument(filePreview.document.value)"
     />
     </div>
   <DocumentEditorDialog

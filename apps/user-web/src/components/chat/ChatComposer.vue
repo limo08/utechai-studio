@@ -26,6 +26,7 @@ const props = defineProps<{
   stopping?: boolean
   active: boolean
   isNewSessionView: boolean
+  welcomeTitle: string
   chatModels: ChatModelOption[]
   selectedModelId: string
   modelSelectorLabel: string
@@ -42,6 +43,7 @@ const emit = defineEmits<{
   (e: 'stop'): void
   (e: 'select-model', modelId: string): void
   (e: 'image-preview', payload: { src: string; alt: string }): void
+  (e: 'document-preview', document: PendingDocument): void
   (e: 'knowledge-source', source: KnowledgeSourceSummary): void
 }>()
 
@@ -83,7 +85,9 @@ const {
   onScroll: onSkillPickerScroll, selectShortcutSkill,
 } = useComposerSkillPicker({
   userId: () => props.userId, mainId: () => props.mainId,
-  allowSkills: () => props.allowSkills, running: () => props.running,
+  allowSkills: () => props.allowSkills,
+  allowPluginEntries: () => true,
+  running: () => props.running,
   input: userInput, inputElement: composerInputRef,
   pickerElement: () => skillPickerRef.value?.root,
   closeAttachmentMenu, resizeInput: autoResizeComposerInput,
@@ -265,13 +269,16 @@ async function sendMessage() {
   const hasSelectedSkill = !!selectedSkill.value
   if (!hasText && !hasImages && !hasDocuments && !hasSelectedSkill) return
 
-  const text = userInput.value
+  const rawText = userInput.value
   const knowledgeRefs = [...mentions.selected.value]
   mentions.close()
   mentions.selected.value = []
   const imageFiles = pendingImages.value.map((item) => item.file)
-  const documentFiles = pendingDocuments.value.map((item) => ({ file: item.file, kind: item.kind }))
+  const documentFiles = pendingDocuments.value.map((item) => ({ ...item }))
   const skill = selectedSkill.value
+  const text = skill?.entryKind === 'command'
+    ? `/${skill.name}${rawText.trim() ? ` ${rawText.trim()}` : ''}`
+    : rawText
   const knowledgeEnabled = knowledgeQaEnabled.value
   closeAttachmentMenu()
   userInput.value = ''
@@ -292,7 +299,7 @@ async function sendMessage() {
     selectedSkillId: skill?.id || undefined,
     modelId: props.selectedModelId || undefined,
     onRejected: () => {
-      userInput.value = userInput.value ? `${text}\n\n${userInput.value}` : text
+      userInput.value = userInput.value ? `${rawText}\n\n${userInput.value}` : rawText
       pendingImages.value.push(...imageFiles.map((file) => ({ file, previewUrl: URL.createObjectURL(file) })))
       pendingDocuments.value.push(...documentFiles)
       mentions.selected.value = [...knowledgeRefs, ...mentions.selected.value]
@@ -357,7 +364,7 @@ watch(() => props.allowKnowledge, (allowed) => {
   <input
     ref="documentInputRef"
     type="file"
-    accept=".pdf,.doc,.docx,.ppt,.pptx,.md,.txt,.xlsx,.xlsm,.csv,.tsv,.xls"
+    accept=".pdf,.doc,.docx,.ppt,.pptx,.md,.txt,.html,.htm,.xlsx,.xlsm,.csv,.tsv,.xls"
     multiple
     class="hidden"
     @change="onDocumentSelected"
@@ -370,13 +377,14 @@ watch(() => props.allowKnowledge, (allowed) => {
   >
     <div class="max-w-4xl mx-auto">
       <div v-if="isNewSessionView" class="mb-6 text-center text-4xl font-semibold text-slate-800">
-        {{ t('chat.welcome_title') }}
+        {{ welcomeTitle }}
       </div>
       <ComposerAttachmentPreviews
         :images="pendingImages"
         :documents="pendingDocuments"
         :doc-icon="docIcon"
         @image-preview="openPendingImagePreview"
+        @document-preview="emit('document-preview', $event)"
         @remove-image="removePendingImage"
         @remove-document="removePendingDocument"
       />

@@ -4,9 +4,9 @@ import { NIcon } from 'naive-ui'
 import {
   AlertCircleOutline,
   BulbOutline,
-  BuildOutline,
   ConstructOutline,
   DocumentOutline,
+  FlashOutline,
   GlobeOutline,
   LockClosedOutline,
   PeopleOutline,
@@ -14,6 +14,7 @@ import {
   SearchOutline,
   ShieldCheckmarkOutline,
   SparklesOutline,
+  TerminalOutline,
 } from '@vicons/ionicons5'
 
 const props = defineProps<{ category?: string; kind?: string }>()
@@ -32,7 +33,16 @@ const icons: Record<string, Component> = {
   repair: ConstructOutline,
   visual: SparklesOutline,
   skill: SparklesOutline,
-  tool: BuildOutline,
+  tool: FlashOutline,
+  'execution.v3.activity.call_tools': FlashOutline,
+  'execution.v3.activity.read_files': DocumentOutline,
+  'execution.v3.activity.edit_files': PencilOutline,
+  'execution.v3.activity.run_commands': TerminalOutline,
+  'execution.v3.activity.search_code': SearchOutline,
+  'execution.v3.activity.use_browser': GlobeOutline,
+  'execution.v3.activity.search_web': GlobeOutline,
+  'execution.v3.activity.install_skill': SparklesOutline,
+  'execution.v3.activity.update_plan': DocumentOutline,
   subagent: PeopleOutline,
   approval: LockClosedOutline,
   warning: AlertCircleOutline,
@@ -40,7 +50,7 @@ const icons: Record<string, Component> = {
   browser_handoff: LockClosedOutline,
 }
 
-const icon = computed(() => icons[String(props.category || props.kind || 'tool')] || BuildOutline)
+const icon = computed(() => icons[String(props.category || props.kind || 'tool')] || FlashOutline)
 </script>
 
 <template>

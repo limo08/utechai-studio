@@ -13,6 +13,8 @@ test('missing turn context normalizes to a complete automatic-retrieval scope', 
   assert.match(renderTurnContext(context), /language of the user's latest message/)
   assert.match(renderTurnContext(context), /including progress notes before tools/)
   assert.match(renderTurnContext(context), /MOVO file delivery policy/)
+  assert.match(renderTurnContext(context), /call present with only the completed files/)
+  assert.match(renderTurnContext(context), /Do not present probes, drafts, or temporary files/)
   assert.match(renderTurnContext(context), /Do not put object_path, sandbox: paths/)
   assert.match(renderTurnContext(context), /does not restrict ordinary public web links or Markdown image references/)
 })
@@ -69,7 +71,8 @@ test('runtime persona keeps short writing in DSH and uses semantic long-form rou
   assert.match(ASKAI_RUNTIME_PERSONA, /A Skill may use presentation_create as part of its own workflow/)
   assert.match(ASKAI_RUNTIME_PERSONA, /Do not independently start a second workflow for the same requested deliverable/)
   assert.match(ASKAI_RUNTIME_PERSONA, /An embedded table or chart does not authorize a separate spreadsheet/)
-  assert.match(ASKAI_RUNTIME_PERSONA, /^You are MOVO,/)
+  assert.match(ASKAI_RUNTIME_PERSONA, /^You are an enterprise AI assistant/)
+  assert.match(ASKAI_RUNTIME_PERSONA, /assistant name supplied by the deployment identity section/)
   assert.doesNotMatch(ASKAI_RUNTIME_PERSONA, /You are ASKAI/)
 })
 

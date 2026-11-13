@@ -55,6 +55,8 @@ async def localized_http_error(request: Request, exc: StarletteHTTPException):
 
 _receipt_gc_task: asyncio.Task | None = None
 _skill_environment_task: asyncio.Task | None = None
+_plugin_compatibility_task: asyncio.Task | None = None
+_task_cleanup_task: asyncio.Task | None = None
 
 origins = settings.allowed_origins_list()
 
@@ -123,10 +125,12 @@ async def request_logging_middleware(request, call_next):
 from app.api.endpoints import (
     auth,
     dsh_chat,
+    chat_file_preview,
     desktop_release,
     user_questions,
     desktop_question_answers,
     dsh_plugins,
+    dsh_plugin_ui,
     dsh_plugin_archives,
     dsh_skill_bundles,
     debug,
@@ -164,6 +168,7 @@ from app.governance.suspensions import suspension_service
 from app.browser import ws_endpoint as browser_ws_endpoint
 
 app.include_router(dsh_chat.router, prefix="/api")
+app.include_router(chat_file_preview.router, prefix="/api")
 app.include_router(desktop_release.router, prefix="/api")
 app.include_router(user_questions.router, prefix="/api")
 app.include_router(desktop_question_answers.router, prefix="/api")
@@ -183,6 +188,7 @@ app.include_router(tasks.router, prefix="/api")
 app.include_router(skills.router, prefix="/api")
 app.include_router(skill_package_install.router, prefix="/api")
 app.include_router(dsh_plugins.router, prefix="/api")
+app.include_router(dsh_plugin_ui.router)
 app.include_router(dsh_plugin_archives.router)
 app.include_router(skill_lifecycle.router, prefix="/api")
 app.include_router(skill_updates.router, prefix="/api")
@@ -259,9 +265,10 @@ async def _ensure_end_user_login_name_index(db) -> None:
 
 @app.on_event("startup")
 async def startup_event() -> None:
-    global _receipt_gc_task, _skill_environment_task
+    global _receipt_gc_task, _skill_environment_task, _plugin_compatibility_task, _task_cleanup_task
     init_db()
     db = get_db()
+    await db.sandbox_task_audits.create_index("cleanup_pending")
     # Keep session history list query fast: find by user_id and sort by updated_at desc.
     await db.chat_sessions.create_index([("user_id", 1), ("updated_at", -1)])
     await db.chat_sessions.create_index([("user_id", 1), ("updated_at", -1), ("_id", -1)])
@@ -383,6 +390,10 @@ async def startup_event() -> None:
     _receipt_gc_task = asyncio.create_task(_receipt_gc_loop())
     from app.services.skill_packages.reconcile import monitor_installed_environments
     _skill_environment_task = asyncio.create_task(monitor_installed_environments())
+    from app.dsh_runtime.plugin_management.revalidation import monitor_plugin_compatibility
+    _plugin_compatibility_task = asyncio.create_task(monitor_plugin_compatibility())
+    from app.execution_isolation.task_cleanup_monitor import monitor_task_cleanups
+    _task_cleanup_task = asyncio.create_task(monitor_task_cleanups())
     settings = get_settings()
     logger.info(
         "application startup complete",
@@ -398,7 +409,7 @@ async def startup_event() -> None:
 
 @app.on_event("shutdown")
 async def shutdown_event() -> None:
-    global _receipt_gc_task, _skill_environment_task
+    global _receipt_gc_task, _skill_environment_task, _plugin_compatibility_task, _task_cleanup_task
     for callback in reversed(product_extension.shutdown):
         result = callback()
         if asyncio.iscoroutine(result):
@@ -409,6 +420,12 @@ async def shutdown_event() -> None:
     if _skill_environment_task is not None:
         _skill_environment_task.cancel()
         _skill_environment_task = None
+    if _plugin_compatibility_task is not None:
+        _plugin_compatibility_task.cancel()
+        _plugin_compatibility_task = None
+    if _task_cleanup_task is not None:
+        _task_cleanup_task.cancel()
+        _task_cleanup_task = None
     await scheduled_task_scheduler.stop()
     await token_usage_dispatcher.stop()
     from app.dsh_runtime.application import dsh_runtime_application

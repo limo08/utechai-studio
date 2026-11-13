@@ -23,7 +23,7 @@ from app.core.db import get_db
 from app.core.quota_policy import QuotaExceededError, assert_quota_available
 from app.core.tenant import resolve_main_id
 from app.dsh_runtime.application import dsh_runtime_application
-from app.dsh_runtime.chat_service import ConversationBusyError
+from app.dsh_runtime.chat_service import ConversationBusyError, STREAM_HEARTBEAT_SECONDS
 from app.dsh_runtime.conversation import ConversationRepository
 from app.dsh_runtime.conversation.participants_repository import (
     SessionParticipantsRepository,
@@ -232,6 +232,10 @@ async def _start_chat_completions(
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except (LookupError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if skill_selection.selected_command_id and (
+        latest.images or latest.documents or latest.knowledge_references
+    ):
+        raise HTTPException(status_code=400, detail="plugin_command_attachments_not_supported")
     conversation_id = str(output_spec.get("task_id") or output_spec.get("session_id") or "").strip() or None
     # F2 re-admission (no new client contract): the stable claim token is
     # derived from the already-validated, already-echoed X-User-Message-Id —
@@ -258,6 +262,7 @@ async def _start_chat_completions(
             language_name=str(output_spec.get("language") or output_spec.get("locale") or "") or None,
             selected_writing_skill_id=skill_selection.selected_writing_skill_id,
             selected_skill_id=skill_selection.selected_skill_id,
+            selected_command_id=skill_selection.selected_command_id,
             user_message_id=user_message_id,
         )
     except ConversationBusyError as exc:
@@ -295,6 +300,9 @@ async def _start_chat_completions(
         dsh_runtime_application.require_chat().stream(turn, tenant_id=tenant_id, user_id=user_id),
         media_type="text/event-stream",
         headers={
+            "Cache-Control": "no-cache, no-transform",
+            "X-Accel-Buffering": "no",
+            "X-Chat-Heartbeat-Seconds": str(STREAM_HEARTBEAT_SECONDS),
             "X-Session-Id": turn.conversation_id,
             "X-Message-Id": turn.message_id,
             "X-User-Message-Id": turn.user_message_id,
@@ -711,10 +719,10 @@ async def upload_chat_document(
     file: UploadFile = File(...),
     authorization: str | None = Header(default=None),
 ) -> ApiResponse:
-    _, authenticated_user_id, _ = await _identity(authorization)
+    tenant_id, authenticated_user_id, _ = await _identity(authorization)
     filename = str(file.filename or "chat_document.bin").strip() or "chat_document.bin"
     ext = os.path.splitext(filename)[1].lower()
-    allowed_exts = {".pdf", ".doc", ".docx", ".ppt", ".pptx", ".txt", ".md", ".xlsx", ".xlsm", ".csv", ".tsv", ".xls"}
+    allowed_exts = {".pdf", ".doc", ".docx", ".ppt", ".pptx", ".txt", ".md", ".html", ".htm", ".xlsx", ".xlsm", ".csv", ".tsv", ".xls"}
     if ext not in allowed_exts:
         raise HTTPException(status_code=400, detail="Unsupported document type")
     settings = get_settings()
@@ -725,6 +733,11 @@ async def upload_chat_document(
         user_id=authenticated_user_id,
         file_name=filename,
         content_type=file.content_type,
+    )
+    await get_db().chat_uploads.update_one(
+        {"_id": object_path},
+        {"$set": {"user_id": authenticated_user_id, "main_id": tenant_id, "filename": filename}},
+        upsert=True,
     )
     return ApiResponse(code=0, message="success", data={
         "object_path": object_path,

@@ -195,6 +195,11 @@ const chatRuntime = useChatRuntimeStore({
   onSessionBusy: () => shareToast.info(t('app.sidebar.session_running')),
 })
 const visibleChatPanes = chatRuntime.panes
+const serverRunningSessionIds = computed(() => new Set(
+  [...sessions.value, ...sharedSessions.value]
+    .filter((session) => session.active_run?.status === 'running')
+    .map((session) => session.id),
+))
 const codeRuntime = useDshCodeRuntime(chatRuntime)
 const {
   selectBoundProject, clearUserBoundProjectState, prepareProjectBoundary,
@@ -266,7 +271,7 @@ const {
   desktopWorkspaceSummary, refreshDesktopWorkspaceSummary,
   desktopAvailableTools, desktopToolTabs, desktopActiveTool,
   desktopActiveToolKind, desktopToolTabsFor, desktopActiveToolFor,
-  openDesktopTool, revealDesktopTool, openDesktopFileTab, openDesktopDiffTab,
+  openDesktopTool, revealDesktopTool, openDesktopFileTab, openDesktopDiffTab, openDesktopPreviewTab,
   selectDesktopTool, closeDesktopTool, hideDesktopTools,
   toggleDesktopCodePanel, reviewCodeChanges, openCodeFile, requestDesktopBrowser,
 } = useAppDesktopTools({
@@ -434,6 +439,7 @@ const chatPaneActions = {
   openDesktopTool,
   openDesktopFileTab,
   openDesktopDiffTab,
+  openDesktopPreviewTab,
   codeWorkspaceChange: refreshDesktopWorkspaceSummary,
   reviewCodeChanges,
   openCodeFile,
@@ -460,7 +466,7 @@ const sidebarBindings = useAppSidebarBindings({
   openSkillsPage, navigateTo, openToolsPage, openKnowledgePage,
   userMenuOpen, maskedPhone, billingSummary, billingSummaryLoading,
   billingSummaryLoaded, quotaRemaining, quotaTotal, quotaTotalLabel,
-  quotaUsedPercent, quotaUsedPercentLabel, availableTenants, getMainId,
+  quotaUsedPercent, quotaUsedPercentLabel, availableTenants, getMainId, getUserId,
   switchingTenant, adminSsoStarting, canCreateOrganization, canUpgradePlan,
   userProfile, locale, canAccessAdmin, isEnterpriseTenant,
   openProfileEditor, openTokenUsagePage, handleSwitchTenant,
@@ -624,6 +630,7 @@ const sidebarBindings = useAppSidebarBindings({
             />
           <AppChatPanes
             :panes="visibleChatPanes"
+            :server-running-session-ids="serverRunningSessionIds"
             :active-key="activeChatKey"
             :code-state-for="codeRuntime.stateFor"
             :user-id="getUserId() || undefined"
