@@ -16,8 +16,8 @@ load_runtime_secrets
 start_worker() {
   celery -A app.workers.celery_app:celery_app worker \
     --loglevel="${CELERY_LOG_LEVEL:-info}" \
-    --queues="${MOVO_DOC_PROCESSING_CELERY_QUEUE:-${ASKAI_DOC_PROCESSING_CELERY_QUEUE:-document_processing}}" \
-    --concurrency="${MOVO_DOC_PROCESSING_WORKER_CONCURRENCY:-${ASKAI_DOC_PROCESSING_WORKER_CONCURRENCY:-2}}"
+    --queues="${UTECH_DOC_PROCESSING_CELERY_QUEUE:-${ASKAI_DOC_PROCESSING_CELERY_QUEUE:-document_processing}}" \
+    --concurrency="${UTECH_DOC_PROCESSING_WORKER_CONCURRENCY:-${ASKAI_DOC_PROCESSING_WORKER_CONCURRENCY:-2}}"
 }
 
 case "${1:-api}" in

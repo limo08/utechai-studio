@@ -31,7 +31,7 @@ async def run_script(arguments: dict[str, Any], context: CapabilityExecutionCont
     files = governed_script_files(arguments, context)
     reserved = {"user_id", "files", "input_artifacts", "graph_artifacts", "personal_conversation_key"}
     if reserved.intersection(input_data):
-        raise ValueError("script data uses a reserved MOVO context key")
+        raise ValueError("script data uses a reserved UTECH context key")
     # The active turn is the authority for the user's text. DSH supplies code
     # and optional data, but those arguments must not replace the actual
     # message or a Skill invocation prefix with model-reconstructed text.
@@ -77,7 +77,7 @@ async def run_script(arguments: dict[str, Any], context: CapabilityExecutionCont
     async for event, produced in ScriptPluginExecutor().execute(
         runtime=None, task_id=context.message_id, run_id=context.action_id,
         node=node, inputs=inputs,
-        skills={"_movo_selected_skill_bundle": bundle} if bundle else {},
+        skills={"_utech_selected_skill_bundle": bundle} if bundle else {},
     ):
         if isinstance(produced, dict):
             artifacts.update(produced)

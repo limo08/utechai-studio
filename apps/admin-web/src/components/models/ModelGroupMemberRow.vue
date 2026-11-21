@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { useMessage } from 'naive-ui';
 import { t } from '@/composables/i18n';
 import { createModelInstance, deleteModelInstance, updateModelInstance, type ImageModelSettings, type ImageRuntimeKind, type ModelGroupItem, type ModelInstanceItem, type ModelInstancePayload, type ModelProviderItem, type ModelStatus, type ModelPricing } from '@/api/models';
-import adminProductUiExtension from '@movo-admin-product-extension';
+import adminProductUiExtension from '@utech-admin-product-extension';
 import ImageModelRuntimeFields from './ImageModelRuntimeFields.vue';
 import ModelPricingFields from './ModelPricingFields.vue';
 import ModelAccessExtensionPanel from './ModelAccessExtensionPanel.vue';

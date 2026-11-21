@@ -83,7 +83,7 @@ export class KernelRuntime {
 
   async start() {
     await mkdir(this.storageRoot, { recursive: true })
-    const durableStorageRoot = process.env.MOVO_DSH_PLUGIN_CHILD === '1' &&
+    const durableStorageRoot = process.env.UTECH_DSH_PLUGIN_CHILD === '1' &&
       this.modelProfile?.subjectUserId ? process.env.HOME : undefined
     if (durableStorageRoot) await migrateLegacyHostStorage(durableStorageRoot, this.storageRoot)
     this.#composition = new OfficialDshHostComposition({
@@ -95,7 +95,7 @@ export class KernelRuntime {
     })
     const ctx = await this.#composition.start()
     if (this.#composition.unavailablePlugins.length > 0) {
-      console.warn('MOVO Runtime omitted incompatible DSH plugins:', this.#composition.unavailablePlugins)
+      console.warn('UTECH Runtime omitted incompatible DSH plugins:', this.#composition.unavailablePlugins)
       this.modelProfile = Object.freeze({
         ...this.modelProfile,
         plugins: this.#composition.availablePlugins,
@@ -109,7 +109,7 @@ export class KernelRuntime {
     this.#agentIdentityDispose = ctx.systemPrompt.section({
       name: 'deployment:agent-identity',
       order: 1,
-      text: `Your public assistant name is ${JSON.stringify(this.modelProfile?.agentName || 'MOVO')}. Use this name when asked who you are.`,
+      text: `Your public assistant name is ${JSON.stringify(this.modelProfile?.agentName || 'UTECH')}. Use this name when asked who you are.`,
     })
     const skillProviderRegistration = registerAskaiSkillProvider(
       ctx, this.modelProfile?.skillProfile, {
@@ -190,9 +190,9 @@ export class KernelRuntime {
     this.#assertStarted()
     if (this.#handles.has(sessionId)) throw new Error(`session already live: ${sessionId}`)
     if (cwd !== undefined && workspaceId !== undefined) throw new Error('session cannot specify both cwd and workspaceId')
-    if (personalConversationKey && process.env.MOVO_PERSONAL_SPACE_ROOT && workspaceId === undefined) {
+    if (personalConversationKey && process.env.UTECH_PERSONAL_SPACE_ROOT && workspaceId === undefined) {
       if (!validConversationSpaceKey(personalConversationKey)) throw new Error('invalid personal conversation key')
-      cwd = join(process.env.MOVO_PERSONAL_SPACE_ROOT, 'conversations', personalConversationKey)
+      cwd = join(process.env.UTECH_PERSONAL_SPACE_ROOT, 'conversations', personalConversationKey)
       await mkdir(cwd, { recursive: true })
       await chmod(cwd, 0o777)
     }
@@ -273,7 +273,7 @@ export class KernelRuntime {
       this.#desktopApprovals.setReviewer(sessionId, policy.approvalReviewer)
     }
     if (temporalContext === undefined || temporalContext === null) {
-      throw new TypeError('temporalContext is required for every MOVO turn')
+      throw new TypeError('temporalContext is required for every UTECH turn')
     }
     this.#temporalContext.update(sessionId, temporalContext)
     const resolvedTurnContext = resolveSkillTurnContext(this.modelProfile, turnContext)
@@ -384,14 +384,14 @@ export class KernelRuntime {
   }
 
   refreshModelCredential(credential) {
-    if (this.#modelAdapter === undefined) throw new Error('runtime does not use MOVO Model Gateway')
+    if (this.#modelAdapter === undefined) throw new Error('runtime does not use UTECH Model Gateway')
     this.#modelAdapter.updateCredential(credential)
     this.#skillProvider?.materializer?.updateCredential(credential.accessToken)
     return { refreshed: true }
   }
 
   refreshToolCredential(credential) {
-    if (this.#toolBridge === undefined) throw new Error('runtime does not use MOVO Tool Gateway')
+    if (this.#toolBridge === undefined) throw new Error('runtime does not use UTECH Tool Gateway')
     this.#toolBridge.updateCredential(credential.accessToken)
     this.#webSearchProvider?.updateCredential(credential.accessToken)
     return { refreshed: true }

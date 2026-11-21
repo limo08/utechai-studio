@@ -17,7 +17,7 @@ The Agent receives the references as input materials. It chooses whether to brow
 
 ## Modules
 
-MOVO owns the composer components, reference API, admission, browsing contract, and ordered document reader. AskAI owns enterprise audience filtering. DSH sources are unchanged.
+UTECH owns the composer components, reference API, admission, browsing contract, and ordered document reader. AskAI owns enterprise audience filtering. DSH sources are unchanged.
 
 ## Validation and scope
 

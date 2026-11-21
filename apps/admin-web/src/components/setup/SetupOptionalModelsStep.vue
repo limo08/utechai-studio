@@ -3,7 +3,7 @@
     <div class="step-heading">
       <span class="step-kicker">{{ t('legacy.step_4_of_5') }}</span>
       <h2>{{ t('legacy.configure_other_models') }}</h2>
-      <p>{{ t('legacy.these_models_extend_specialized_movo_capabilities_skip_them_now') }}</p>
+      <p>{{ t('legacy.these_models_extend_specialized_utech_capabilities_skip_them_now') }}</p>
     </div>
 
     <div class="model-cards">

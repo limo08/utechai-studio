@@ -57,7 +57,7 @@ useComposerAutofocus(composerInputRef, autofocusEnabled)
 const attachmentMenuOpen = ref(false)
 const attachmentMenuRef = ref<InstanceType<typeof ComposerAttachmentMenu> | null>(null)
 const knowledgeQaEnabled = ref(false)
-const knowledgeSource = ref<KnowledgeSourceSummary>({ mode: 'movo', displayName: '' })
+const knowledgeSource = ref<KnowledgeSourceSummary>({ mode: 'utech', displayName: '' })
 const knowledgeLabel = computed(() => knowledgeSource.value.mode === 'external'
   ? t('chat.external_knowledge_name', { name: knowledgeSource.value.displayName })
   : t('chat.knowledge_qa'))
@@ -337,7 +337,7 @@ onBeforeUnmount(() => {
 })
 
 watch(() => props.userId, () => {
-  knowledgeSource.value = { mode: 'movo', displayName: '' }
+  knowledgeSource.value = { mode: 'utech', displayName: '' }
   void refreshKnowledgeSource()
 })
 

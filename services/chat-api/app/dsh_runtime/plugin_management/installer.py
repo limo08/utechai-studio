@@ -38,7 +38,7 @@ class DshPluginInstaller:
         requested_spec = spec
         settings = get_settings()
         await initialize_package_source()
-        offline_only = (Path(os.environ.get("MOVO_OFFLINE_PACKAGE_ROOT", "/offline-packages")) / "offline-only").is_file()
+        offline_only = (Path(os.environ.get("UTECH_OFFLINE_PACKAGE_ROOT", "/offline-packages")) / "offline-only").is_file()
         offline_source_dsh_version = ""
         if offline_only and not archive_id and is_fixed_npm_source(spec):
             archive_path, offline_source_dsh_version = imported_plugin_record(spec)
@@ -231,7 +231,7 @@ class DshPluginInstaller:
             if discovered or activated_inventory.get("skills") or activated_inventory.get("bundles"):
                 try:
                     # The first Runtime discovers root tools. A new immutable
-                    # Profile must declare them before MOVO's allow-list can
+                    # Profile must declare them before UTECH's allow-list can
                     # expose them to the agent in a Session.
                     session_validation = await transport.request("POST", "/v1/runtimes", json={
                         "isolationKey": f"plugin-install-validation:{uuid4()}",

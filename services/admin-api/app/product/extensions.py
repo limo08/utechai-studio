@@ -23,11 +23,15 @@ class AdminProductExtension:
     model_group_deleted: Sequence[Callable[[str, str], Any]] = field(default_factory=tuple)
     resource_created: Sequence[Callable[[str, str, str], Any]] = field(default_factory=tuple)
     resource_deleted: Sequence[Callable[[str, str, str], Any]] = field(default_factory=tuple)
+    # Distribution-owned knowledge ACL. Community leaves this as None, which
+    # keeps tenant-scoped access open. Enterprise packages implement the
+    # contract documented in app/services/knowledge_access.py.
+    knowledge_access_policy: Any | None = None
 
 
 def community_extension() -> AdminProductExtension:
     return AdminProductExtension(
-        extension_id="movo.community",
+        extension_id="utech.community",
         edition="community",
         organization_defaults={
             "edition": "community",
@@ -43,7 +47,7 @@ def community_extension() -> AdminProductExtension:
 
 @lru_cache(maxsize=1)
 def get_admin_product_extension() -> AdminProductExtension:
-    module_name = os.getenv("MOVO_ADMIN_PRODUCT_EXTENSION_MODULE", "").strip()
+    module_name = os.getenv("UTECH_ADMIN_PRODUCT_EXTENSION_MODULE", "").strip()
     if not module_name:
         return community_extension()
     module = importlib.import_module(module_name)

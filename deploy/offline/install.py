@@ -20,7 +20,7 @@ def verify_bundle(source):
         path = safe_path(source, name)
         if not path.is_file() or sha256(path) != digest:
             raise ValueError(f"Bundle checksum mismatch: {name}")
-    required = {"images.tar", "offline-compose.json", "release.env", "release.json", "movo",
+    required = {"images.tar", "offline-compose.json", "release.env", "release.json", "utech",
                 "docker-compose.yml", "deploy/docker/nginx.conf"}
     if not required.issubset(manifest["files"]):
         raise ValueError("Offline manifest is incomplete")
@@ -78,7 +78,7 @@ def install(source, target, backup_root):
                 alpine = override["services"]["bootstrap"]["image"]
                 recovery = backup(target, previous, alpine, backup_root)
                 print(f"Upgrade backup: {recovery}", flush=True)
-            for name in ("movo", "docker-compose.yml", "release.json", "release.env"):
+            for name in ("utech", "docker-compose.yml", "release.json", "release.env"):
                 shutil.copy2(source / name, target / name)
             for name in ("cli", "offline"):
                 shutil.copytree(source / "deploy" / name, target / "deploy" / name, dirs_exist_ok=True)
@@ -100,7 +100,7 @@ def install(source, target, backup_root):
                 run(compose() + ["--env-file", str(target / ".env"), "-f", str(target / "docker-compose.yml"),
                                  "-f", str(target / "offline-compose.json"), "run", "--rm", "--no-deps",
                                  "--pull", "never", "chat-api", "python", "-m", "app.migrations"], cwd=target)
-            run(["bash", "./movo", "--lang", "en", "up"], cwd=target)
+            run(["bash", "./utech", "--lang", "en", "up"], cwd=target)
             json_write(target / "offline-installed.json", {"release": manifest["release"], "architecture": arch,
                                                          "images": manifest["images"],
                                                          "backup": str(recovery) if recovery else None})
@@ -123,4 +123,4 @@ if __name__ == "__main__":
     args = parser.parse_args()
     target = args.target.resolve()
     install(Path(__file__).resolve().parents[2], target,
-            (args.backup_dir or target.parent / "movo-offline-backups").resolve())
+            (args.backup_dir or target.parent / "utech-offline-backups").resolve())

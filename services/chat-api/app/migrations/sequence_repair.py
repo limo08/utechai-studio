@@ -129,7 +129,7 @@ def _repair_session(db: Any, *, main_id: str, session_id: Any) -> int:
 
 
 def main() -> int:
-    if os.environ.get("MOVO_SESSION_FIX_WRITES_STOPPED") != "1":
+    if os.environ.get("UTECH_SESSION_FIX_WRITES_STOPPED") != "1":
         print("Refusing sequence repair without the maintenance write-stop flag.", file=sys.stderr)
         return 2
     client = MongoClient(os.environ["MONGODB_URI"], serverSelectionTimeoutMS=5000)

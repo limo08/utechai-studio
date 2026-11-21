@@ -68,6 +68,7 @@ _ENGLISH_DETAILS = {
     "可选模型不能重复配置 chat 能力": "Only one optional model can have chat capability",
     "同一能力不能同时允许和禁止": "A capability cannot be both allowed and denied",
     "向量模型不存在、已禁用或不支持向量能力": "Embedding model not found, disabled, or unsupported",
+    "知识库尚未选择 embedding 模型，请先在知识库设置中选择并保存向量模型": "No embedding model is selected for the knowledge base. Select and save one in Knowledge Settings.",
     "员工登录名已存在": "Employee login name already exists",
     "员工默认 Token 不能超过企业总 Token": "Default employee tokens cannot exceed the organization total",
     "基础对话模型能力必须为 chat": "The base chat model must have chat capability",

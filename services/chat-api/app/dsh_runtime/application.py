@@ -150,8 +150,8 @@ class DshRuntimeApplication:
                 Path(settings.DSH_RUNTIME_STORAGE_ROOT)
                 if settings.DSH_RUNTIME_STORAGE_ROOT
                 else Path(__file__).resolve().parents[2] / "dsh" / "storage",
-                workspace_root=Path(os.environ.get("MOVO_SANDBOX_WORKSPACE_ROOT", "/workspaces"))
-                if os.environ.get("MOVO_SANDBOX_MANAGER_URL", "").strip() else None,
+                workspace_root=Path(os.environ.get("UTECH_SANDBOX_WORKSPACE_ROOT", "/workspaces"))
+                if os.environ.get("UTECH_SANDBOX_MANAGER_URL", "").strip() else None,
             ),
         )
         self.plugin_ui = PluginUiService(

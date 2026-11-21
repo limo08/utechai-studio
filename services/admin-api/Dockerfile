@@ -16,8 +16,8 @@ RUN python -m pip install --upgrade pip setuptools wheel \
     && python -m pip uninstall --yes pip wheel \
     && find /usr/local/lib/python3.10/ensurepip/_bundled -type f -delete
 
-ARG MOVO_SECURITY_REFRESH=local
-RUN test -n "${MOVO_SECURITY_REFRESH}" \
+ARG UTECH_SECURITY_REFRESH=local
+RUN test -n "${UTECH_SECURITY_REFRESH}" \
     && apt-get update \
     && apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/*

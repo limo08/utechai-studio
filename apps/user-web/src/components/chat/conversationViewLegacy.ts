@@ -1,5 +1,5 @@
-const PREFIX = 'movo:conversation-view:'
-const EVENT = 'movo:conversation-view-probe'
+const PREFIX = 'utech:conversation-view:'
+const EVENT = 'utech:conversation-view-probe'
 
 export function cachedConversationView(key: string): boolean | undefined {
   try {

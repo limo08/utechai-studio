@@ -73,8 +73,8 @@ jobs:
   community-release-guard:
     runs-on: ubuntu-latest
     env:
-      MOVO_IMAGE_PREFIX: ghcr.io/example/movo
-      MOVO_VERSION: test
+      UTECH_IMAGE_PREFIX: ghcr.io/example/utech
+      UTECH_VERSION: test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

@@ -60,7 +60,7 @@ class Handler(BaseHTTPRequestHandler):
         request = json.loads(self.rfile.read(length) or b"{}")
         method = request.get("method")
         if method == "initialize":
-            # The MOVO client accepts a legacy stateless MCP endpoint.
+            # The UTECH client accepts a legacy stateless MCP endpoint.
             self._reply({"jsonrpc": "2.0", "id": request.get("id"), "error": {"code": -32601, "message": "not implemented"}})
             return
         if method == "tools/list":

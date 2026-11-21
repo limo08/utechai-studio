@@ -4,8 +4,8 @@ import test from 'node:test'
 import { buildAskaiHostOverlay } from '../src/official-host/overlay.mjs'
 
 const options = {
-  storageRoot: '/tmp/movo-overlay-test',
-  askaiPresetRoot: '/tmp/movo-overlay-test/presets',
+  storageRoot: '/tmp/utech-overlay-test',
+  askaiPresetRoot: '/tmp/utech-overlay-test/presets',
 }
 
 test('native DSH web services are composed only for plugin runtimes', () => {

@@ -71,7 +71,7 @@ REQUIRED_ROOT_FILES = (
     "SUPPORT.md",
     "CODE_OF_CONDUCT.md",
 )
-EXPECTED_MOVO_VOLUMES = 10
+EXPECTED_UTECH_VOLUMES = 10
 
 
 def tracked_files() -> list[str]:
@@ -105,15 +105,15 @@ def main() -> int:
         failures.append("Compose reuses an AskAI physical volume name")
     volume_prefix_count = len(
         re.findall(
-            r"^\s{4}name:\s*\$\{MOVO_VOLUME_PREFIX:-movo\}_[-\w]+\s*$",
+            r"^\s{4}name:\s*\$\{UTECH_VOLUME_PREFIX:-utech\}_[-\w]+\s*$",
             compose_text,
             flags=re.MULTILINE,
         )
     )
-    if volume_prefix_count != EXPECTED_MOVO_VOLUMES:
+    if volume_prefix_count != EXPECTED_UTECH_VOLUMES:
         failures.append(
             "Compose must define exactly "
-            f"{EXPECTED_MOVO_VOLUMES} MOVO-prefixed physical volumes; "
+            f"{EXPECTED_UTECH_VOLUMES} UTECH-prefixed physical volumes; "
             f"found {volume_prefix_count}"
         )
     for relative in publication_files():

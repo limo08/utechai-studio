@@ -11,7 +11,7 @@
       style="backdrop-filter: blur(16px);"
     >
       <div class="brand-block" :class="{ compact: collapsed }">
-        <img class="brand-logo" :src="movoLogo" alt="UTECH" />
+        <img class="brand-logo" :src="utechLogo" alt="UTECH" />
         <span v-if="!collapsed" class="brand-name">UTECH</span>
       </div>
       <n-menu
@@ -149,7 +149,7 @@ import { isLocale, useLocale, t, translateSourceText } from '@/composables/i18n'
 import { adminLanguageChangedMessages, adminLanguageNames } from '@/locales/adminRegionOptions';
 import { displayAdminName, isMobileLike } from '@/composables/privacy';
 
-const movoLogo = `${import.meta.env.BASE_URL}logo.png`;
+const utechLogo = `${import.meta.env.BASE_URL}logo.png`;
 
 const router = useRouter();
 const route = useRoute();

@@ -1,4 +1,4 @@
-"""Plugin session links must resolve to accessible MOVO conversations."""
+"""Plugin session links must resolve to accessible UTECH conversations."""
 
 import asyncio
 

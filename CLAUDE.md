@@ -4,9 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repository is
 
-MOVO Community Edition: a self-hosted enterprise Agent platform built on the DeepSeek Harness (DSH). It is a monorepo containing two Vue 3 SPAs, three FastAPI services, an out-of-process Node.js DSH Runtime Host, a document-parsing Celery worker, and Docker Compose deployment tooling.
+UTECH Community Edition: a self-hosted enterprise Agent platform built on the DeepSeek Harness (DSH). It is a monorepo containing two Vue 3 SPAs, three FastAPI services, an out-of-process Node.js DSH Runtime Host, a document-parsing Celery worker, and Docker Compose deployment tooling.
 
-Legacy `askai`/`ASKAI_` names are deliberately retained in environment variables, module paths, and internal headers. `MOVO_*` variables are newer aliases in many places; when touching config, check both spellings.
+Legacy `askai`/`ASKAI_` names are deliberately retained in environment variables, module paths, and internal headers. `UTECH_*` variables are newer aliases in many places; when touching config, check both spellings.
 
 ## Commands
 
@@ -26,24 +26,24 @@ Vite dev servers proxy `/api` and `/askai-api` to chat-api (`8000`), and `/porta
 
 ### Docker / deployment
 
-The `./movo` launcher is the operator entry point and uses prebuilt images by default:
+The `./utech` launcher is the operator entry point and uses prebuilt images by default:
 
 ```bash
-./movo up                 # pull images, start stack, wait for health
-./movo up --build         # build local images via docker-compose.build.yml
-./movo build              # build without starting
-./movo status
-./movo logs chat-api
-./movo restart
-./movo update             # pull newer images and run additive DB migrations
-./movo fix                # repair sequence conflicts during upgrade
-./movo backup /path/on/large/disk
-./movo down               # stop and keep data
-./movo down -v            # destructive: delete volumes after confirmation
-./movo --mirror cn up     # use the China ACR mirror for MOVO and infra images
+./utech up                 # pull images, start stack, wait for health
+./utech up --build         # build local images via docker-compose.build.yml
+./utech build              # build without starting
+./utech status
+./utech logs chat-api
+./utech restart
+./utech update             # pull newer images and run additive DB migrations
+./utech fix                # repair sequence conflicts during upgrade
+./utech backup /path/on/large/disk
+./utech down               # stop and keep data
+./utech down -v            # destructive: delete volumes after confirmation
+./utech --mirror cn up     # use the China ACR mirror for UTECH and infra images
 ```
 
-First-run setup is at `http://localhost:3000/admin/setup`. The gateway is the only published port (`MOVO_PORT`, default 3000) and routes by path: `/` → user-web, `/admin/` → admin-web, `/admin-api/` → admin-api:8100, `/api/` and `/askai-api/` → chat-api:8000.
+First-run setup is at `http://localhost:3000/admin/setup`. The gateway is the only published port (`UTECH_PORT`, default 3000) and routes by path: `/` → user-web, `/admin/` → admin-web, `/admin-api/` → admin-api:8100, `/api/` and `/askai-api/` → chat-api:8000.
 
 ### Repository guards (match CI in `.github/workflows/runtime-guard.yml`)
 
@@ -64,7 +64,7 @@ node scripts/check_web_i18n_keys.cjs
 Each service is tested with `PYTHONPATH` set to that service directory, from the repo root. The chat-api suite requires a **real MongoDB**; it fails rather than skips when the server is unreachable.
 
 ```bash
-docker run -d --name movo-test-mongo -p 27017:27017 mongo:6.0.20
+docker run -d --name utech-test-mongo -p 27017:27017 mongo:6.0.20
 pip install -r services/chat-api/requirements.txt pytest
 
 # whole suite / a directory / one file / one test
@@ -78,7 +78,7 @@ PYTHONPATH=services/admin-api python -m pytest services/admin-api/tests/test_mod
 PYTHONPATH=services/document-parser python -m pytest services/document-parser/tests/test_retrieval_scope.py -q
 ```
 
-`MOVO_TEST_MONGODB_URI` overrides the test Mongo URI (default `mongodb://localhost:27017`). Each test gets an isolated `movo_test_<uuid>` database that is dropped afterward; see `services/chat-api/tests/conftest.py` for the motor event-loop rules.
+`UTECH_TEST_MONGODB_URI` overrides the test Mongo URI (default `mongodb://localhost:27017`). Each test gets an isolated `utech_test_<uuid>` database that is dropped afterward; see `services/chat-api/tests/conftest.py` for the motor event-loop rules.
 
 ### DSH Runtime Host tests
 
@@ -115,8 +115,8 @@ Playwright specs live in `qa/`. They need a running deployment and an evidence d
 
 ```bash
 cd qa && npm ci
-MOVO_QA_BASE_URL=http://localhost:3000 EVIDENCE_ROOT=/tmp/movo-evidence npx playwright test
-MOVO_QA_BASE_URL=http://localhost:3000 EVIDENCE_ROOT=/tmp/movo-evidence npx playwright test --config release-smoke.config.ts
+UTECH_QA_BASE_URL=http://localhost:3000 EVIDENCE_ROOT=/tmp/utech-evidence npx playwright test
+UTECH_QA_BASE_URL=http://localhost:3000 EVIDENCE_ROOT=/tmp/utech-evidence npx playwright test --config release-smoke.config.ts
 ```
 
 ## Architecture
@@ -138,19 +138,19 @@ The DSH version is pinned in `services/chat-api/dsh/versions.lock`, `compatibili
 - **chat-api** (`services/chat-api`, FastAPI, `:8000`): conversation, session, task, skill, plugin, DSH, knowledge-source, scheduled-task, quota, file, and internal gateway endpoints. Routes are mounted under `/api`, with internal model/tool gateways mounted outside that prefix. Runtime dependencies are canonical in `requirements.txt`; `pyproject.toml` is metadata only.
 - **admin-api** (`services/admin-api`, FastAPI, `:8100`): control plane for setup, organizations, users, roles, models and model groups, knowledge, skills, tools, external search, audit, quotas, and traffic allocation. It shares the Mongo database with chat-api but uses its own collection/repository boundary. Env vars use the `ASKAI_ADMIN_` prefix. Startup creates indexes and bootstraps admin/directory records.
 - **document-parser** (`services/document-parser`, FastAPI + Celery, `:8200`): API and worker ship in the same image; `entrypoint.sh` dispatches `api`, `worker`, or `all`. It parses PDF/DOCX/XLSX/PPTX/CSV/Markdown (Docling, LibreOffice, OCR for embedded images), chunks/optimizes text, calls embedding/reranking providers from Model Center, indexes vectors into Weaviate, and serves retrieval with access scoping. Celery tasks use the `document_processing` Redis queue.
-- Data stores: MongoDB (database `gragentic`), Redis, Weaviate (anonymous access, no vectorizer module), and local/OSS storage volumes. Compose volumes are prefixed by `MOVO_VOLUME_PREFIX`.
+- Data stores: MongoDB (database `gragentic`), Redis, Weaviate (anonymous access, no vectorizer module), and local/OSS storage volumes. Compose volumes are prefixed by `UTECH_VOLUME_PREFIX`.
 
 ### Secrets and internal authentication
 
-On first `./movo up`, the one-shot `bootstrap` service writes `deployment-secrets/runtime.env`; every service sources it in its entrypoint. This file holds the shared service tokens, `DSH_*` secrets, and `ASKAI_ADMIN_JWT_SECRET`/`MODEL_CONFIG_SECRET`. The admin JWT secret encrypts Model Center provider credentials and must be identical across admin-api, document-api, and the worker or stored API keys become unreadable. Source-mode development reproduces this via `scripts/dev/internal_service_auth.sh` and persists the generated secret under `.movo-dev/`.
+On first `./utech up`, the one-shot `bootstrap` service writes `deployment-secrets/runtime.env`; every service sources it in its entrypoint. This file holds the shared service tokens, `DSH_*` secrets, and `ASKAI_ADMIN_JWT_SECRET`/`MODEL_CONFIG_SECRET`. The admin JWT secret encrypts Model Center provider credentials and must be identical across admin-api, document-api, and the worker or stored API keys become unreadable. Source-mode development reproduces this via `scripts/dev/internal_service_auth.sh` and persists the generated secret under `.utech-dev/`.
 
 ### Product extension seams
 
 Community vs. commercial behavior is injected, not branched inline:
 
-- Backend: `app/product/extensions.py` in chat-api and admin-api expose feature flags, routers, startup hooks, and access-policy hooks. A distribution can load its own module through `MOVO_PRODUCT_EXTENSION_MODULE` / `MOVO_ADMIN_PRODUCT_EXTENSION_MODULE`.
-- Frontend: Vite aliases `@movo-product-extension` (user-web) and `@movo-admin-product-extension` (admin-web) default to each app's `src/product/community.ts` and are overridden by `MOVO_PRODUCT_UI_EXTENSION` / `MOVO_ADMIN_PRODUCT_UI_EXTENSION`.
-- Keep these seams intact and preserve MOVO branding/copyright in the included frontends; the license requires it.
+- Backend: `app/product/extensions.py` in chat-api and admin-api expose feature flags, routers, startup hooks, and access-policy hooks. A distribution can load its own module through `UTECH_PRODUCT_EXTENSION_MODULE` / `UTECH_ADMIN_PRODUCT_EXTENSION_MODULE`.
+- Frontend: Vite aliases `@utech-product-extension` (user-web) and `@utech-admin-product-extension` (admin-web) default to each app's `src/product/community.ts` and are overridden by `UTECH_PRODUCT_UI_EXTENSION` / `UTECH_ADMIN_PRODUCT_UI_EXTENSION`.
+- Keep these seams intact and preserve UTECH branding/copyright in the included frontends; the license requires it.
 
 ### Database migrations
 
@@ -160,7 +160,7 @@ Migrations are additive and live in `services/chat-api/app/migrations/`. They ru
 cd services/chat-api && python -m app.migrations
 ```
 
-`./movo update` runs `python -m app.migrations` (currently the additive session-sharing index migration) before replacing a running chat-api. `./movo fix` instead invokes `python -m app.migrations.sequence_repair` to resolve sequence conflicts. Application startup also ensures service-specific indexes, especially in admin-api.
+`./utech update` runs `python -m app.migrations` (currently the additive session-sharing index migration) before replacing a running chat-api. `./utech fix` instead invokes `python -m app.migrations.sequence_repair` to resolve sequence conflicts. Application startup also ensures service-specific indexes, especially in admin-api.
 
 ### Frontend structure notes
 

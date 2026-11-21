@@ -10,11 +10,11 @@ trap 'rm -f "${output_file}"' EXIT
 set +e
 env \
   -u COMPOSE_PROFILES \
-  -u MOVO_SANDBOX_MANAGER_URL \
-  -u MOVO_SANDBOX_SCRIPT_IMAGE \
-  -u MOVO_PIP_INDEX_URL \
-  -u MOVO_NPM_REGISTRY \
-  bash ./movo __module_loading_probe__ >"${output_file}" 2>&1
+  -u UTECH_SANDBOX_MANAGER_URL \
+  -u UTECH_SANDBOX_SCRIPT_IMAGE \
+  -u UTECH_PIP_INDEX_URL \
+  -u UTECH_NPM_REGISTRY \
+  bash ./utech __module_loading_probe__ >"${output_file}" 2>&1
 status=$?
 set -e
 

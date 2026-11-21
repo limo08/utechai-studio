@@ -40,7 +40,7 @@ def _request_image_test(instance_id: str, main_id: str, prompt: str) -> dict[str
         headers={
             "Content-Type": "application/json",
             "Accept": "application/json",
-            "X-MOVO-Service-Token": settings.backend_service_token,
+            "X-UTECH-Service-Token": settings.backend_service_token,
         },
         method="POST",
     )

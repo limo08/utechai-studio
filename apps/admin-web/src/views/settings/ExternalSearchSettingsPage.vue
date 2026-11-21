@@ -418,7 +418,7 @@
       </div>
 
       <KnowledgeSourceSettingsPanel ref="knowledgeSourceRef" @mode-change="knowledgeSourceMode = $event" />
-      <n-spin v-if="knowledgeSourceMode === 'movo'" :show="knowledgeLoading">
+      <n-spin v-if="knowledgeSourceMode === 'utech'" :show="knowledgeLoading">
         <section class="knowledge-settings-panel">
           <n-form class="provider-form knowledge-form" label-placement="top">
             <div class="knowledge-config-card">
@@ -705,7 +705,7 @@ import {
   saveKnowledgeSettings,
   type KnowledgeSettings,
 } from '@/api/knowledge-settings';
-import adminProductUiExtension from '@movo-admin-product-extension';
+import adminProductUiExtension from '@utech-admin-product-extension';
 
 const message = useMessage();
 type SettingsSection = 'general' | 'shortcuts' | 'presentation' | 'external-search' | 'page-collection' | 'knowledge' | 'topic-admission' | 'sandbox';
@@ -839,7 +839,7 @@ const pageCollectionSettings = ref<PageCollectionSettings | null>(null);
 const pageCollectionLoading = ref(false);
 const pageCollectionSaving = ref(false);
 const knowledgeLoading = ref(false);
-const knowledgeSourceMode = ref<'movo' | 'external'>('movo');
+const knowledgeSourceMode = ref<'utech' | 'external'>('utech');
 const knowledgeSaving = ref(false);
 const showKnowledgeAdvanced = ref(false);
 

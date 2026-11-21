@@ -16,7 +16,11 @@ router = APIRouter()
 
 @router.get("/health")
 async def health() -> dict[str, str]:
-    return {"status": "ok", "service": "movo-document-processing-service"}
+    return {"status": "ok", "service": "utech-document-processing-service"}
+
+
+def _blocking_checks(checks: dict[str, bool], optional_checks: set[str]) -> list[str]:
+    return [name for name, ok in checks.items() if not ok and name not in optional_checks]
 
 
 @router.get("/ready")
@@ -46,9 +50,23 @@ def ready(response: Response) -> dict:
     except Exception:
         checks["worker"] = False
 
-    checks["docling"], _ = docling_runtime_status()
+    checks["docling"], docling_detail = docling_runtime_status()
 
-    is_ready = all(checks.values())
+    docling_required = settings.docling_required
+    optional_checks = set() if docling_required else {"docling"}
+    blocking_checks = _blocking_checks(checks, optional_checks)
+    is_ready = not blocking_checks
     if not is_ready:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
-    return {"status": "ok" if is_ready else "degraded", "service": "movo-document-processing-service", "checks": checks}
+    return {
+        "status": "ok" if is_ready else "degraded",
+        "service": "utech-document-processing-service",
+        "checks": checks,
+        "blocking_checks": blocking_checks,
+        "optional_checks": sorted(optional_checks),
+        "docling": {
+            "required": docling_required,
+            "ok": checks["docling"],
+            "detail": docling_detail,
+        },
+    }

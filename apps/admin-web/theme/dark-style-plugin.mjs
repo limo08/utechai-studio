@@ -3,7 +3,7 @@ import { darkColorValue } from './dark-colors.mjs';
 /** Add dark variants next to legacy custom rules; Naive UI handles its own widgets. */
 export function adminDarkStyles() {
   return {
-    postcssPlugin: 'movo-admin-dark-custom-styles',
+    postcssPlugin: 'utech-admin-dark-custom-styles',
     Once(root, { result }) {
       const source = result.opts.from?.replaceAll('\\', '/') ?? '';
       // The Docker build copies admin-web to /app, so its styles live under /app/src.

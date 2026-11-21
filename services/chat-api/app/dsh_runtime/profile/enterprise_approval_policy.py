@@ -1,4 +1,4 @@
-"""MOVO enterprise tool calls currently do not require per-call approval."""
+"""UTECH enterprise tool calls currently do not require per-call approval."""
 
 from __future__ import annotations
 

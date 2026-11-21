@@ -12,7 +12,7 @@ async function readManifest(path) {
 export function assertLockedDshVersion(actualVersion, hostManifest) {
   const expectedVersion = hostManifest.dependencies?.['@deepseek-ai/dsh']
   if (typeof expectedVersion !== 'string' || !expectedVersion || expectedVersion !== actualVersion) {
-    throw new Error(`Installed DSH ${actualVersion} does not match the MOVO Runtime lock ${expectedVersion ?? 'missing'}`)
+    throw new Error(`Installed DSH ${actualVersion} does not match the UTECH Runtime lock ${expectedVersion ?? 'missing'}`)
   }
 }
 

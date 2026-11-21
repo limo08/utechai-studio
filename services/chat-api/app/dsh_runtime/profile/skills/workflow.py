@@ -150,7 +150,7 @@ def compile_workflow_body(
 
 ## Acceptance
 - Deliver all user-requested outputs and provide traceable evidence for key conclusions.
-- All external write operations follow MOVO approval policy.
+- All external write operations follow UTECH approval policy.
 - Writing standards constrain content generation nodes only, not retrieval, calculation, browser, or ordinary tool calls.
 """
     return body.strip(), tuple(dict.fromkeys(capability_refs))

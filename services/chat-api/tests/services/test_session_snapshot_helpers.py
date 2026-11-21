@@ -39,8 +39,8 @@ def test_snapshot_expiry_and_revocation():
 
 def test_portal_link_uses_public_origin(monkeypatch):
     class Settings:
-        USER_PORTAL_BASE_URL = "https://movo.example.com/"
+        USER_PORTAL_BASE_URL = "https://utech.example.com/"
 
     monkeypatch.setattr("app.services.session_sharing.links.get_settings", lambda: Settings())
     request = Request({"type": "http", "headers": [(b"origin", b"http://localhost:3000")]})
-    assert portal_link(request, "abc", snapshot=True) == "https://movo.example.com/?session-snapshot=abc"
+    assert portal_link(request, "abc", snapshot=True) == "https://utech.example.com/?session-snapshot=abc"

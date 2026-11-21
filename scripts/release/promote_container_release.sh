@@ -73,4 +73,4 @@ for index in "${!image_names[@]}"; do
   docker buildx imagetools create "${tags[@]}" "${source_ref}"
 done
 
-echo "Published all MOVO container tags for ${GITHUB_REF_NAME}."
+echo "Published all UTECH container tags for ${GITHUB_REF_NAME}."

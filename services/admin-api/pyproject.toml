@@ -1,8 +1,8 @@
 [tool.poetry]
-name = "movo-admin-api"
+name = "utech-admin-api"
 version = "0.1.0"
-description = "Control plane API for the MOVO admin system"
-authors = ["MOVO Team"]
+description = "Control plane API for the UTECH admin system"
+authors = ["UTECH Team"]
 
 [tool.poetry.dependencies]
 python = "^3.10"

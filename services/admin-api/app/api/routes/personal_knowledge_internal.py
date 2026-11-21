@@ -28,7 +28,7 @@ async def upload_personal_document(
     file: UploadFile = File(...), mainId: str = Form(...), ownerUserId: str = Form(...),
     resourceId: str = Form(...), name: str = Form(default=""), description: str = Form(default=""),
     tags: str = Form(default=""), replaceExisting: bool = Form(default=False),
-    service_token: str = Header(default="", alias="X-MOVO-Service-Token"),
+    service_token: str = Header(default="", alias="X-UTECH-Service-Token"),
 ):
     _require_service(service_token)
     result = await upload_document(
@@ -46,7 +46,7 @@ class ActionPayload(BaseModel):
 
 
 @router.post("/{resource_id}/relearn")
-async def relearn_personal_document(resource_id: str, payload: ActionPayload, service_token: str = Header(default="", alias="X-MOVO-Service-Token")):
+async def relearn_personal_document(resource_id: str, payload: ActionPayload, service_token: str = Header(default="", alias="X-UTECH-Service-Token")):
     _require_service(service_token)
     resource = await get_db().knowledge_resources.find_one({
         "_id": resource_id, "main_id": payload.mainId,
@@ -72,7 +72,7 @@ async def relearn_personal_document(resource_id: str, payload: ActionPayload, se
 
 
 @router.post("/{resource_id}/delete")
-async def delete_personal_document(resource_id: str, payload: ActionPayload, service_token: str = Header(default="", alias="X-MOVO-Service-Token")):
+async def delete_personal_document(resource_id: str, payload: ActionPayload, service_token: str = Header(default="", alias="X-UTECH-Service-Token")):
     _require_service(service_token)
     resource = await get_db().knowledge_resources.find_one({
         "_id": resource_id, "main_id": payload.mainId,

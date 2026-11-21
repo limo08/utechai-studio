@@ -1,4 +1,4 @@
-# MOVO DSH dependency lock policy (format 1)
+# UTECH DSH dependency lock policy (format 1)
 # Updated for the DSH 0.2.2-rc.2 candidate on 2026-11-12.
 # This file records approved direct artifacts; pnpm-lock.yaml and the SBOM pin
 # the resolved graph, and the release gate rejects a mixed DSH release train.

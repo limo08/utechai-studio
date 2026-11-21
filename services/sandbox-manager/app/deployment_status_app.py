@@ -15,7 +15,7 @@ app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
 
 def _authorize(authorization: str | None) -> None:
-    token = os.environ.get("MOVO_SANDBOX_MANAGER_TOKEN", "")
+    token = os.environ.get("UTECH_SANDBOX_MANAGER_TOKEN", "")
     supplied = (authorization or "").removeprefix("Bearer ")
     if not token or not hmac.compare_digest(token, supplied):
         raise HTTPException(status_code=401, detail="Unauthorized")

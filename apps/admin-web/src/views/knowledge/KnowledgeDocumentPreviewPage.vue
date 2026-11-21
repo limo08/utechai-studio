@@ -324,7 +324,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
-import adminProductUiExtension from '@movo-admin-product-extension';
+import adminProductUiExtension from '@utech-admin-product-extension';
 import { useRoute, useRouter } from 'vue-router';
 import axios from 'axios';
 import { apiClient } from '@/api/client';
@@ -969,6 +969,7 @@ watch(documentId, (next, previous) => {
 }
 
 .detail-panel {
+  min-width: 0;
   min-height: 0;
   overflow: hidden;
   display: flex;
@@ -1059,9 +1060,10 @@ watch(documentId, (next, previous) => {
 }
 
 .permission-card {
+  min-width: 0;
   min-height: 0;
   height: 100%;
-  overflow-y: auto;
+  overflow: auto;
   padding: 16px;
   border: 1px solid #e6ebf5;
   border-radius: 8px;

@@ -1,7 +1,7 @@
-"""Carry DSH attachment objects when MOVO changes a conversation's Runtime Profile.
+"""Carry DSH attachment objects when UTECH changes a conversation's Runtime Profile.
 
 DSH seeds session events but its local attachment store is scoped to the
-Runtime isolation key. MOVO owns the profile change and copies only objects
+Runtime isolation key. UTECH owns the profile change and copies only objects
 referenced by the predecessor session before asking DSH to create its seed.
 """
 

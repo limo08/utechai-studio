@@ -85,7 +85,7 @@ async def plugin_archive(digest: str, request: Request, _: None = Depends(author
 @router.get("/export")
 def export(background: BackgroundTasks, records: str = Query(default="", max_length=5000),
            _: None = Depends(authorized)) -> FileResponse:
-    handle, name = tempfile.mkstemp(prefix="movo-offline-", suffix=".zip", dir=OfflinePackageStore().root)
+    handle, name = tempfile.mkstemp(prefix="utech-offline-", suffix=".zip", dir=OfflinePackageStore().root)
     os.close(handle)
     path = Path(name)
     try:
@@ -100,12 +100,12 @@ def export(background: BackgroundTasks, records: str = Query(default="", max_len
         path.unlink(missing_ok=True)
         raise
     background.add_task(path.unlink, missing_ok=True)
-    return FileResponse(path, filename="movo-offline-packages.zip", background=background)
+    return FileResponse(path, filename="utech-offline-packages.zip", background=background)
 
 
 @router.post("/import")
 async def import_archive(request: Request, _: None = Depends(authorized)) -> dict:
-    handle, name = tempfile.mkstemp(prefix="movo-offline-import-", suffix=".zip", dir=OfflinePackageStore().root)
+    handle, name = tempfile.mkstemp(prefix="utech-offline-import-", suffix=".zip", dir=OfflinePackageStore().root)
     path = Path(name)
     try:
         with os.fdopen(handle, "wb") as output:

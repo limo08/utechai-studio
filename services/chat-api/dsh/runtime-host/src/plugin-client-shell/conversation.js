@@ -1,8 +1,8 @@
 window.__ModuleLoader__.load({
-  id: 'movo-plugin-conversation-shell',
+  id: 'utech-plugin-conversation-shell',
   factory(require) {
     const React = require('react')
-    const locales = require('movo-plugin-conversation-locales')
+    const locales = require('utech-plugin-conversation-locales')
     function ViewBody({ renderSlot, id, onSelect }) {
       return renderSlot('conversation.view', {
         inspectCall: undefined,
@@ -20,7 +20,7 @@ window.__ModuleLoader__.load({
         .filter(entry => entry.options?.id && entry.options.id !== 'chat')
       React.useEffect(() => {
         const timer = setTimeout(() => window.parent.postMessage({
-          type: 'movo:conversation-view-probe', count: entries.length,
+          type: 'utech:conversation-view-probe', count: entries.length,
         }, '*'), 700)
         return () => clearTimeout(timer)
       }, [version])

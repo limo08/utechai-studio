@@ -9,6 +9,10 @@ from pydantic import BaseModel, Field
 
 from app.api.deps import get_current_admin_user
 from app.core.db import get_db
+from app.services.knowledge_access import (
+    filter_visible_directory_tree,
+    require_directory_manage,
+)
 
 router = APIRouter()
 
@@ -146,8 +150,8 @@ async def get_directory_tree(current_user: dict = Depends(get_current_admin_user
 
     for root in roots:
         calc_totals(root)
-        
-    return roots
+
+    return await filter_visible_directory_tree(current_user, roots, dirs)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -186,7 +190,8 @@ async def create_directory(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="父目录不存在"
             )
-            
+        await require_directory_manage(current_user, parent_id)
+
     path_ids, path_names = _build_path(parent)
     now = _now()
     directory_id = uuid.uuid4().hex
@@ -231,7 +236,9 @@ async def update_directory(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="目录不存在"
         )
-        
+
+    await require_directory_manage(current_user, directory_id)
+
     parent_id = existing.get("parent_id")
     
     # Check uniqueness when the name changes.
@@ -306,7 +313,9 @@ async def move_directory(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="目录不存在"
         )
-        
+
+    await require_directory_manage(current_user, directory_id)
+
     parent_id = payload.parentId or None
     
     # Validate directory rules.
@@ -335,6 +344,7 @@ async def move_directory(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="目标父目录不存在"
             )
+        await require_directory_manage(current_user, parent_id)
             
         if directory_id in parent.get("path_ids", []):
             raise HTTPException(
@@ -397,6 +407,8 @@ async def delete_directory(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="目录不存在"
         )
+
+    await require_directory_manage(current_user, directory_id)
 
     descendant_cursor = db[KNOWLEDGE_DIR_COLLECTION].find(
         {

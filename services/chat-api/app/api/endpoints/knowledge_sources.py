@@ -121,7 +121,17 @@ async def get_knowledge_source_chunk(
     )
     if not chunk:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="chunk not found")
-    return _serialize_chunk(chunk)
+    serialized = _serialize_chunk(chunk)
+    access_policy = get_product_extension().knowledge_access_policy
+    mask = getattr(access_policy, "mask_chunk", None)
+    if callable(mask):
+        serialized = await mask(
+            main_id=main_id,
+            user_id=user_id,
+            chunk=serialized,
+            document_id=document_id,
+        )
+    return serialized
 
 
 @router.get("/knowledge/sources/documents/{document_id}/preview")

@@ -51,8 +51,8 @@ def _archive(workspace: Path) -> tuple[bytes, list[dict], list[dict]]:
 
 
 def _manager_action(task_id: str, *, freeze: bool) -> None:
-    url = os.environ["MOVO_SANDBOX_MANAGER_URL"].rstrip("/")
-    token = os.environ.get("MOVO_SANDBOX_MANAGER_TOKEN", "")
+    url = os.environ["UTECH_SANDBOX_MANAGER_URL"].rstrip("/")
+    token = os.environ.get("UTECH_SANDBOX_MANAGER_TOKEN", "")
     if len(token) < 32:
         raise RuntimeError("Sandbox manager token is missing")
     with httpx.Client(timeout=30, trust_env=False) as client:

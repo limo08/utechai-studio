@@ -4,7 +4,7 @@ set -Eeuo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${ROOT_DIR}"
 
-official_prefix="ghcr.io/himovo/movo"
+official_prefix="ghcr.io/hiutech/utech"
 image_suffixes=(
   sandbox-script
   sandbox-manager
@@ -20,14 +20,14 @@ image_suffixes=(
 
 compose_images() {
   env \
-    -u MOVO_IMAGE_PREFIX \
-    -u MOVO_VERSION \
-    -u MOVO_MONGO_IMAGE \
-    -u MOVO_REDIS_IMAGE \
-    -u MOVO_WEAVIATE_IMAGE \
-    -u MOVO_ALPINE_IMAGE \
-    -u MOVO_DOCUMENT_API_IMAGE \
-    -u MOVO_DOCUMENT_WORKER_IMAGE \
+    -u UTECH_IMAGE_PREFIX \
+    -u UTECH_VERSION \
+    -u UTECH_MONGO_IMAGE \
+    -u UTECH_REDIS_IMAGE \
+    -u UTECH_WEAVIATE_IMAGE \
+    -u UTECH_ALPINE_IMAGE \
+    -u UTECH_DOCUMENT_API_IMAGE \
+    -u UTECH_DOCUMENT_WORKER_IMAGE \
     docker compose --env-file /dev/null --profile sandbox --profile sandbox-image "$@" config --images
 }
 
@@ -39,14 +39,14 @@ for image in alpine:3.21 mongo:6.0.20 redis:7.4.2-alpine semitechnologies/weavia
   grep -Fxq "${image}" <<<"${prebuilt_images}"
 done
 
-china_prefix="registry.cn-beijing.aliyuncs.com/himovo-cn/movo"
+china_prefix="registry.cn-beijing.aliyuncs.com/hiutech-cn/utech"
 china_images="$(
-  env -u MOVO_VERSION -u MOVO_DOCUMENT_API_IMAGE -u MOVO_DOCUMENT_WORKER_IMAGE \
-  MOVO_IMAGE_PREFIX="${china_prefix}" \
-  MOVO_MONGO_IMAGE="${china_prefix}-mongo:6.0.20" \
-  MOVO_REDIS_IMAGE="${china_prefix}-redis:7.4.2-alpine" \
-  MOVO_WEAVIATE_IMAGE="${china_prefix}-weaviate:1.25.7" \
-  MOVO_ALPINE_IMAGE="${china_prefix}-alpine:3.21" \
+  env -u UTECH_VERSION -u UTECH_DOCUMENT_API_IMAGE -u UTECH_DOCUMENT_WORKER_IMAGE \
+  UTECH_IMAGE_PREFIX="${china_prefix}" \
+  UTECH_MONGO_IMAGE="${china_prefix}-mongo:6.0.20" \
+  UTECH_REDIS_IMAGE="${china_prefix}-redis:7.4.2-alpine" \
+  UTECH_WEAVIATE_IMAGE="${china_prefix}-weaviate:1.25.7" \
+  UTECH_ALPINE_IMAGE="${china_prefix}-alpine:3.21" \
     docker compose --env-file /dev/null --profile sandbox --profile sandbox-image -f docker-compose.yml config --images
 )"
 for suffix in "${image_suffixes[@]}"; do
@@ -58,42 +58,42 @@ for image in "${china_prefix}-mongo:6.0.20" "${china_prefix}-redis:7.4.2-alpine"
 done
 
 source_images="$(
-  env -u MOVO_DOCUMENT_API_IMAGE -u MOVO_DOCUMENT_WORKER_IMAGE \
-    MOVO_IMAGE_PREFIX=movo MOVO_VERSION=latest docker compose --env-file /dev/null --profile sandbox --profile sandbox-image \
+  env -u UTECH_DOCUMENT_API_IMAGE -u UTECH_DOCUMENT_WORKER_IMAGE \
+    UTECH_IMAGE_PREFIX=utech UTECH_VERSION=latest docker compose --env-file /dev/null --profile sandbox --profile sandbox-image \
     -f docker-compose.yml -f docker-compose.build.yml config --images
 )"
 for suffix in "${image_suffixes[@]}"; do
-  grep -Fxq "movo-${suffix}:latest" <<<"${source_images}"
+  grep -Fxq "utech-${suffix}:latest" <<<"${source_images}"
 done
 
 (
-  unset MOVO_IMAGE_PREFIX MOVO_VERSION MOVO_BUILD_IMAGE_PREFIX
+  unset UTECH_IMAGE_PREFIX UTECH_VERSION UTECH_BUILD_IMAGE_PREFIX
   ROOT_DIR="${ROOT_DIR}"
   DOCKER_BIN=docker
   # shellcheck source=../deploy/cli/images.sh
   source "${ROOT_DIR}/deploy/cli/images.sh"
   dotenv_value() { printf ''; }
 
-  movo_configure_images false
-  [[ "${MOVO_IMAGE_PREFIX}" == "${official_prefix}" ]]
+  utech_configure_images false
+  [[ "${UTECH_IMAGE_PREFIX}" == "${official_prefix}" ]]
 
-  unset MOVO_IMAGE_PREFIX MOVO_DOCUMENT_API_IMAGE MOVO_DOCUMENT_WORKER_IMAGE
-  movo_configure_images true
-  [[ "${MOVO_IMAGE_PREFIX}" == "movo" ]]
-  [[ "${MOVO_DOCUMENT_API_IMAGE}" == "movo-document-parser:latest" ]]
+  unset UTECH_IMAGE_PREFIX UTECH_DOCUMENT_API_IMAGE UTECH_DOCUMENT_WORKER_IMAGE
+  utech_configure_images true
+  [[ "${UTECH_IMAGE_PREFIX}" == "utech" ]]
+  [[ "${UTECH_DOCUMENT_API_IMAGE}" == "utech-document-parser:latest" ]]
 
-  unset MOVO_IMAGE_PREFIX MOVO_DOCUMENT_API_IMAGE MOVO_DOCUMENT_WORKER_IMAGE
-  MOVO_MIRROR=cn
-  movo_configure_mirror
-  movo_configure_images false
-  [[ "${MOVO_IMAGE_PREFIX}" == "${china_prefix}" ]]
-  [[ "${MOVO_ALPINE_IMAGE}" == "${china_prefix}-alpine:3.21" ]]
+  unset UTECH_IMAGE_PREFIX UTECH_DOCUMENT_API_IMAGE UTECH_DOCUMENT_WORKER_IMAGE
+  UTECH_MIRROR=cn
+  utech_configure_mirror
+  utech_configure_images false
+  [[ "${UTECH_IMAGE_PREFIX}" == "${china_prefix}" ]]
+  [[ "${UTECH_ALPINE_IMAGE}" == "${china_prefix}-alpine:3.21" ]]
 
-  MOVO_MIRROR=global
-  movo_configure_mirror
-  movo_configure_images false
-  [[ "${MOVO_IMAGE_PREFIX}" == "${official_prefix}" ]]
-  [[ "${MOVO_ALPINE_IMAGE}" == "alpine:3.21" ]]
+  UTECH_MIRROR=global
+  utech_configure_mirror
+  utech_configure_images false
+  [[ "${UTECH_IMAGE_PREFIX}" == "${official_prefix}" ]]
+  [[ "${UTECH_ALPINE_IMAGE}" == "alpine:3.21" ]]
 )
 
 printf 'Compose image modes are valid.\n'

@@ -29,7 +29,7 @@ os.chdir(context.get("work_dir") or "/job/work")
 dependency_dir = os.path.join(context.get("work_dir") or "/job/work", ".dependencies", "python")
 if os.path.isdir(dependency_dir):
     sys.path.insert(0, dependency_dir)
-spec = importlib.util.spec_from_file_location("movo_task_plugin", plugin_path)
+spec = importlib.util.spec_from_file_location("utech_task_plugin", plugin_path)
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 run = getattr(module, "run", None)

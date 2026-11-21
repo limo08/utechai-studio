@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { PLUGIN_CLIENT_SERVICES } from './plugin-client-services.mjs'
 
-const SHELL_ID = 'movo-plugin-client-shell'
-const SHELL_PATH = '/movo-client-shell.js'
+const SHELL_ID = 'utech-plugin-client-shell'
+const SHELL_PATH = '/utech-client-shell.js'
 const BOOT_SCRIPT = /(<script>globalThis\["__DSH_BOOT__"\] = )(.*?)(<\/script>)/s
 
 const shellParts = await Promise.all([
@@ -59,7 +59,7 @@ export function injectPluginClientShell(html, plugin, { conversation = false } =
     }
     const pluginModule = (plugin.client_modules ?? []).find(module =>
       typeof module.id === 'string' && module.id)?.id ?? ''
-    return `${start}${JSON.stringify(boot).replaceAll('<', '\\u003c')}${end}<script>globalThis.__MOVO_PLUGIN_MODULE__ = ${JSON.stringify(pluginModule).replaceAll('<', '\\u003c')}</script>`
+    return `${start}${JSON.stringify(boot).replaceAll('<', '\\u003c')}${end}<script>globalThis.__UTECH_PLUGIN_MODULE__ = ${JSON.stringify(pluginModule).replaceAll('<', '\\u003c')}</script>`
   })
 }
 

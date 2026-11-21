@@ -1,5 +1,5 @@
 // The DSH manager owns package installation, compatibility checks, profile
-// locking and rollback. The MOVO Host only exposes its operations to its
+// locking and rollback. The UTECH Host only exposes its operations to its
 // authenticated control plane; it never runs pnpm or imports user specs here.
 import { createRequire } from 'node:module'
 import { readFile } from 'node:fs/promises'

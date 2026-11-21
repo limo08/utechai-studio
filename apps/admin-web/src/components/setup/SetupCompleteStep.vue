@@ -58,7 +58,7 @@ function downloadConnectionFile() {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'movo-connection.txt';
+  link.download = 'utech-connection.txt';
   link.click();
   URL.revokeObjectURL(url);
 }

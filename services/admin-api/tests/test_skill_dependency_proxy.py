@@ -14,7 +14,7 @@ def test_dependency_status_uses_tenant_scoped_service_request(monkeypatch):
 
     def fake_urlopen(request, timeout):
         assert request.full_url == "http://chat-api:8000/api/organization-skills/skill%2Fone/dependency-status?mainId=tenant-a"
-        assert request.get_header("X-movo-service-token") == "service-token"
+        assert request.get_header("X-utech-service-token") == "service-token"
         assert timeout == 10
         return io.BytesIO(json.dumps({"data": {"status": "ready"}}).encode())
 

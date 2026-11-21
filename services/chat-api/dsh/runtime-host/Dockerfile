@@ -1,7 +1,7 @@
 ARG NODE_RUNTIME_IMAGE=node:24-bookworm-slim
 FROM ${NODE_RUNTIME_IMAGE} AS dependencies
 
-ARG MOVO_NPM_REGISTRY=
+ARG UTECH_NPM_REGISTRY=
 
 ENV NODE_ENV=production \
     PNPM_HOME=/pnpm \
@@ -9,7 +9,7 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 
-RUN if [ -n "${MOVO_NPM_REGISTRY}" ]; then npm config set registry "${MOVO_NPM_REGISTRY}"; fi \
+RUN if [ -n "${UTECH_NPM_REGISTRY}" ]; then npm config set registry "${UTECH_NPM_REGISTRY}"; fi \
     && npm install --global pnpm@11.28.5
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -18,25 +18,25 @@ RUN node -e "const declared=require('./package.json').dependencies['@deepseek-ai
 
 FROM ${NODE_RUNTIME_IMAGE}
 
-ARG MOVO_APT_MIRROR=
-ARG MOVO_APT_SECURITY_MIRROR=
-ARG MOVO_SECURITY_REFRESH=local
+ARG UTECH_APT_MIRROR=
+ARG UTECH_APT_SECURITY_MIRROR=
+ARG UTECH_SECURITY_REFRESH=local
 
 ENV NODE_ENV=production
 
 WORKDIR /app
 
-RUN if [ -n "${MOVO_APT_MIRROR}" ]; then \
+RUN if [ -n "${UTECH_APT_MIRROR}" ]; then \
         for source_file in /etc/apt/sources.list /etc/apt/sources.list.d/debian.sources; do \
             if [ -f "${source_file}" ]; then \
-                sed -i "s|http://deb.debian.org/debian|${MOVO_APT_MIRROR}|g; s|https://deb.debian.org/debian|${MOVO_APT_MIRROR}|g" "${source_file}"; \
-                if [ -n "${MOVO_APT_SECURITY_MIRROR}" ]; then \
-                    sed -i "s|http://deb.debian.org/debian-security|${MOVO_APT_SECURITY_MIRROR}|g; s|https://deb.debian.org/debian-security|${MOVO_APT_SECURITY_MIRROR}|g; s|http://security.debian.org/debian-security|${MOVO_APT_SECURITY_MIRROR}|g; s|https://security.debian.org/debian-security|${MOVO_APT_SECURITY_MIRROR}|g" "${source_file}"; \
+                sed -i "s|http://deb.debian.org/debian|${UTECH_APT_MIRROR}|g; s|https://deb.debian.org/debian|${UTECH_APT_MIRROR}|g" "${source_file}"; \
+                if [ -n "${UTECH_APT_SECURITY_MIRROR}" ]; then \
+                    sed -i "s|http://deb.debian.org/debian-security|${UTECH_APT_SECURITY_MIRROR}|g; s|https://deb.debian.org/debian-security|${UTECH_APT_SECURITY_MIRROR}|g; s|http://security.debian.org/debian-security|${UTECH_APT_SECURITY_MIRROR}|g; s|https://security.debian.org/debian-security|${UTECH_APT_SECURITY_MIRROR}|g" "${source_file}"; \
                 fi; \
             fi; \
         done; \
     fi \
-    && test -n "${MOVO_SECURITY_REFRESH}" \
+    && test -n "${UTECH_SECURITY_REFRESH}" \
     && apt-get update \
     && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends ca-certificates gosu \

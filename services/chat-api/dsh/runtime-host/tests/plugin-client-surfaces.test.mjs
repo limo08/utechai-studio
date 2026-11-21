@@ -7,7 +7,7 @@ import test from 'node:test'
 import { clientModuleSummaries } from '../src/official-host/plugin-client-surfaces.mjs'
 
 test('client module summaries identify declared conversation views', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'movo-client-surfaces-'))
+  const directory = await mkdtemp(join(tmpdir(), 'utech-client-surfaces-'))
   try {
     const paths = [join(directory, 'view.js'), join(directory, 'main.js')]
     await writeFile(paths[0], 'ctx.slots.inject("conversation.view", () => ctx.slots.register({name: "conversation.view"}, render))')

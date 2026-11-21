@@ -29,8 +29,8 @@ function hostRows({ askaiPresetRoot, shippedPresetRoot, storageDomainRoot, hostF
       name: '@deepseek-ai/dsh-agent-preset',
       config: {
         id: ASKAI_ENTERPRISE_PRESET_ID,
-        name: 'MOVO 企业助手',
-        description: '使用 MOVO 企业工具的普通会话',
+        name: 'UTECH 企业助手',
+        description: '使用 UTECH 企业工具的普通会话',
         order: 0,
         plugins: [
           { id: 'askai-enterprise-persona', name: resolve(askaiPresetRoot, '..', '..', 'src', 'official-host', 'enterprise-preset-plugin.mjs') },

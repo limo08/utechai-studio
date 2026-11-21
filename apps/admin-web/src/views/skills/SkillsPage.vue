@@ -246,7 +246,7 @@ import SkillPreparationDrawer from './SkillPreparationDrawer.vue';
 import SkillPackageDetails from './SkillPackageDetails.vue';
 import OrganizationSkillFeedback from './OrganizationSkillFeedback.vue';
 import ResourceAccessExtensionPanel from '@/components/resources/ResourceAccessExtensionPanel.vue';
-import adminProductUiExtension from '@movo-admin-product-extension';
+import adminProductUiExtension from '@utech-admin-product-extension';
 
 const router = useRouter();
 const message = useMessage();

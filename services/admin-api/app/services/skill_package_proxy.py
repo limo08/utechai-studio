@@ -14,7 +14,7 @@ from app.core.legacy_error_messages import backend_unavailable
 
 
 def install_organization_skill_zip(*, main_id: str, filename: str, content: bytes, confirm_replace: bool = False) -> dict[str, Any]:
-    boundary = f"movo-skill-{uuid.uuid4().hex}"
+    boundary = f"utech-skill-{uuid.uuid4().hex}"
     safe_name = str(filename or "skill.zip").replace('"', "_").replace("\r", "_").replace("\n", "_")
     body = b"".join([
         f"--{boundary}\r\n".encode(),
@@ -34,7 +34,7 @@ def install_organization_skill_zip(*, main_id: str, filename: str, content: byte
         headers={
             "Accept": "application/json",
             "Content-Type": f"multipart/form-data; boundary={boundary}",
-            "X-MOVO-Service-Token": settings.backend_service_token,
+            "X-UTECH-Service-Token": settings.backend_service_token,
         },
         method="POST",
     )
@@ -69,7 +69,7 @@ def _organization_skill_dependency_request(*, main_id: str, skill_id: str, actio
     query = urllib.parse.urlencode({"mainId": main_id})
     request = urllib.request.Request(
         f"{base_url}/api/organization-skills/{urllib.parse.quote(skill_id, safe='')}/{action}?{query}",
-        headers={"X-MOVO-Service-Token": settings.backend_service_token},
+        headers={"X-UTECH-Service-Token": settings.backend_service_token},
         method=method,
     )
     try:

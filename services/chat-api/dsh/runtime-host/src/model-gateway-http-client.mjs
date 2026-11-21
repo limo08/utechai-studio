@@ -3,7 +3,7 @@ import https from 'node:https'
 
 function abortError(signal) {
   if (signal?.reason instanceof Error) return signal.reason
-  const error = new Error('MOVO Model Gateway request aborted')
+  const error = new Error('UTECH Model Gateway request aborted')
   error.name = 'AbortError'
   return error
 }
@@ -12,7 +12,7 @@ function abortError(signal) {
 export function postGatewayNdjson(urlValue, body, { headers = {}, signal } = {}) {
   const url = new URL(urlValue)
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new TypeError('MOVO Model Gateway URL must use HTTP or HTTPS')
+    throw new TypeError('UTECH Model Gateway URL must use HTTP or HTTPS')
   }
   const transport = url.protocol === 'https:' ? https : http
   const encoded = Buffer.from(JSON.stringify(body))

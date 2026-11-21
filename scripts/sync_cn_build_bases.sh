@@ -2,11 +2,11 @@
 set -Eeuo pipefail
 
 # Copy the pinned public build bases into one ACR repository. The source mirror
-# is used only by this maintenance job; normal MOVO builds consume ACR directly.
-registry="${MOVO_CN_BUILD_BASE_REGISTRY:-registry.cn-beijing.aliyuncs.com/himovo-cn/movo-build-base}"
-source_prefix="${MOVO_CN_BUILD_BASE_SOURCE:-m.daocloud.io/docker.io/library}"
-retry_limit="${MOVO_CN_BUILD_BASE_RETRIES:-8}"
-retry_delay="${MOVO_CN_BUILD_BASE_RETRY_DELAY_SECONDS:-15}"
+# is used only by this maintenance job; normal UTECH builds consume ACR directly.
+registry="${UTECH_CN_BUILD_BASE_REGISTRY:-registry.cn-beijing.aliyuncs.com/hiutech-cn/utech-build-base}"
+source_prefix="${UTECH_CN_BUILD_BASE_SOURCE:-m.daocloud.io/docker.io/library}"
+retry_limit="${UTECH_CN_BUILD_BASE_RETRIES:-8}"
+retry_delay="${UTECH_CN_BUILD_BASE_RETRY_DELAY_SECONDS:-15}"
 
 images=(
   "node-20-slim:node:20-slim"
@@ -60,7 +60,7 @@ for entry in "${images[@]}"; do
   source_name="${entry#*:}"
   source="${source_prefix}/${source_name}"
   target="${registry}:${target_tag}"
-  if [[ "${MOVO_CN_BUILD_BASE_FORCE:-false}" != "true" ]] \
+  if [[ "${UTECH_CN_BUILD_BASE_FORCE:-false}" != "true" ]] \
       && docker buildx imagetools inspect "${target}" >/dev/null 2>&1 \
       && require_platform "${target}" amd64 \
       && require_platform "${target}" arm64; then

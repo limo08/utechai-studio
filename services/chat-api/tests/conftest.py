@@ -16,13 +16,13 @@ Connecting
 ----------
 The fixture resolves its server from the environment:
 
-- ``MOVO_TEST_MONGODB_URI`` — default ``mongodb://localhost:27017`` (the
-  Compose mongod, or the dedicated ``movo-test-mongo`` container published
+- ``UTECH_TEST_MONGODB_URI`` — default ``mongodb://localhost:27017`` (the
+  Compose mongod, or the dedicated ``utech-test-mongo`` container published
   on host port 27017).
 
 Provision a local server if none is reachable::
 
-    docker run -d --name movo-test-mongo -p 27017:27017 mongo:6.0.20
+    docker run -d --name utech-test-mongo -p 27017:27017 mongo:6.0.20
 
 Semantics
 ---------
@@ -30,8 +30,8 @@ Semantics
   and race assertions are meaningless without a real server; skipping would
   silently turn those tests into theatre.
 - Every test receives its own uniquely named database
-  (``movo_test_<uuid>``), which is dropped on teardown. Tests can never
-  observe each other's rows and no database outside the ``movo_test_``
+  (``utech_test_<uuid>``), which is dropped on teardown. Tests can never
+  observe each other's rows and no database outside the ``utech_test_``
   prefix is ever touched.
 - Motor binds to the event loop at client creation, so the fixture creates
   a dedicated loop per test and binds the motor client to it. Drive async
@@ -59,9 +59,9 @@ from motor.motor_asyncio import AsyncIOMotorClient
 from pymongo import MongoClient
 from pymongo.errors import AutoReconnect, PyMongoError
 
-MOVO_TEST_MONGODB_URI_ENV = "MOVO_TEST_MONGODB_URI"
+UTECH_TEST_MONGODB_URI_ENV = "UTECH_TEST_MONGODB_URI"
 DEFAULT_TEST_MONGODB_URI = "mongodb://localhost:27017"
-DB_NAME_PREFIX = "movo_test_"
+DB_NAME_PREFIX = "utech_test_"
 POOL_WARMUP_ATTEMPTS = 3
 POOL_WARMUP_BACKOFF_SECONDS = 0.25
 
@@ -101,7 +101,7 @@ def real_mongo_db():
 
     Fails the test (never skips) when the configured mongod is unreachable.
     """
-    uri = os.environ.get(MOVO_TEST_MONGODB_URI_ENV, DEFAULT_TEST_MONGODB_URI)
+    uri = os.environ.get(UTECH_TEST_MONGODB_URI_ENV, DEFAULT_TEST_MONGODB_URI)
     admin = MongoClient(uri, serverSelectionTimeoutMS=5000, connectTimeoutMS=2000)
     try:
         try:
@@ -112,9 +112,9 @@ def real_mongo_db():
         except PyMongoError as exc:
             pytest.fail(
                 f"A real MongoDB server is required for this test, but {uri} is"
-                f" unreachable: {exc!r}. Set {MOVO_TEST_MONGODB_URI_ENV} to a"
+                f" unreachable: {exc!r}. Set {UTECH_TEST_MONGODB_URI_ENV} to a"
                 " reachable mongod, or start one locally with: docker run -d"
-                " --name movo-test-mongo -p 27017:27017 mongo:6.0.20"
+                " --name utech-test-mongo -p 27017:27017 mongo:6.0.20"
             )
         name = f"{DB_NAME_PREFIX}{uuid.uuid4().hex}"
         loop = asyncio.new_event_loop()

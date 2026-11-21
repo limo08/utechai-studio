@@ -28,14 +28,14 @@ async def _verify_search() -> None:
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
     with patch.object(module.httpx, "AsyncClient", return_value=client):
-        rows = await module.DeepSeekProvider(api_key="example-secret").search("MOVO", max_results=3)
+        rows = await module.DeepSeekProvider(api_key="example-secret").search("UTECH", max_results=3)
     assert len(rows) == 1
     assert rows[0].provider == "deepseek"
     assert rows[0].snippet == "Long"
     assert rows[0].score == 2.4
     assert requests[0].url == module.DEFAULT_ENDPOINT
     assert requests[0].headers["authorization"] == "Bearer example-secret"
-    assert json.loads(requests[0].content) == {"query": "MOVO", "count": 3, "need_content": False}
+    assert json.loads(requests[0].content) == {"query": "UTECH", "count": 3, "need_content": False}
 
 
 def test_admin_default_uses_only_selected_provider_and_disabling_does_not_use_host_key() -> None:

@@ -189,7 +189,7 @@ class _SpeakerProfiles:
 
 
 class _FakeTools:
-    """The MOVO tools-service seam at ``cancel_conversation``: records the
+    """The UTECH tools-service seam at ``cancel_conversation``: records the
     caller so the tests prove the approval-clearing call only ever runs for
     the run's initiator."""
 

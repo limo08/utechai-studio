@@ -1,1 +1,1 @@
-"""DSH plugin installation and scope management at the MOVO bridge boundary."""
+"""DSH plugin installation and scope management at the UTECH bridge boundary."""

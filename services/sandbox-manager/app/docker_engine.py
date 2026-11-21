@@ -112,7 +112,7 @@ class DockerEngine:
         payload = {
             "Name": name, "Driver": "bridge", "Internal": internal,
             "CheckDuplicate": True,
-            "Labels": {"movo.role": "sandbox-job-network"},
+            "Labels": {"utech.role": "sandbox-job-network"},
         }
         return self.request("POST", "/networks/create", json=payload).json()["Id"]
 

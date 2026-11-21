@@ -24,9 +24,9 @@ async function request(base, path, method = 'GET', body) {
 }
 
 test('managed plugin activates only for its Runtime and preserves Session handoff', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'movo-managed-plugin-'))
+  const root = await mkdtemp(join(tmpdir(), 'utech-managed-plugin-'))
   const source = join(root, 'package')
-  const archive = join(root, 'movo-dsh-test-bundle-1.0.0.tgz')
+  const archive = join(root, 'utech-dsh-test-bundle-1.0.0.tgz')
   await mkdir(source)
   await cp(fixture, source, { recursive: true })
   execFileSync('tar', ['-czf', archive, 'package'], { cwd: root })
@@ -72,12 +72,12 @@ test('managed plugin activates only for its Runtime and preserves Session handof
         pluginGatewayUrl: gatewayUrl,
         plugins: [{
           installation_id: 'b'.repeat(24),
-          name: 'movo-dsh-test-bundle', version: '1.0.0',
+          name: 'utech-dsh-test-bundle', version: '1.0.0',
           spec: 'uploaded-plugin', archive_id: archiveId, archive_digest: digest,
-          source_scope: 'personal', tool_names: ['movo_plugin_smoke'],
-          commands: [{ name: 'movo-smoke', definitionId: 'movo-plugin-smoke-command' }],
-          web_routes: [{ kind: 'prefix', path: '/movo-fixture' }],
-          client_modules: [{ id: 'movo-dsh-test-bundle', rev: 'fixture' }],
+          source_scope: 'personal', tool_names: ['utech_plugin_smoke'],
+          commands: [{ name: 'utech-smoke', definitionId: 'utech-plugin-smoke-command' }],
+          web_routes: [{ kind: 'prefix', path: '/utech-fixture' }],
+          client_modules: [{ id: 'utech-dsh-test-bundle', rev: 'fixture' }],
         }],
       },
     })
@@ -86,12 +86,12 @@ test('managed plugin activates only for its Runtime and preserves Session handof
     const discovered = await request(base, '/v1/runtimes?isolationKey=managed-user')
     assert.equal(discovered.runtime.modelInstanceId, 'test')
     const active = await request(base, `${managedPath}/managed-plugins`)
-    assert.ok(active.bundles.some(bundle => bundle.name === 'movo-dsh-test-bundle' && bundle.enabled))
-    assert.ok(active.globalTools.includes('movo_plugin_smoke'))
-    assert.ok(active.capabilities?.webRoutes?.some(route => route.path === '/movo-fixture') ||
-      active.webRoutes?.some(route => route.path === '/movo-fixture'))
+    assert.ok(active.bundles.some(bundle => bundle.name === 'utech-dsh-test-bundle' && bundle.enabled))
+    assert.ok(active.globalTools.includes('utech_plugin_smoke'))
+    assert.ok(active.capabilities?.webRoutes?.some(route => route.path === '/utech-fixture') ||
+      active.webRoutes?.some(route => route.path === '/utech-fixture'))
     const uiBase = `${base}${managedPath}/plugin-ui/${'b'.repeat(24)}`
-    const uiRoute = await fetch(`${uiBase}/movo-fixture/ready`)
+    const uiRoute = await fetch(`${uiBase}/utech-fixture/ready`)
     assert.equal(uiRoute.status, 200)
     assert.deepEqual(await uiRoute.json(), { marker: 'FIXTURE_UI_READY' })
     {
@@ -102,11 +102,11 @@ test('managed plugin activates only for its Runtime and preserves Session handof
       assert.ok(match, 'official DSH boot manifest is present')
       const boot = JSON.parse(match[1])
       assert.ok(boot.entries.some(entry => entry.id === '@deepseek-ai/dsh-client-ui-renderer'))
-      assert.ok(boot.entries.some(entry => entry.id === 'movo-dsh-test-bundle'))
-      assert.ok(boot.entries.some(entry => entry.id === 'movo-plugin-client-shell'))
+      assert.ok(boot.entries.some(entry => entry.id === 'utech-dsh-test-bundle'))
+      assert.ok(boot.entries.some(entry => entry.id === 'utech-plugin-client-shell'))
       assert.ok(!boot.entries.some(entry => entry.id === '@deepseek-ai/dsh-client-ui-plugin-manager'))
     }
-    const modelResponse = await fetch(`${uiBase}/movo-fixture/model`)
+    const modelResponse = await fetch(`${uiBase}/utech-fixture/model`)
     const modelBody = await modelResponse.text()
     assert.equal(modelResponse.status, 200, modelBody)
     assert.deepEqual(JSON.parse(modelBody), {
@@ -116,32 +116,32 @@ test('managed plugin activates only for its Runtime and preserves Session handof
     assert.equal(uiIndex.status, 200)
     const uiHtml = await uiIndex.text()
     assert.match(uiHtml, /DeepSeek Harness/)
-    assert.match(uiHtml, /movo-plugin-client-shell/)
-    assert.equal((await fetch(`${uiBase}/movo-client-shell.js`)).status, 200)
+    assert.match(uiHtml, /utech-plugin-client-shell/)
+    assert.equal((await fetch(`${uiBase}/utech-client-shell.js`)).status, 200)
     assert.equal((await fetch(`${uiBase}/unapproved-client-module.js`)).status, 403)
     assert.equal((await fetch(`${uiBase}/api/session.create`)).status, 403)
     const other = await request(base, `${plainPath}/managed-plugins`)
-    assert.ok(other.bundles.every(bundle => bundle.name !== 'movo-dsh-test-bundle'))
+    assert.ok(other.bundles.every(bundle => bundle.name !== 'utech-dsh-test-bundle'))
 
     const plainSession = await request(base, `${plainPath}/sessions`, 'POST', { sessionId: 'plain-session' })
-    assert.ok(!plainSession.capabilityTools.includes('movo_plugin_smoke'))
+    assert.ok(!plainSession.capabilityTools.includes('utech_plugin_smoke'))
     const continued = await request(base, `${managedPath}/sessions`, 'POST', {
       sessionId: 'managed-session', seedRuntimeId: plain.runtimeId, seedSessionId: 'plain-session',
     })
     assert.equal(continued.sessionId, 'managed-session')
-    assert.ok(continued.capabilityTools.includes('movo_plugin_smoke'), JSON.stringify(continued.capabilityTools))
-    const commandId = `dsh_plugin_command:${'b'.repeat(24)}:${Buffer.from('movo-smoke').toString('base64url')}`
+    assert.ok(continued.capabilityTools.includes('utech_plugin_smoke'), JSON.stringify(continued.capabilityTools))
+    const commandId = `dsh_plugin_command:${'b'.repeat(24)}:${Buffer.from('utech-smoke').toString('base64url')}`
     const command = await request(base, `${managedPath}/sessions/managed-session/plugin-command`, 'POST', {
-      selectedId: commandId, line: '/movo-smoke hello',
+      selectedId: commandId, line: '/utech-smoke hello',
     })
     assert.equal(command.result.kind, 'success')
-    assert.equal(command.result.text, 'MOVO_COMMAND_EXECUTED hello')
+    assert.equal(command.result.text, 'UTECH_COMMAND_EXECUTED hello')
     const commandEvents = await request(base, `${managedPath}/sessions/managed-session/events`)
     assert.ok(commandEvents.events.some(event => event.nativeType === 'command/run'))
     assert.ok(commandEvents.events.some(event => event.nativeType === 'command/done'))
     const wrongProfile = await fetch(`${base}${plainPath}/sessions/plain-session/plugin-command`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ selectedId: commandId, line: '/movo-smoke hello' }),
+      body: JSON.stringify({ selectedId: commandId, line: '/utech-smoke hello' }),
     })
     assert.equal(wrongProfile.ok, false)
     const back = await request(base, `${plainPath}/sessions`, 'POST', {

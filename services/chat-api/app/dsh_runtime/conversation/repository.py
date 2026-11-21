@@ -36,8 +36,8 @@ class MessageSequenceIndexConflict(RuntimeError):
             f"cannot create unique index {index_name!r} on chat_messages:"
             " pre-existing rows duplicate (main_id, session_id, seq);"
             f" sample offending rows: {samples}; upgrade stopped before"
-            " replacing the running service. Run ./movo fix during a"
-            " maintenance window, then ./movo up"
+            " replacing the running service. Run ./utech fix during a"
+            " maintenance window, then ./utech up"
         )
 
 

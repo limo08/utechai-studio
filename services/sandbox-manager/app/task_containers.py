@@ -33,13 +33,13 @@ class TaskLease:
 class TaskContainers:
     def __init__(self, engine: DockerEngine, environments: SkillEnvironments | None = None) -> None:
         self.engine = engine
-        self.root = Path(os.environ.get("MOVO_SANDBOX_WORKSPACE_ROOT", "/workspaces"))
-        self.volume = os.environ["MOVO_SANDBOX_WORKSPACE_VOLUME"]
-        self.image = os.environ["MOVO_SANDBOX_SCRIPT_IMAGE"]
-        self.project = os.environ.get("MOVO_SANDBOX_COMPOSE_PROJECT", "movo")
+        self.root = Path(os.environ.get("UTECH_SANDBOX_WORKSPACE_ROOT", "/workspaces"))
+        self.volume = os.environ["UTECH_SANDBOX_WORKSPACE_VOLUME"]
+        self.image = os.environ["UTECH_SANDBOX_SCRIPT_IMAGE"]
+        self.project = os.environ.get("UTECH_SANDBOX_COMPOSE_PROJECT", "utech")
         self.environments = environments or SkillEnvironments(engine)
-        self.capacity = int(os.environ.get("MOVO_SANDBOX_MAX_TASKS", "10"))
-        self.slots = threading.BoundedSemaphore(int(os.environ.get("MOVO_SANDBOX_MAX_CONCURRENT", "2")))
+        self.capacity = int(os.environ.get("UTECH_SANDBOX_MAX_TASKS", "10"))
+        self.slots = threading.BoundedSemaphore(int(os.environ.get("UTECH_SANDBOX_MAX_CONCURRENT", "2")))
         self._leases: dict[str, TaskLease] = {}
         self._lock = threading.RLock()
         self._store = TaskLeaseStore(manager_state_root())
@@ -151,7 +151,7 @@ class TaskContainers:
         image = self.environments.ready_image(digest) if digest else self.image
         dependency_root = "/job/home/work" if personal_key else "/job/work"
         proxy_id = self.engine.find_compose_service(self.project, "sandbox-egress")
-        network_id = self.engine.create_outbound_network(f"movo-task-{task_id}")
+        network_id = self.engine.create_outbound_network(f"utech-task-{task_id}")
         container_id = None
         try:
             self.engine.connect_network(network_id, proxy_id, ["sandbox-egress"])
@@ -172,15 +172,15 @@ class TaskContainers:
                     "Type": "volume", "Source": self.volume, "Target": "/job/skills", "ReadOnly": True,
                     "VolumeOptions": {"Subpath": f"skill-cache/{digest}", "NoCopy": True},
                 })
-            container_id = self.engine.create(f"movo-task-{task_id}", {
+            container_id = self.engine.create(f"utech-task-{task_id}", {
                 "Image": image, "User": "65534:65534", "Entrypoint": ["sleep"], "Cmd": ["infinity"],
                 "WorkingDir": "/job/work", "Env": [
                     f"HOME={dependency_root}", f"TMPDIR={dependency_root}/tmp", "LANG=C.UTF-8", "PYTHONUNBUFFERED=1",
                     "HTTP_PROXY=http://sandbox-egress:3128", "HTTPS_PROXY=http://sandbox-egress:3128",
                     "http_proxy=http://sandbox-egress:3128", "https_proxy=http://sandbox-egress:3128",
                     "NO_PROXY=", "no_proxy=",
-                    f"NODE_PATH={dependency_root}/.dependencies/node/node_modules:/opt/movo-skill-node-modules",
-                    f"PATH={dependency_root}/.dependencies/bin:{dependency_root}/.dependencies/node/node_modules/.bin:/opt/movo-skill-node-modules/.bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                    f"NODE_PATH={dependency_root}/.dependencies/node/node_modules:/opt/utech-skill-node-modules",
+                    f"PATH={dependency_root}/.dependencies/bin:{dependency_root}/.dependencies/node/node_modules/.bin:/opt/utech-skill-node-modules/.bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
                 ],
                 "HostConfig": {
                     "NetworkMode": network_id, "ReadonlyRootfs": True, "CapDrop": ["ALL"],
@@ -188,7 +188,7 @@ class TaskContainers:
                     "Memory": 1024 * 1024 * 1024, "NanoCpus": 1_000_000_000,
                     "Tmpfs": {"/tmp": "rw,nosuid,exec,size=64m"}, "Mounts": mounts,
                 },
-                "Labels": {"movo.role": "script-task", "movo.task": task_id},
+                "Labels": {"utech.role": "script-task", "utech.task": task_id},
             })
             self.engine.start(container_id)
             return TaskLease(container_id, network_id, proxy_id, digest, image)

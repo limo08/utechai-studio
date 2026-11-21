@@ -10,16 +10,16 @@ back to the standalone executable. Compose v1 is not supported. Use
 
 ## Image availability
 
-`./movo up` checks the exact configured image references locally and downloads
+`./utech up` checks the exact configured image references locally and downloads
 only missing images. It starts with `--pull never` after preparation. A cached
-`latest` image is reused without querying a remote registry. Use `./movo update`
+`latest` image is reused without querying a remote registry. Use `./utech update`
 when connectivity is available and an explicit remote update is intended.
 
 A Docker Hub DNS or connection error requires working registry access, an
 accessible alternative registry, or offline image import. Changing Compose
 commands does not fix registry connectivity.
 
-For enterprise packages, preserve `MOVO_IMAGE_PREFIX` and `MOVO_VERSION` from the
+For enterprise packages, preserve `UTECH_IMAGE_PREFIX` and `UTECH_VERSION` from the
 supplied package. Do not use `--mirror cn` to work around a dependency download:
 that option selects community application images as well.
 
@@ -29,10 +29,10 @@ rather than adding duplicate entries. For example, when these public mirrors are
 accessible and approved for the deployment:
 
 ```dotenv
-MOVO_ALPINE_IMAGE=registry.cn-beijing.aliyuncs.com/himovo-cn/movo-alpine:3.21
-MOVO_MONGO_IMAGE=registry.cn-beijing.aliyuncs.com/himovo-cn/movo-mongo:6.0.20
-MOVO_REDIS_IMAGE=registry.cn-beijing.aliyuncs.com/himovo-cn/movo-redis:7.4.2-alpine
-MOVO_WEAVIATE_IMAGE=registry.cn-beijing.aliyuncs.com/himovo-cn/movo-weaviate:1.25.7
+UTECH_ALPINE_IMAGE=registry.cn-beijing.aliyuncs.com/hiutech-cn/utech-alpine:3.21
+UTECH_MONGO_IMAGE=registry.cn-beijing.aliyuncs.com/hiutech-cn/utech-mongo:6.0.20
+UTECH_REDIS_IMAGE=registry.cn-beijing.aliyuncs.com/hiutech-cn/utech-redis:7.4.2-alpine
+UTECH_WEAVIATE_IMAGE=registry.cn-beijing.aliyuncs.com/hiutech-cn/utech-weaviate:1.25.7
 ```
 
 These values may also point to a company registry. Confirm it contains the target
@@ -48,7 +48,7 @@ target host. Include application images, the four infrastructure images and the
 sandbox-script image. A local tag must match the configured reference exactly;
 a differently named copy is not considered a cache hit.
 
-Run `./movo --lang zh-CN up` after import. Missing-image errors name the reference
+Run `./utech --lang zh-CN up` after import. Missing-image errors name the reference
 that must be imported. Importing the installer alone does not import its images.
 
 ## Versioned offline bundles
@@ -58,7 +58,7 @@ connected Linux Docker host (Windows: use WSL2 with Docker integration), install
 Python 3.10 or newer and sign in to the private registry, then run:
 
 ```bash
-./prepare-offline.sh --arch arm64 --output /path/movo-offline-arm64.tar.gz
+./prepare-offline.sh --arch arm64 --output /path/utech-offline-arm64.tar.gz
 ```
 
 Choose the target architecture explicitly. The tool never executes target images.
@@ -71,14 +71,14 @@ source trees are not copied. Images may contain interpreted runtime code.
 Transfer and extract this archive on the offline Linux Docker host:
 
 ```bash
-sudo ./install-offline.sh --target /opt/movo-enterprise
+sudo ./install-offline.sh --target /opt/utech-enterprise
 ```
 
 For an existing deployment, `--target` MUST point to its original directory, not
 a new extraction directory. The installer preserves existing environment values,
 Compose project identity and physical volume names. It imports and verifies all
 images before stopping the old services. It cold-backs up every named volume and
-configuration under the sibling `movo-offline-backups/` directory before migration.
+configuration under the sibling `utech-offline-backups/` directory before migration.
 Use `--backup-dir /absolute/path` to choose another filesystem. Writable bind
 mounts (except the Docker socket) require a separate backup plan and are rejected.
 Changes to MongoDB, Redis or Weaviate image identities are rejected; migrate
@@ -89,8 +89,8 @@ automatically roll back database migrations. Inspect the failure before restorin
 Explicit restoration replaces current volume data with the backup:
 
 ```bash
-sudo python3 deploy/offline/restore.py --target /opt/movo-enterprise \
-  --backup /path/to/backup --alpine-image movo-offline/image:CONTENT_ID \
+sudo python3 deploy/offline/restore.py --target /opt/utech-enterprise \
+  --backup /path/to/backup --alpine-image utech-offline/image:CONTENT_ID \
   --confirm-restore
 ```
 
@@ -99,17 +99,17 @@ backup hashes and project identity, restores deployment files and all volumes,
 and starts the prior images with pulling disabled. Verify health before resuming
 traffic. Old images and backups are never automatically pruned.
 
-The installed deployment is offline-only. Normal `movo up`, status, logs and
-restart remain available; `movo update` is rejected. Import the next complete
+The installed deployment is offline-only. Normal `utech up`, status, logs and
+restart remain available; `utech update` is rejected. Import the next complete
 release bundle and rerun its installer against the same target for upgrades.
-Python is required for the offline tools, but ordinary `movo` commands remain Bash.
+Python is required for the offline tools, but ordinary `utech` commands remain Bash.
 
 ## Skill and plugin environments
 
 The existing offline-package and sandbox-image management pages remain the
-transfer interface after MOVO starts. The installer preserves the package volume
+transfer interface after UTECH starts. The installer preserves the package volume
 and enables its offline-only marker. Export prepared Skill images or dependency
-package collections on a connected MOVO deployment of the same architecture and
+package collections on a connected UTECH deployment of the same architecture and
 base-image identity. Install the identical Skill package and import its prepared
 image on the target; existing environment detection reuses the image. Environment
 images built on different base IDs must be prepared again. Installing a package

@@ -18,8 +18,8 @@ def _inspect(engine: DockerEngine, name: str) -> dict:
 
 
 def inventory(engine: DockerEngine, services: list[dict]) -> list[dict]:
-    base_name = os.environ.get("MOVO_SANDBOX_SCRIPT_IMAGE", "").strip()
-    plugin_name = os.environ.get("MOVO_SANDBOX_RUNTIME_IMAGE", "").strip()
+    base_name = os.environ.get("UTECH_SANDBOX_SCRIPT_IMAGE", "").strip()
+    plugin_name = os.environ.get("UTECH_SANDBOX_RUNTIME_IMAGE", "").strip()
     base = _inspect(engine, base_name) if base_name else {"image": "", "imageId": "", "createdAt": "", "available": False}
     plugin = _inspect(engine, plugin_name) if plugin_name else {"image": "", "imageId": "", "createdAt": "", "available": False}
     images = [
@@ -28,7 +28,7 @@ def inventory(engine: DockerEngine, services: list[dict]) -> list[dict]:
     ]
     if not base["imageId"]:
         return images
-    root = os.environ.get("MOVO_SANDBOX_WORKSPACE_ROOT", "/workspaces")
+    root = os.environ.get("UTECH_SANDBOX_WORKSPACE_ROOT", "/workspaces")
     from pathlib import Path
     cache = Path(root) / "skill-cache"
     for directory in sorted(cache.iterdir()) if cache.is_dir() else []:
@@ -39,7 +39,7 @@ def inventory(engine: DockerEngine, services: list[dict]) -> list[dict]:
         if not any((root / "SKILL.md").is_file() and any((root / name).is_file() for name in ("requirements.txt", "package.json", "apt-packages.txt")) for root in roots if root.is_dir()):
             continue
         tag = hashlib.sha256(f"{base['imageId']}:{digest}".encode()).hexdigest()[:40]
-        image = _inspect(engine, f"movo-skill-deps:{tag}")
+        image = _inspect(engine, f"utech-skill-deps:{tag}")
         images.append({**image, "kind": "skill", "scope": "dedicated", "running": None,
                        "baseImageId": base["imageId"], "digest": digest})
     return images

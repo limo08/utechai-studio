@@ -98,7 +98,7 @@ def _request_backend(method: str, path: str, main_id: str, body: Any | None = No
     data = None
     headers = {
         "Accept": "application/json",
-        "X-MOVO-Service-Token": settings.backend_service_token,
+        "X-UTECH-Service-Token": settings.backend_service_token,
     }
     if accept_language:
         headers["Accept-Language"] = accept_language

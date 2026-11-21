@@ -1,4 +1,4 @@
-export const name = 'movo-web-startup-compat'
+export const name = 'utech-web-startup-compat'
 
 export function apply(ctx) {
   ctx.provide('webStartup', {

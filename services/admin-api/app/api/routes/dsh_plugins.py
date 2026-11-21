@@ -29,7 +29,7 @@ class EnabledRequest(BaseModel):
 def _forward(method: str, path: str, main_id: str, body: dict | None = None):
     base = str(settings.backend_base_url).rstrip("/")
     url = f"{base}/api/dsh-plugins/organization{path}?{urllib.parse.urlencode({'mainId': main_id})}"
-    headers = {"Accept": "application/json", "X-MOVO-Service-Token": settings.backend_service_token}
+    headers = {"Accept": "application/json", "X-UTECH-Service-Token": settings.backend_service_token}
     data = None
     if body is not None:
         headers["Content-Type"] = "application/json"
@@ -59,7 +59,7 @@ def _forward_upload(main_id: str, filename: str, content: bytes):
     url = f"{base}/api/dsh-plugins/organization/upload?{urllib.parse.urlencode({'mainId': main_id})}"
     request = urllib.request.Request(url, data=body, method="POST", headers={
         "Accept": "application/json",
-        "X-MOVO-Service-Token": settings.backend_service_token,
+        "X-UTECH-Service-Token": settings.backend_service_token,
         "Content-Type": f"multipart/form-data; boundary={boundary}",
     })
     try:

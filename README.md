@@ -2,7 +2,7 @@
   <img src="apps/user-web/public/logo.png" alt="UTECHS" width="180">
 </p>
 
-<h1 align="center">MOVO Community Edition</h1>
+<h1 align="center">Utechai Studio Community Edition</h1>
 
 <p align="center">
   A self-hosted enterprise Agent platform built on DeepSeek Harness (DSH).
@@ -14,41 +14,41 @@
 
 <p align="center">
   <a href="#start-in-5-minutes"><strong>🚀 Quick Start</strong></a> ·
-  <a href="https://movo.oss-cn-beijing.aliyuncs.com/5E22C353-55F1-45AB-B606-0ED16CC99833.mp4"><strong>▶ Watch Demo</strong></a> ·
-  <a href="https://www.himovo.com/en/guide/introduction.html"><strong>📘 Documentation</strong></a> ·
-  <a href="https://github.com/himovo/movo/releases/latest"><strong>🆕 What's New</strong></a>
+  <a href="https://utech.oss-cn-beijing.aliyuncs.com/5E22C353-55F1-45AB-B606-0ED16CC99833.mp4"><strong>▶ Watch Demo</strong></a> ·
+  <a href="https://www.hiutech.com/en/guide/introduction.html"><strong>📘 Documentation</strong></a> ·
+  <a href="https://github.com/limo08/utechai-studio/releases/latest"><strong>🆕 What's New</strong></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/himovo/movo"><img src="https://img.shields.io/github/stars/himovo/movo?style=social" alt="GitHub Stars"></a> · <a href="https://linux.do" alt="LINUX DO"><img src="https://shorturl.at/ggSqS" /></a><br>
-  If MOVO is useful to you, click <strong>Star</strong> in the upper-right corner to support the project.
+  <a href="https://github.com/limo08/utechai-studio"><img src="https://img.shields.io/github/stars/limo08/utechai-studio?style=social" alt="GitHub Stars"></a> · <a href="https://linux.do" alt="LINUX DO"><img src="https://shorturl.at/ggSqS" /></a><br>
+  If Utechai Studio is useful to you, click <strong>Star</strong> in the upper-right corner to support the project.
 </p>
 
 <br>
 
-MOVO brings DSH Agents from development experiments into enterprise production. It combines the DSH Runtime, Skills, Tools and MCP ecosystem with a deployable user workspace, enterprise knowledge, identity and access control, administration, governance and file delivery.
+UTECH brings DSH Agents from development experiments into enterprise production. It combines the DSH Runtime, Skills, Tools and MCP ecosystem with a deployable user workspace, enterprise knowledge, identity and access control, administration, governance and file delivery.
 
-> **In one sentence:** DSH runs the Agent; MOVO brings the Agent into enterprise production.
+> **In one sentence:** DSH runs the Agent; UTECH brings the Agent into enterprise production.
 
 <br>
 
 <p align="center">
-  <img src="assets/dsh-movo-responsibilities-en.png" alt="How DeepSeek Harness and MOVO divide responsibilities" width="760">
+  <img src="assets/dsh-utech-responsibilities-en.png" alt="How DeepSeek Harness and UTECH divide responsibilities" width="760">
 </p>
 
 <br>
 
-This repository contains the self-hosted MOVO Community Edition.
+This repository contains the self-hosted UTECH Community Edition.
 
 ## Start in 5 minutes
 
 With Git and Docker Desktop (or Docker Engine with Docker Compose v2) installed:
 
 ```bash
-git clone https://github.com/himovo/movo.git
-cd movo
-chmod +x movo
-./movo up
+git clone https://github.com/limo08/utechai-studio.git
+cd utechai-studio
+chmod +x utechai-studio
+./utech up
 ```
 
 Then open:
@@ -57,27 +57,27 @@ Then open:
 http://localhost:3000/admin/setup
 ```
 
-The launcher pulls the official prebuilt images, waits for the services to become healthy and prints the setup address. No `.env` file or local image build is required. Windows users should run MOVO inside an Ubuntu WSL 2 distribution; see the [online quick-start guide](https://www.himovo.com/en/guide/getting-started.html).
+The launcher pulls the official prebuilt images, waits for the services to become healthy and prints the setup address. No `.env` file or local image build is required. Windows users should run UTECH inside an Ubuntu WSL 2 distribution; see the [online quick-start guide](https://www.hiutech.com/en/guide/getting-started.html).
 
-For users in mainland China, use `./movo --mirror cn up` to pull both MOVO and its MongoDB, Redis, Weaviate and Alpine images from the public Beijing ACR mirror. The default `./movo up` continues to use GHCR and Docker Hub. Mirror selection is explicit rather than inferred from language or IP address; no `.env` changes are required. Use the same flag with `update` when upgrading. The China mirror supports Linux/amd64 and Linux/arm64; Docker selects the matching image for the host. Source builds remain `./movo up --build` without a mirror flag.
+For users in mainland China, use `./utech --mirror cn up` to pull both UTECH and its MongoDB, Redis, Weaviate and Alpine images from the public Beijing ACR mirror. The default `./utech up` continues to use GHCR and Docker Hub. Mirror selection is explicit rather than inferred from language or IP address; no `.env` changes are required. Use the same flag with `update` when upgrading. The China mirror supports Linux/amd64 and Linux/arm64; Docker selects the matching image for the host. Source builds remain `./utech up --build` without a mirror flag.
 
-If `.env` pins `MOVO_VERSION`, the same tag must exist in the selected registry. The China mirror initially publishes `latest` and the immutable `candidate-<commit SHA>` tag; it does not automatically contain every GHCR release tag. Back up your data before switching an existing deployment between registries.
+If `.env` pins `UTECH_VERSION`, the same tag must exist in the selected registry. The China mirror initially publishes `latest` and the immutable `candidate-<commit SHA>` tag; it does not automatically contain every GHCR release tag. Back up your data before switching an existing deployment between registries.
 
-> Got MOVO running? Please click **Star** in the upper-right corner. It helps more developers discover the project.
+> Got UTECH running? Please click **Star** in the upper-right corner. It helps more developers discover the project.
 
 ## Product demo
 
-See MOVO in action in the complete product walkthrough:
+See UTECH in action in the complete product walkthrough:
 
 <p align="center">
-  <a href="https://movo.oss-cn-beijing.aliyuncs.com/5E22C353-55F1-45AB-B606-0ED16CC99833.mp4"><strong>▶ Watch the MOVO demo video</strong></a>
+  <a href="https://utech.oss-cn-beijing.aliyuncs.com/5E22C353-55F1-45AB-B606-0ED16CC99833.mp4"><strong>▶ Watch the UTECH demo video</strong></a>
 </p>
 
 The video opens in your browser and can be played directly without downloading it first.
 
-## Why MOVO
+## Why UTECH
 
-Running an Agent demo is very different from operating an Agent platform for a team. MOVO provides the product and infrastructure layer around DSH so you can move into real use without assembling authentication, knowledge, administration, governance and delivery systems yourself.
+Running an Agent demo is very different from operating an Agent platform for a team. UTECH provides the product and infrastructure layer around DSH so you can move into real use without assembling authentication, knowledge, administration, governance and delivery systems yourself.
 
 - **Stay native to DSH.** Use the official DSH Runtime, Skills, Tools, MCP integrations and sub-agent capabilities instead of adopting a disconnected proprietary runtime.
 - **Deploy a complete product.** Start the user workspace, admin console, APIs, document processing, retrieval and infrastructure together with Docker Compose.
@@ -85,9 +85,9 @@ Running an Agent demo is very different from operating an Agent platform for a t
 - **Serve users as well as developers.** Give employees a usable workspace while administrators manage accounts, models, knowledge, capabilities, quotas and audit records.
 - **Grow without rebuilding the foundation.** Begin with the self-hosted Community Edition and retain the same shared source foundation as deployment requirements expand.
 
-If you only need a low-level Agent runtime, DSH may be enough. Choose MOVO when you need to turn that runtime into a deployable, manageable product for real users.
+If you only need a low-level Agent runtime, DSH may be enough. Choose UTECH when you need to turn that runtime into a deployable, manageable product for real users.
 
-## What MOVO provides
+## What UTECH provides
 
 | Capability | What you can do |
 | --- | --- |
@@ -114,18 +114,56 @@ The repository includes the Web user workspace, administration console, conversa
 
 ### Browser Agent and Code Agent
 
-The self-hosted Web workspace supports chat, research, knowledge, files and content generation. To use **Browser Agent** or **Code Agent**, install [MOVO Desktop](https://www.himovo.com/en/download.html) and connect it to your self-hosted MOVO service.
+The self-hosted Web workspace supports chat, research, knowledge, files and content generation. To use **Browser Agent** or **Code Agent**, install [UTECH Desktop](https://www.hiutech.com/en/download.html) and connect it to your self-hosted UTECH service.
 
-MOVO Desktop provides the local browser session, code workspace, project terminal and Git integration required by these capabilities. It is distributed separately as proprietary software; its source code is not included in this repository and is not part of the Community Edition source release.
+UTECH Desktop provides the local browser session, code workspace, project terminal and Git integration required by these capabilities. It is distributed separately as proprietary software; its source code is not included in this repository and is not part of the Community Edition source release.
 
-| Capability | Self-hosted Web | MOVO Desktop |
+| Capability | Self-hosted Web | UTECH Desktop |
 | --- | :---: | :---: |
 | Chat, research and enterprise knowledge | ✓ | ✓ |
 | Document understanding and content generation | ✓ | ✓ |
 | Browser Agent | — | ✓ |
 | Code Agent, local projects, terminal and Git | — | ✓ |
-| Requires a self-hosted MOVO service | ✓ | ✓, connects to that service |
+| Requires a self-hosted UTECH service | ✓ | ✓, connects to that service |
 | Source included in this repository | ✓ | —, distributed separately |
+
+## Community Edition vs. Enterprise Edition
+
+This repository contains the self-hosted **Community Edition** plus a reference implementation of the enterprise knowledge-permission extension package under [`extensions/knowledge_acl/`](extensions/knowledge_acl/README.md). The package ships both the backend service modules and the admin UI as one releasable unit. The core runtime exposes stable extension points, so the same source foundation can run either the community behaviour or an enterprise extension package.
+
+| Dimension | Community Edition (this repository) | Enterprise Edition (extension package) |
+| --- | --- | --- |
+| Distribution | Source available in this repository under the [UTECH Community License](LICENSE) | Separately distributed package |
+| Tenant edition | `community` | `enterprise` |
+| Member limit | Unlimited | Per contract |
+| Billing and commercial plans | Disabled | Available |
+| Model connections | Self-managed | Self-managed or managed |
+| Tenant isolation | Yes (`main_id`) | Yes (`main_id`) |
+| Knowledge access control | Tenant-level isolation; personal knowledge owner and active share grants | Department, role and user ACL; directory inheritance; allow and deny rules; effective-permission preview |
+| Sensitive information | Not masked | Field- and chunk-level masking, for example order amounts visible only to authorized roles |
+| Access approval | Not included | Optional request and approval workflows |
+| Identity | Password login | Enterprise SSO, SMS or email verification and self-registration as configured |
+| Audit and compliance | Basic audit records | Extended access audit, policy change history and export |
+| Customization | Shared source foundation | Customer-specific policies and console extensions |
+| Support | Community support | Commercial support |
+
+Enterprise packages are loaded through the core extension points:
+
+| Service | Environment variable |
+| --- | --- |
+| chat-api | `UTECH_PRODUCT_EXTENSION_MODULE` |
+| admin-api | `UTECH_ADMIN_PRODUCT_EXTENSION_MODULE` |
+| document-parser | `UTECH_DOC_PROCESSING_RETRIEVAL_POLICY_MODULE` |
+| user-web | `UTECH_PRODUCT_UI_EXTENSION` |
+| admin-web | `UTECH_ADMIN_PRODUCT_UI_EXTENSION` |
+
+Without an enterprise extension, UTECH enforces tenant isolation and personal-knowledge ownership and sharing only. Fine-grained department, role, field-level and chunk-level access control requires the enterprise extension package. See [`extensions/knowledge_acl/README.md`](extensions/knowledge_acl/README.md) for the included implementation, data model and management API.
+
+`./dev.sh` loads the included extension by default. Set `UTECH_ENTERPRISE_EXTENSIONS=0` to run the community behaviour.
+
+> Deploy all required backend extension modules together. A partial deployment, for example an admin API policy without the matching retrieval policy, can produce inconsistent enforcement.
+
+> In production, set `KNOWLEDGE_ACL_REQUIRED=true` on admin-api. Startup then fails when no admin knowledge policy is configured, instead of silently falling back to tenant-wide access.
 
 ## Architecture
 
@@ -156,11 +194,11 @@ The default Docker Compose deployment starts 12 services: the gateway, two Web a
 - network access to the selected image registries during the initial image pull (GHCR/Docker Hub by default, or ACR with `--mirror cn`)
 - credentials for at least one compatible model API to complete setup
 
-The quick-start command above works on Linux and macOS. The launcher pulls the selected MOVO and infrastructure images sequentially and keeps retrying network failures until the pull succeeds or the user presses `Ctrl+C`. The first startup downloads several container images and can take some time. Normal users do **not** need to build the images locally.
+The quick-start command above works on Linux and macOS. The launcher pulls the selected UTECH and infrastructure images sequentially and keeps retrying network failures until the pull succeeds or the user presses `Ctrl+C`. The first startup downloads several container images and can take some time. Normal users do **not** need to build the images locally.
 
-On Windows, use Docker Desktop with WSL 2 and Ubuntu. Check that Ubuntu exists with `wsl -l -v`, then enter it explicitly with `wsl -d Ubuntu`; do not run MOVO from a prompt beginning with `docker-desktop:`. See the [online setup steps](https://www.himovo.com/en/guide/getting-started.html#windows-enter-ubuntu-not-docker-desktop).
+On Windows, use Docker Desktop with WSL 2 and Ubuntu. Check that Ubuntu exists with `wsl -l -v`, then enter it explicitly with `wsl -d Ubuntu`; do not run UTECH from a prompt beginning with `docker-desktop:`. See the [online setup steps](https://www.hiutech.com/en/guide/getting-started.html#windows-enter-ubuntu-not-docker-desktop).
 
-You can also start the default GHCR/Docker Hub images directly with `docker compose up -d`, including from Windows PowerShell or Command Prompt. Neither command requires an `.env` file, but native Compose pulls in parallel and does not provide the launcher's continuous retry loop or readiness wait. For the China mirror, use the `./movo --mirror cn up` launcher command. To build and start local images from source instead, use `./movo up --build`.
+You can also start the default GHCR/Docker Hub images directly with `docker compose up -d`, including from Windows PowerShell or Command Prompt. Neither command requires an `.env` file, but native Compose pulls in parallel and does not provide the launcher's continuous retry loop or readiness wait. For the China mirror, use the `./utech --mirror cn up` launcher command. To build and start local images from source instead, use `./utech up --build`.
 
 Open:
 
@@ -181,17 +219,17 @@ After setup:
 ### Common operations
 
 ```bash
-./movo status
-./movo logs chat-api
-./movo restart
-./movo update
-./movo fix       # Only for sequence conflicts reported during upgrade; pauses chat
-./movo backup /path/on/a/large-disk/movo-backup
-./movo down       # Stop containers and preserve data
-./movo down -v    # Permanently delete MOVO data after confirmation
+./utech status
+./utech logs chat-api
+./utech restart
+./utech update
+./utech fix       # Only for sequence conflicts reported during upgrade; pauses chat
+./utech backup /path/on/a/large-disk/utech-backup
+./utech down       # Stop containers and preserve data
+./utech down -v    # Permanently delete UTECH data after confirmation
 ```
 
-For production, pin a release tag instead of using `latest`, and back up data before upgrades. See the [online deployment guide](https://www.himovo.com/en/guide/getting-started.html) for setup details.
+For production, pin a release tag instead of using `latest`, and back up data before upgrades. See the [online deployment guide](https://www.hiutech.com/en/guide/getting-started.html) for setup details.
 
 ### Configuration
 
@@ -202,16 +240,16 @@ cp .env.example .env
 ```
 
 ```env
-MOVO_PORT=3000
-MOVO_PLUGIN_UI_PORT=3100
-MOVO_VOLUME_PREFIX=movo
-MOVO_IMAGE_PREFIX=ghcr.io/himovo/movo
-MOVO_VERSION=vX.Y.Z
-PUBLIC_BASE_URL=https://movo.example.com
+UTECH_PORT=3000
+UTECH_PLUGIN_UI_PORT=3100
+UTECH_VOLUME_PREFIX=utech
+UTECH_IMAGE_PREFIX=ghcr.io/hiutech/utech
+UTECH_VERSION=vX.Y.Z
+PUBLIC_BASE_URL=https://utech.example.com
 ```
 
-Keep `MOVO_VOLUME_PREFIX` stable after first startup. DNS, TLS certificates and the external reverse proxy remain the deployment operator's responsibility.
-Set a distinct `MOVO_PLUGIN_UI_PORT` for each deployment on the same host. For HTTPS, configure `MOVO_PLUGIN_UI_PUBLIC_ORIGIN` to a separate HTTPS origin routed to the plugin UI gateway port.
+Keep `UTECH_VOLUME_PREFIX` stable after first startup. DNS, TLS certificates and the external reverse proxy remain the deployment operator's responsibility.
+Set a distinct `UTECH_PLUGIN_UI_PORT` for each deployment on the same host. For HTTPS, configure `UTECH_PLUGIN_UI_PUBLIC_ORIGIN` to a separate HTTPS origin routed to the plugin UI gateway port.
 
 ## Build from source
 
@@ -219,13 +257,13 @@ Building locally is intended for contributors and developers. Build and start
 the source tree with:
 
 ```bash
-./movo up --build
+./utech up --build
 ```
 
 To build the images without starting the services:
 
 ```bash
-./movo build
+./utech build
 ```
 
 Source builds download Playwright, LibreOffice, Docling and model assets, so they need substantially more time and disk space than the prebuilt-image path.
@@ -240,18 +278,19 @@ Source builds download Playwright, LibreOffice, Docling and model assets, so the
 | `services/chat-api/dsh/runtime-host/` | Node.js DSH Runtime Host |
 | `services/admin-api/` | FastAPI organization, user, model and platform management API |
 | `services/document-parser/` | Document parsing, preview, retrieval API and worker |
+| `extensions/` | Enterprise extension packages; `knowledge_acl/` ships both the knowledge-permission backend and admin UI |
 | `deploy/` | Bootstrap and gateway configuration |
 
 ## Contributing and support
 
 Issues and feature requests are welcome. Clear use cases and reproducible feedback may be implemented quickly when they benefit the wider community. A recent example is the ability to install external Skills directly from ZIP packages.
 
-- [GitHub Discussions](https://github.com/himovo/movo/discussions) for questions, ideas and deployment experience
-- [GitHub Issues](https://github.com/himovo/movo/issues) for reproducible bugs
+- [GitHub Discussions](https://github.com/limo08/utechai-studio/discussions) for questions, ideas and deployment experience
+- [GitHub Issues](https://github.com/limo08/utechai-studio/issues) for reproducible bugs
 - [Contribution guide](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
 - [Community support policy](SUPPORT.md)
-- Security, commercial licensing and support: `support@himovo.com`
+- Security, commercial licensing and support: `support@hiutech.com`
 
 Before submitting a change, run the relevant checks described in [CONTRIBUTING.md](CONTRIBUTING.md). At minimum, the repository hygiene check is:
 
@@ -261,6 +300,6 @@ python3 scripts/check_open_source_hygiene.py
 
 ## License
 
-MOVO is source-available under the [MOVO Community License](LICENSE), based on Apache License 2.0 with additional conditions. Without written authorization, the license does not permit operating a hosted multi-tenant SaaS offering, removing or modifying the MOVO logo and copyright notices in the included frontends, or selling MOVO or a derivative as an OEM, white-label, or rebranded enterprise Agent platform whose primary product is MOVO itself.
+UTECH is source-available under the [UTECH Community License](LICENSE), based on Apache License 2.0 with additional conditions. Without written authorization, the license does not permit operating a hosted multi-tenant SaaS offering, removing or modifying the UTECH logo and copyright notices in the included frontends, or selling UTECH or a derivative as an OEM, white-label, or rebranded enterprise Agent platform whose primary product is UTECH itself.
 
-These additional restrictions mean that the MOVO Community License is not the unmodified Apache License 2.0 and should not be represented as an OSI-approved open-source license. For commercial licensing, multi-tenant SaaS authorization, OEM or white-label distribution, or alternative branding rights, contact `support@himovo.com`.
+These additional restrictions mean that the UTECH Community License is not the unmodified Apache License 2.0 and should not be represented as an OSI-approved open-source license. For commercial licensing, multi-tenant SaaS authorization, OEM or white-label distribution, or alternative branding rights, contact `support@hiutech.com`.

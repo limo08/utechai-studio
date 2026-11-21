@@ -30,7 +30,7 @@ test('plugin home follows tenant and user across runtime profiles', () => {
 })
 
 test('legacy DSH plugin data is copied once into the durable user home', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'movo-plugin-home-'))
+  const root = await mkdtemp(join(tmpdir(), 'utech-plugin-home-'))
   const legacy = join(root, 'legacy')
   const home = join(root, 'personal', 'plugin-home')
   try {
@@ -57,7 +57,7 @@ test('local plugin process receives only its assigned home', () => {
 })
 
 test('DSH native storage follows the user home across profiles', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'movo-plugin-storage-'))
+  const root = await mkdtemp(join(tmpdir(), 'utech-plugin-storage-'))
   const home = join(root, 'personal', 'plugin-home')
   const firstProfile = join(root, 'profile-one')
   try {

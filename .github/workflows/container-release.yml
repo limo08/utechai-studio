@@ -45,8 +45,8 @@ jobs:
         run: python scripts/release/test_plan_container_release.py
       - name: Validate Compose variants
         env:
-          MOVO_IMAGE_PREFIX: ghcr.io/example/movo
-          MOVO_VERSION: ${{ github.ref_name }}
+          UTECH_IMAGE_PREFIX: ghcr.io/example/utech
+          UTECH_VERSION: ${{ github.ref_name }}
         run: |
           bash scripts/check_compose_image_modes.sh
           bash scripts/test_serial_image_pull.sh
@@ -156,9 +156,9 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             ${{ matrix.build_args }}
-            MOVO_SOURCE_REVISION=${{ github.sha }}
-            MOVO_SOURCE_VERSION=${{ github.ref_name }}
-            MOVO_SECURITY_REFRESH=${{ github.run_id }}-${{ github.run_attempt }}
+            UTECH_SOURCE_REVISION=${{ github.sha }}
+            UTECH_SOURCE_VERSION=${{ github.ref_name }}
+            UTECH_SECURITY_REFRESH=${{ github.run_id }}-${{ github.run_attempt }}
           cache-from: type=gha,scope=${{ matrix.suffix }}
           cache-to: type=gha,mode=max,scope=${{ matrix.suffix }}
           provenance: mode=max

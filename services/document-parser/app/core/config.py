@@ -6,12 +6,15 @@ from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-ENV_PREFIX = "MOVO_DOC_PROCESSING_"
+ENV_PREFIX = "UTECH_DOC_PROCESSING_"
 LEGACY_ENV_PREFIX = "ASKAI_DOC_PROCESSING_"
+_OPTIONAL_DOCLING_APP_ENVS = frozenset({"development", "dev", "local", "test", "testing"})
 
 
 class Settings(BaseSettings):
     app_env: str = "development"
+    # None means "decide from app_env"; True/False overrides explicitly.
+    require_docling: bool | None = None
     service_token: str = ""
     callback_token: str = ""
     local_storage_dir: str = "../admin-api/data/knowledge-documents"
@@ -48,6 +51,19 @@ class Settings(BaseSettings):
     @property
     def resolved_local_storage_dir(self) -> str:
         return str(Path(self.local_storage_dir).expanduser().resolve())
+
+    @property
+    def docling_required(self) -> bool:
+        """Whether Docling is a hard readiness requirement.
+
+        Docling pulls torch plus several hundred MB of model assets, and is
+        intentionally absent from the lightweight source-development
+        environment (``dev.sh``). Production deployments install it through
+        ``requirements-docling.txt`` and keep the strict check.
+        """
+        if self.require_docling is not None:
+            return self.require_docling
+        return self.app_env.strip().lower() not in _OPTIONAL_DOCLING_APP_ENVS
 
     @property
     def effective_mongodb_uri(self) -> str:

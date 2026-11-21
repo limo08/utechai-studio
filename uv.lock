@@ -12,7 +12,7 @@ wheels = [
 ]
 
 [[package]]
-name = "movo"
+name = "utech"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

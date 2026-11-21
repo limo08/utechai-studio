@@ -61,7 +61,7 @@ async def _assert_end_user_scope(request: Request, principal: ApiPrincipal) -> N
 async def require_api_principal(
     request: Request,
     authorization: str | None = Header(default=None),
-    service_token: str = Header(default="", alias="X-MOVO-Service-Token"),
+    service_token: str = Header(default="", alias="X-UTECH-Service-Token"),
 ) -> ApiPrincipal:
     settings = get_settings()
     expected_service_token = str(settings.ADMIN_BACKEND_SERVICE_TOKEN or "")

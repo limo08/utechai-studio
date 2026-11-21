@@ -13,7 +13,7 @@ import { SettingsIcon } from '@/icons/SettingsIcon';
 import { PositionRolesIcon } from '@/icons/PositionRolesIcon';
 import { SystemAuditIcon } from '@/icons/SystemAuditIcon';
 import { ArchiveOutline, PulseOutline } from '@vicons/ionicons5';
-import adminProductUiExtension from '@movo-admin-product-extension';
+import adminProductUiExtension from '@utech-admin-product-extension';
 
 const productRoutes = adminProductUiExtension.routes ?? [];
 

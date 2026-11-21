@@ -143,7 +143,7 @@ def _keep_documents(
 @lru_cache(maxsize=1)
 def get_knowledge_retrieval_access_policy() -> KnowledgeRetrievalAccessPolicy:
     """Load a distribution-owned policy when installed; default to community behavior."""
-    module_name = os.getenv("MOVO_DOC_PROCESSING_RETRIEVAL_POLICY_MODULE", "").strip()
+    module_name = os.getenv("UTECH_DOC_PROCESSING_RETRIEVAL_POLICY_MODULE", "").strip()
     if not module_name:
         return OpenSourceKnowledgeRetrievalAccessPolicy()
     module = importlib.import_module(module_name)

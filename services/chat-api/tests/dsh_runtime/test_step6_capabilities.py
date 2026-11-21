@@ -19,7 +19,7 @@ from app.enterprise_capabilities.browser.service import browser_task
 @pytest.fixture(autouse=True)
 def internal_knowledge_source(monkeypatch):
     async def source(_tenant_id):
-        return {"mode": "movo"}
+        return {"mode": "utech"}
 
     monkeypatch.setattr("app.enterprise_capabilities.runtime.adapters.get_knowledge_source", source)
 

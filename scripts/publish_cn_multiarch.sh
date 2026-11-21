@@ -3,13 +3,13 @@ set -Eeuo pipefail
 
 # Merge independently built ACR images into one tag per service. Run only after
 # both native-architecture candidate pipelines have succeeded for the same SHA.
-source_sha="${1:-${MOVO_CN_SOURCE_SHA:-}}"
+source_sha="${1:-${UTECH_CN_SOURCE_SHA:-}}"
 if [[ ! "${source_sha}" =~ ^[0-9a-f]{40}$ ]]; then
   printf 'Usage: %s <40-character candidate commit SHA>\n' "$0" >&2
   exit 2
 fi
 
-registry="registry.cn-beijing.aliyuncs.com/himovo-cn/movo"
+registry="registry.cn-beijing.aliyuncs.com/hiutech-cn/utech"
 services=(user-web dsh-runtime-host chat-api admin-api document-parser admin-web gateway sandbox-manager sandbox-egress sandbox-script)
 infra=("mongo:6.0.20" "redis:7.4.2-alpine" "weaviate:1.25.7" "alpine:3.21")
 

@@ -75,8 +75,8 @@ export function useProjectCreation(options: ProjectCreationOptions) {
     } catch (error) {
       trace('workspace-select-failed')
       const message = error instanceof Error ? error.message : String(error)
-      if (message.includes('[MOVO_AUTH_EXPIRED]') && options.token.value === selectionToken) options.onAuthExpired()
-      createProjectSelectionError.value = message.replace('[MOVO_AUTH_EXPIRED]', '').trim()
+      if (message.includes('[UTECH_AUTH_EXPIRED]') && options.token.value === selectionToken) options.onAuthExpired()
+      createProjectSelectionError.value = message.replace('[UTECH_AUTH_EXPIRED]', '').trim()
     } finally {
       createProjectSelecting.value = false
       createProjectSelectionPhase.value = ''

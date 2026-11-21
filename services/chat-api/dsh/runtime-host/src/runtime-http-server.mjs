@@ -27,10 +27,10 @@ export class RuntimeHttpServer {
     this.port = port
     this.authToken = authToken
     this.#manager = new RuntimeManager({ storageRoot })
-    this.#isolated = process.env.MOVO_SANDBOX_MANAGER_URL
+    this.#isolated = process.env.UTECH_SANDBOX_MANAGER_URL
       ? new ContainerPluginRuntimePool({
-          managerUrl: process.env.MOVO_SANDBOX_MANAGER_URL,
-          managerToken: process.env.MOVO_SANDBOX_MANAGER_TOKEN,
+          managerUrl: process.env.UTECH_SANDBOX_MANAGER_URL,
+          managerToken: process.env.UTECH_SANDBOX_MANAGER_TOKEN,
         })
       : new IsolatedPluginRuntimePool(storageRoot)
     this.#pluginArchives = new PluginArchiveMaterializer(storageRoot)
@@ -134,7 +134,7 @@ export class RuntimeHttpServer {
       const body = await readJson(request)
       body.modelProfile = await this.#pluginArchives.prepareProfile(body.modelProfile)
       const needsPersonalRuntime = Boolean(body.modelProfile?.subjectUserId || body.modelProfile?.plugins?.length)
-      const runtime = needsPersonalRuntime && process.env.MOVO_DSH_PLUGIN_CHILD !== '1'
+      const runtime = needsPersonalRuntime && process.env.UTECH_DSH_PLUGIN_CHILD !== '1'
         ? await this.#isolated.create(body)
         : await this.#manager.create(body)
       const health = runtimeHealth([])
@@ -199,12 +199,12 @@ export class RuntimeHttpServer {
       const path = `${url.pathname.slice(prefix.length) || '/'}${url.search}`
       return await runtime.proxyPluginUi(parts[4], path, request, response)
     }
-    if (process.env.MOVO_DSH_PLUGIN_CHILD === '1' && request.method === 'POST' &&
+    if (process.env.UTECH_DSH_PLUGIN_CHILD === '1' && request.method === 'POST' &&
         parts[3] === 'seed-export' && parts.length === 4) {
       const { sessionId } = await readJson(request)
       return sendJson(response, 200, { seed: await runtime.exportCompletedSeed(sessionId) })
     }
-    if (process.env.MOVO_DSH_PLUGIN_CHILD === '1' && request.method === 'POST' &&
+    if (process.env.UTECH_DSH_PLUGIN_CHILD === '1' && request.method === 'POST' &&
         parts[3] === 'trusted-session' && parts.length === 4) {
       const body = await admitSessionBody(await readJson(request), this.#manager, { trusted: true })
       return sendJson(response, 201, await runtime.createSession(body))

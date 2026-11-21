@@ -54,7 +54,7 @@ class ScriptPluginExecutor(BaseExecutor):
                 inputs=inputs,
                 task_id=task_id,
                 run_id=run_id,
-                skill_bundle=skills.get("_movo_selected_skill_bundle"),
+                skill_bundle=skills.get("_utech_selected_skill_bundle"),
             )
         except Exception as exc:
             error = execution_error_summary(exc)

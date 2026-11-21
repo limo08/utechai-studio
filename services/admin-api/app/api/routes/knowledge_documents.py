@@ -25,6 +25,13 @@ from app.core.config import settings
 from app.core.db import get_db
 from app.api.routes.knowledge_settings import get_effective_knowledge_settings, get_effective_parse_settings
 from app.repositories.org_user_repository import find_account_by_username
+from app.services.knowledge_access import (
+    apply_document_query,
+    can_download_document,
+    load_visible_document_page,
+    mask_chunk,
+    require_document_access,
+)
 from app.services.knowledge_storage import get_storage_service
 from app.services.knowledge_preview_stream import preview_response
 from app.services.personal_knowledge_lifecycle import (
@@ -336,6 +343,19 @@ async def _find_document_or_404(document_id: str, main_id: str, include_deleted:
     return doc
 
 
+async def _find_document_for_user_or_404(
+    document_id: str,
+    current_user: dict[str, Any],
+    *,
+    action: str = "view",
+    include_deleted: bool = False,
+) -> dict[str, Any]:
+    main_id = str(current_user.get("main_id") or "default")
+    doc = await _find_document_or_404(document_id, main_id, include_deleted=include_deleted)
+    await require_document_access(current_user, document_id, action=action)
+    return doc
+
+
 def _content_disposition(filename: str) -> str:
     safe = _safe_filename(filename).replace('"', "")
     ascii_fallback = "".join(ch if ord(ch) < 128 else "_" for ch in safe) or "document"
@@ -383,6 +403,13 @@ def _needs_preview_conversion(file_ext: str) -> bool:
     return file_ext.strip().lower() in OFFICE_EXTENSIONS
 
 
+def _document_processing_callback_token() -> str:
+    token = str(settings.document_processing_callback_token or "")
+    if not token:
+        raise RuntimeError("document processing callback token is not configured")
+    return token
+
+
 def _request_preview_conversion(doc: dict[str, Any]) -> str:
     document_id = str(doc.get("_id") or "")
     base_url = str(settings.document_processing_base_url or "").rstrip("/")
@@ -410,7 +437,7 @@ def _request_preview_conversion(doc: dict[str, Any]) -> str:
         },
         "callback": {
             "url": f"{callback_base}/api/knowledge/documents/{document_id}/preview-callback",
-            "token": settings.document_processing_callback_token,
+            "token": _document_processing_callback_token(),
         },
     }
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -470,7 +497,7 @@ def _request_document_parse(
         },
         "callback": {
             "url": f"{callback_base}/api/knowledge/documents/{document_id}/parse-callback",
-            "token": settings.document_processing_callback_token,
+            "token": _document_processing_callback_token(),
         },
         "minChunkSize": int(min_chunk_size or settings.knowledge_min_chunk_size or 800),
         "chunkSize": int(chunk_size or settings.knowledge_chunk_size or 1500),
@@ -503,7 +530,18 @@ async def _knowledge_settings_snapshot(main_id: str) -> dict[str, Any]:
     return await get_effective_knowledge_settings(main_id, include_secrets=True)
 
 
+def _require_embedding_model(config: dict[str, Any]) -> None:
+    embedding = dict(config.get("embedding") or {})
+    if str(embedding.get("provider") or "model_center") != "model_center":
+        return
+    if not str(embedding.get("modelInstanceId") or "").strip():
+        raise RuntimeError(
+            "知识库尚未选择 embedding 模型，请先在知识库设置中选择并保存向量模型"
+        )
+
+
 def _request_document_index(doc: dict[str, Any], config: dict[str, Any]) -> str:
+    _require_embedding_model(config)
     document_id = str(doc.get("_id") or "")
     base_url = str(settings.document_processing_base_url or "").rstrip("/")
     if not base_url:
@@ -517,7 +555,7 @@ def _request_document_index(doc: dict[str, Any], config: dict[str, Any]) -> str:
         "config": config,
         "callback": {
             "url": f"{callback_base}/api/knowledge/documents/{document_id}/index-callback",
-            "token": settings.document_processing_callback_token,
+            "token": _document_processing_callback_token(),
         },
     }
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -581,6 +619,7 @@ async def get_document_stats(current_user: dict = Depends(get_current_admin_user
         "main_id": main_id, "deleted_at": None,
         "$or": [{"scope": "organization"}, {"scope": {"$exists": False}}],
     }
+    base = await apply_document_query(base, current_user, action="view")
     total = await db[COLLECTION].count_documents(base)
     indexed = await db[COLLECTION].count_documents({**base, "status": "indexed"})
     failed = await db[COLLECTION].count_documents({**base, "status": "failed"})
@@ -644,16 +683,16 @@ async def list_documents(
         }, {"_id": 1}).to_list(length=5000)
         scope_ids = [scope_id, *(str(item.get("_id") or "") for item in descendants)]
         query["knowledge_base_id"] = {"$in": [item for item in scope_ids if item]}
-    total = await db[COLLECTION].count_documents(query)
-    cursor = (
-        db[COLLECTION]
-        .find(query)
-        .sort(_sort_spec(sortField, sortOrder))
-        .skip((page - 1) * pageSize)
-        .limit(pageSize)
+    total, documents = await load_visible_document_page(
+        query=query,
+        sort=_sort_spec(sortField, sortOrder),
+        page=page,
+        page_size=pageSize,
+        current_user=current_user,
+        action="view",
     )
     name_cache: dict[tuple[str, str], str] = {}
-    items = [await _serialize_with_account_names(doc, name_cache) async for doc in cursor]
+    items = [await _serialize_with_account_names(doc, name_cache) for doc in documents]
     return {"items": items, "total": total, "page": page, "pageSize": pageSize}
 
 
@@ -903,8 +942,7 @@ async def upload_document(
 
 @router.get("/{document_id}")
 async def get_document(document_id: str, current_user: dict = Depends(get_current_admin_user)) -> dict[str, Any]:
-    main_id = str(current_user.get("main_id") or "default")
-    doc = await _find_document_or_404(document_id, main_id)
+    doc = await _find_document_for_user_or_404(document_id, current_user)
     return await _serialize_with_account_names(doc)
 
 
@@ -912,7 +950,7 @@ async def get_document(document_id: str, current_user: dict = Depends(get_curren
 async def retry_document_parse(document_id: str, current_user: dict = Depends(get_current_admin_user)) -> dict[str, Any]:
     main_id = str(current_user.get("main_id") or "default")
     db = get_db()
-    doc = await _find_document_or_404(document_id, main_id)
+    doc = await _find_document_for_user_or_404(document_id, current_user, action="manage")
     if str(doc.get("parse_status") or "") in {"queued", "running"}:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="文档正在学习中，请勿重复提交")
 
@@ -974,7 +1012,7 @@ async def retry_document_parse(document_id: str, current_user: dict = Depends(ge
 async def retry_document_preview(document_id: str, current_user: dict = Depends(get_current_admin_user)) -> dict[str, Any]:
     main_id = str(current_user.get("main_id") or "default")
     db = get_db()
-    doc = await _find_document_or_404(document_id, main_id)
+    doc = await _find_document_for_user_or_404(document_id, current_user, action="manage")
     if not _needs_preview_conversion(str(doc.get("file_ext") or "")):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="该文档类型无需生成预览")
     if str(doc.get("preview_status") or "") in {"queued", "running"}:
@@ -1029,7 +1067,7 @@ async def list_document_chunks(
     current_user: dict = Depends(get_current_admin_user),
 ) -> dict[str, Any]:
     main_id = str(current_user.get("main_id") or "default")
-    await _find_document_or_404(document_id, main_id)
+    await _find_document_for_user_or_404(document_id, current_user, action="read")
     filters: list[dict[str, Any]] = [{"main_id": main_id, "document_id": document_id}]
     if chunkStage == "rag":
         filters.append({"$or": [{"chunk_stage": "rag"}, {"chunk_stage": {"$exists": False}}]})
@@ -1058,7 +1096,13 @@ async def list_document_chunks(
         .skip((page - 1) * pageSize)
         .limit(pageSize)
     )
-    items = [_serialize_chunk(chunk) async for chunk in cursor]
+    items = []
+    async for chunk in cursor:
+        items.append(await mask_chunk(
+            current_user,
+            _serialize_chunk(chunk),
+            document_id=document_id,
+        ))
     return {"items": items, "total": total, "page": page, "pageSize": pageSize}
 
 
@@ -1070,7 +1114,7 @@ async def get_document_chunk(
     current_user: dict = Depends(get_current_admin_user),
 ) -> dict[str, Any]:
     main_id = str(current_user.get("main_id") or "default")
-    await _find_document_or_404(document_id, main_id)
+    await _find_document_for_user_or_404(document_id, current_user, action="read")
     filters: list[dict[str, Any]] = [
         {"main_id": main_id, "document_id": document_id, "chunk_id": chunk_id}
     ]
@@ -1082,7 +1126,11 @@ async def get_document_chunk(
     chunk = await get_db()[CHUNK_COLLECTION].find_one(query)
     if not chunk:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="chunk not found")
-    return _serialize_chunk(chunk)
+    return await mask_chunk(
+        current_user,
+        _serialize_chunk(chunk),
+        document_id=document_id,
+    )
 
 
 @router.put("/{document_id}")
@@ -1092,6 +1140,7 @@ async def update_document(
     current_user: dict = Depends(get_current_admin_user),
 ) -> dict[str, Any]:
     main_id = str(current_user.get("main_id") or "default")
+    await _find_document_for_user_or_404(document_id, current_user, action="manage")
     if payload.status not in STATUS_VALUES:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="文档状态无效")
     actual_dir_id = (payload.directoryId or payload.knowledgeBaseId or "").strip()
@@ -1177,7 +1226,7 @@ async def _soft_delete_document(doc: dict[str, Any], *, main_id: str, updated_by
 @router.delete("/{document_id}")
 async def delete_document(document_id: str, current_user: dict = Depends(get_current_admin_user)) -> dict[str, bool]:
     main_id = str(current_user.get("main_id") or "default")
-    doc = await _find_document_or_404(document_id, main_id)
+    doc = await _find_document_for_user_or_404(document_id, current_user, action="manage")
     await _soft_delete_document(
         doc,
         main_id=main_id,
@@ -1190,6 +1239,12 @@ async def delete_document(document_id: str, current_user: dict = Depends(get_cur
 async def restore_document(document_id: str, current_user: dict = Depends(get_current_admin_user)) -> dict[str, Any]:
     main_id = str(current_user.get("main_id") or "default")
     db = get_db()
+    await _find_document_for_user_or_404(
+        document_id,
+        current_user,
+        action="manage",
+        include_deleted=True,
+    )
     result = await db[COLLECTION].update_one(
         {"_id": document_id, "main_id": main_id, "deleted_at": {"$ne": None}},
         {"$set": {"deleted_at": None, "updated_at": _now(), "updated_by": str(current_user.get("username") or "")}},
@@ -1498,7 +1553,7 @@ async def document_index_callback(
 async def retry_document_index(document_id: str, current_user: dict = Depends(get_current_admin_user)) -> dict[str, Any]:
     main_id = str(current_user.get("main_id") or "default")
     db = get_db()
-    doc = await _find_document_or_404(document_id, main_id)
+    doc = await _find_document_for_user_or_404(document_id, current_user, action="manage")
     if str(doc.get("index_status") or "") in {"queued", "running"}:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="文档正在索引中，请勿重复提交")
     if str(doc.get("chunk_status") or "") != "succeeded" or int(doc.get("rag_chunk_count") or doc.get("chunk_count") or 0) <= 0:
@@ -1542,8 +1597,9 @@ async def retry_document_index(document_id: str, current_user: dict = Depends(ge
 
 @router.get("/{document_id}/content")
 async def get_document_content(document_id: str, current_user: dict = Depends(get_current_admin_user)) -> StreamingResponse:
-    main_id = str(current_user.get("main_id") or "default")
-    doc = await _find_document_or_404(document_id, main_id)
+    doc = await _find_document_for_user_or_404(document_id, current_user, action="download")
+    if not await can_download_document(current_user, document_id):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="knowledge_forbidden")
     storage = get_storage_service(str(doc.get("storage_type") or "local"))
     fileobj = storage.open_file(str(doc.get("storage_key") or ""))
     media_type = str(doc.get("mime_type") or "") or "application/octet-stream"
@@ -1560,8 +1616,7 @@ async def get_document_preview(
     request: Request,
     current_user: dict = Depends(get_current_admin_user),
 ):
-    main_id = str(current_user.get("main_id") or "default")
-    doc = await _find_document_or_404(document_id, main_id)
+    doc = await _find_document_for_user_or_404(document_id, current_user, action="read")
     storage = get_storage_service(str(doc.get("storage_type") or "local"))
     preview_status = str(doc.get("preview_status") or "not_required")
     preview_key = str(doc.get("preview_key") or "")

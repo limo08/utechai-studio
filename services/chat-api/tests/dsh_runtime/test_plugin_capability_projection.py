@@ -12,7 +12,7 @@ def test_projection_attributing_native_session_capabilities_to_activated_bundle(
         "bundles": [{"name": "paper-plugin", "rows": [{"rowId": "paper-host", "moduleName": "paper-plugin"}]}],
     }
     session_before = {"skills": [], "commands": [],
-                      "modelProviders": [{"id": "movo", "name": "MOVO Gateway"}]}
+                      "modelProviders": [{"id": "utech", "name": "UTECH Gateway"}]}
     session_after = {
         "skills": [{"name": "paper-review", "provider": "paper-plugin", "userInvocable": True}],
         "commands": [{"name": "paper", "definitionId": "paper-plugin/paper"}],
@@ -44,9 +44,9 @@ def test_global_skill_does_not_become_selectable_without_session_exposure():
 
 
 def test_existing_provider_catalog_change_is_not_misattributed_to_plugin():
-    before = {"modelProviders": [{"id": "movo", "models": [{"id": "old"}]}]}
+    before = {"modelProviders": [{"id": "utech", "models": [{"id": "old"}]}]}
     after = {"modelProviders": [
-        {"id": "movo", "models": [{"id": "new"}]},
+        {"id": "utech", "models": [{"id": "new"}]},
         {"id": "plugin-provider", "catalogStatus": "available",
          "models": [{"id": "plugin-model"}]},
     ]}

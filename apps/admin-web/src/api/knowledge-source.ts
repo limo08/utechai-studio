@@ -9,7 +9,7 @@ export interface KnowledgeSourceMapping {
 }
 
 export interface KnowledgeSourceSettings {
-  mode: 'movo' | 'external';
+  mode: 'utech' | 'external';
   displayName: string;
   toolId: string;
   mcpToolName: string;

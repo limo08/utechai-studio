@@ -1,4 +1,4 @@
-name: movo
+name: utech
 
 x-python-healthcheck: &python-healthcheck
   interval: 10s
@@ -8,10 +8,10 @@ x-python-healthcheck: &python-healthcheck
 
 services:
   bootstrap:
-    image: ${MOVO_ALPINE_IMAGE:-alpine:3.21}
+    image: ${UTECH_ALPINE_IMAGE:-alpine:3.21}
     restart: "no"
     environment:
-      MOVO_PORT: ${MOVO_PORT:-${ASKAI_PORT:-3000}}
+      UTECH_PORT: ${UTECH_PORT:-${ASKAI_PORT:-3000}}
     volumes:
       - deployment-secrets:/run/askai-secrets
     command:
@@ -37,10 +37,10 @@ services:
             echo "DSH_RUNTIME_HOST_TOKEN=$$(random_hex)"
             echo "DOCUMENT_PROCESSING_SERVICE_TOKEN=$$document_service_token"
             echo "ASKAI_ADMIN_DOCUMENT_PROCESSING_SERVICE_TOKEN=$$document_service_token"
-            echo "MOVO_DOC_PROCESSING_SERVICE_TOKEN=$$document_service_token"
+            echo "UTECH_DOC_PROCESSING_SERVICE_TOKEN=$$document_service_token"
             echo "ASKAI_ADMIN_DOCUMENT_PROCESSING_CALLBACK_TOKEN=$$document_callback_token"
-            echo "MOVO_DOC_PROCESSING_CALLBACK_TOKEN=$$document_callback_token"
-            echo "MOVO_DOC_PROCESSING_ADMIN_JWT_SECRET=$$admin_secret"
+            echo "UTECH_DOC_PROCESSING_CALLBACK_TOKEN=$$document_callback_token"
+            echo "UTECH_DOC_PROCESSING_ADMIN_JWT_SECRET=$$admin_secret"
           } > "$$temp_file"
           mv "$$temp_file" "$$secret_file"
         fi
@@ -50,10 +50,10 @@ services:
           echo "DSH_RUNTIME_HOST_TOKEN=$$(random_hex)" >> "$$temp_file"
           mv "$$temp_file" "$$secret_file"
         fi
-        if ! grep -q '^MOVO_SANDBOX_MANAGER_TOKEN=' "$$secret_file"; then
+        if ! grep -q '^UTECH_SANDBOX_MANAGER_TOKEN=' "$$secret_file"; then
           temp_file="$${secret_file}.tmp"
           cp "$$secret_file" "$$temp_file"
-          echo "MOVO_SANDBOX_MANAGER_TOKEN=$$(random_hex)" >> "$$temp_file"
+          echo "UTECH_SANDBOX_MANAGER_TOKEN=$$(random_hex)" >> "$$temp_file"
           mv "$$temp_file" "$$secret_file"
         fi
         admin_backend_service_token="$$(sed -n 's/^ADMIN_BACKEND_SERVICE_TOKEN=//p' "$$secret_file" | head -n 1)"
@@ -70,15 +70,15 @@ services:
           echo "ASKAI_ADMIN_BACKEND_SERVICE_TOKEN=$$admin_backend_service_token"
         } >> "$$temp_file"
         mv "$$temp_file" "$$secret_file"
-        echo "MOVO deployment secrets are ready."
-        echo "After services become healthy, open http://localhost:$${MOVO_PORT:-3000}/admin/setup"
+        echo "UTECH deployment secrets are ready."
+        echo "After services become healthy, open http://localhost:$${UTECH_PORT:-3000}/admin/setup"
 
   
 
   
 
   mongo:
-    image: ${MOVO_MONGO_IMAGE:-mongo:6.0.20}
+    image: ${UTECH_MONGO_IMAGE:-mongo:6.0.20}
     restart: unless-stopped
     volumes:
       - mongo-data:/data/db
@@ -94,7 +94,7 @@ services:
       start_period: 20s
 
   redis:
-    image: ${MOVO_REDIS_IMAGE:-redis:7.4.2-alpine}
+    image: ${UTECH_REDIS_IMAGE:-redis:7.4.2-alpine}
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
@@ -110,7 +110,7 @@ services:
       retries: 20
 
   weaviate:
-    image: ${MOVO_WEAVIATE_IMAGE:-semitechnologies/weaviate:1.25.7}
+    image: ${UTECH_WEAVIATE_IMAGE:-semitechnologies/weaviate:1.25.7}
     restart: unless-stopped
     environment:
       QUERY_DEFAULTS_LIMIT: "25"
@@ -133,14 +133,14 @@ services:
       start_period: 30s
 
   dsh-runtime-host:
-    image: ${MOVO_IMAGE_PREFIX:-ghcr.io/himovo/movo}-dsh-runtime-host:${MOVO_VERSION:-latest}
-    pull_policy: ${MOVO_PULL_POLICY:-missing}
+    image: ${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-dsh-runtime-host:${UTECH_VERSION:-latest}
+    pull_policy: ${UTECH_PULL_POLICY:-missing}
     restart: unless-stopped
     environment:
-      MOVO_SANDBOX_MANAGER_URL: ${MOVO_SANDBOX_MANAGER_URL:-}
-      MOVO_SANDBOX_PLUGIN_IDLE_SECONDS: ${MOVO_SANDBOX_PLUGIN_IDLE_SECONDS:-900}
+      UTECH_SANDBOX_MANAGER_URL: ${UTECH_SANDBOX_MANAGER_URL:-}
+      UTECH_SANDBOX_PLUGIN_IDLE_SECONDS: ${UTECH_SANDBOX_PLUGIN_IDLE_SECONDS:-900}
       npm_config_cache: /offline-packages/npm
-      MOVO_OFFLINE_PACKAGE_ROOT: /offline-packages
+      UTECH_OFFLINE_PACKAGE_ROOT: /offline-packages
       npm_config_userconfig: /offline-packages/.npmrc
     volumes:
       - deployment-secrets:/run/askai-secrets:ro
@@ -166,18 +166,18 @@ services:
       start_period: 20s
 
   chat-api:
-    image: ${MOVO_IMAGE_PREFIX:-ghcr.io/himovo/movo}-chat-api:${MOVO_VERSION:-latest}
-    pull_policy: ${MOVO_PULL_POLICY:-missing}
+    image: ${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-chat-api:${UTECH_VERSION:-latest}
+    pull_policy: ${UTECH_PULL_POLICY:-missing}
     restart: unless-stopped
     environment:
       OPENAI_API_KEY: ""
       MONGODB_URI: mongodb://mongo:27017
       MONGODB_DB: gragentic
-      ALLOWED_ORIGINS: http://localhost:${MOVO_PORT:-${ASKAI_PORT:-3000}}
+      ALLOWED_ORIGINS: http://localhost:${UTECH_PORT:-${ASKAI_PORT:-3000}}
       STORAGE_BACKEND: local
       LOCAL_STORAGE_PATH: /app/storage
       FILE_PUBLIC_PATH_PREFIX: /askai-api/api/files
-      USER_PORTAL_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:${MOVO_PORT:-${ASKAI_PORT:-3000}}}
+      USER_PORTAL_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:${UTECH_PORT:-${ASKAI_PORT:-3000}}}
       BACKEND_INTERNAL_BASE_URL: http://chat-api:8000
       ADMIN_API_BASE_URL: http://admin-api:8100
       DOCUMENT_PROCESSING_BASE_URL: http://document-api:8200
@@ -190,12 +190,12 @@ services:
       DSH_RUNTIME_STORAGE_ROOT: /data/dsh-runtime
       DSH_TOOL_GATEWAY_URL: http://chat-api:8000/internal/dsh/tools
       DSH_MODEL_GATEWAY_URL: http://chat-api:8000/internal/dsh/model/generate
-      MOVO_SANDBOX_MANAGER_URL: ${MOVO_SANDBOX_MANAGER_URL:-}
-      MOVO_SANDBOX_WORKSPACE_ROOT: /workspaces
-      MOVO_OFFLINE_PACKAGE_ROOT: /offline-packages
-      MOVO_PLUGIN_UI_PORT: ${MOVO_PLUGIN_UI_PORT:-3100}
-      MOVO_PLUGIN_UI_PUBLIC_ORIGIN: ${MOVO_PLUGIN_UI_PUBLIC_ORIGIN:-}
-      MOVO_PERSONAL_SPACE_MAX_BYTES: ${MOVO_PERSONAL_SPACE_MAX_BYTES:-2147483648}
+      UTECH_SANDBOX_MANAGER_URL: ${UTECH_SANDBOX_MANAGER_URL:-}
+      UTECH_SANDBOX_WORKSPACE_ROOT: /workspaces
+      UTECH_OFFLINE_PACKAGE_ROOT: /offline-packages
+      UTECH_PLUGIN_UI_PORT: ${UTECH_PLUGIN_UI_PORT:-3100}
+      UTECH_PLUGIN_UI_PUBLIC_ORIGIN: ${UTECH_PLUGIN_UI_PUBLIC_ORIGIN:-}
+      UTECH_PERSONAL_SPACE_MAX_BYTES: ${UTECH_PERSONAL_SPACE_MAX_BYTES:-2147483648}
     volumes:
       - deployment-secrets:/run/askai-secrets:ro
       - askai-storage:/app/storage
@@ -220,7 +220,7 @@ services:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3).read()"]
 
   sandbox-egress:
-    image: ${MOVO_IMAGE_PREFIX:-ghcr.io/himovo/movo}-sandbox-egress:${MOVO_VERSION:-latest}
+    image: ${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-sandbox-egress:${UTECH_VERSION:-latest}
     profiles: ["sandbox"]
     restart: unless-stopped
     read_only: true
@@ -235,26 +235,26 @@ services:
       retries: 10
 
   sandbox-script:
-    image: ${MOVO_IMAGE_PREFIX:-ghcr.io/himovo/movo}-sandbox-script:${MOVO_VERSION:-latest}
+    image: ${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-sandbox-script:${UTECH_VERSION:-latest}
     profiles: ["sandbox-image"]
     entrypoint: ["true"]
 
   deployment-observer:
-    image: ${MOVO_IMAGE_PREFIX:-ghcr.io/himovo/movo}-sandbox-manager:${MOVO_VERSION:-latest}
+    image: ${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-sandbox-manager:${UTECH_VERSION:-latest}
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     command: ["uvicorn", "app.deployment_status_app:app", "--host", "0.0.0.0", "--port", "8400"]
     environment:
-      MOVO_SANDBOX_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME:-movo}
-      MOVO_SANDBOX_SCRIPT_IMAGE: ${MOVO_SANDBOX_SCRIPT_IMAGE:-${MOVO_IMAGE_PREFIX:-ghcr.io/himovo/movo}-sandbox-script:${MOVO_VERSION:-latest}}
-      MOVO_SANDBOX_RUNTIME_IMAGE: ${MOVO_IMAGE_PREFIX:-ghcr.io/himovo/movo}-dsh-runtime-host:${MOVO_VERSION:-latest}
-      MOVO_SANDBOX_WORKSPACE_ROOT: /workspaces
+      UTECH_SANDBOX_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME:-utech}
+      UTECH_SANDBOX_SCRIPT_IMAGE: ${UTECH_SANDBOX_SCRIPT_IMAGE:-${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-sandbox-script:${UTECH_VERSION:-latest}}
+      UTECH_SANDBOX_RUNTIME_IMAGE: ${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-dsh-runtime-host:${UTECH_VERSION:-latest}
+      UTECH_SANDBOX_WORKSPACE_ROOT: /workspaces
     volumes:
       - deployment-secrets:/run/askai-secrets:ro
       - /var/run/docker.sock:/var/run/docker.sock
-      - ./.movo-runtime:/deployment:ro
+      - ./.utech-runtime:/deployment:ro
       - sandbox-workspaces:/workspaces:ro
     depends_on:
       bootstrap:
@@ -266,13 +266,13 @@ services:
         - CMD-SHELL
         - >-
           set -a; . /run/askai-secrets/runtime.env; set +a;
-          python -c "import os,urllib.request; urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8400/health',headers={'Authorization':'Bearer '+os.environ['MOVO_SANDBOX_MANAGER_TOKEN']}),timeout=3).read()"
+          python -c "import os,urllib.request; urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8400/health',headers={'Authorization':'Bearer '+os.environ['UTECH_SANDBOX_MANAGER_TOKEN']}),timeout=3).read()"
       interval: 30s
       timeout: 5s
       retries: 3
 
   sandbox-manager:
-    image: ${MOVO_IMAGE_PREFIX:-ghcr.io/himovo/movo}-sandbox-manager:${MOVO_VERSION:-latest}
+    image: ${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-sandbox-manager:${UTECH_VERSION:-latest}
     profiles: ["sandbox"]
     restart: unless-stopped
     read_only: true
@@ -281,24 +281,24 @@ services:
     tmpfs:
       - /tmp:size=64m
     environment:
-      MOVO_SANDBOX_WORKSPACE_ROOT: /workspaces
-      MOVO_SANDBOX_WORKSPACE_VOLUME: ${MOVO_VOLUME_PREFIX:-movo}_sandbox-workspaces
-      MOVO_OFFLINE_PACKAGE_ROOT: /offline-packages
-      MOVO_OFFLINE_PACKAGE_VOLUME: ${MOVO_VOLUME_PREFIX:-movo}_offline-packages
-      MOVO_SANDBOX_SCRIPT_IMAGE: ${MOVO_SANDBOX_SCRIPT_IMAGE:-${MOVO_IMAGE_PREFIX:-ghcr.io/himovo/movo}-sandbox-script:${MOVO_VERSION:-latest}}
-      MOVO_SANDBOX_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME:-movo}
-      MOVO_SANDBOX_MAX_CONCURRENT: ${MOVO_SANDBOX_MAX_CONCURRENT:-2}
-      MOVO_SANDBOX_MAX_PENDING: ${MOVO_SANDBOX_MAX_PENDING:-8}
-      MOVO_SANDBOX_RUNTIME_IMAGE: ${MOVO_IMAGE_PREFIX:-ghcr.io/himovo/movo}-dsh-runtime-host:${MOVO_VERSION:-latest}
-      MOVO_SANDBOX_RUNTIME_VOLUME: ${MOVO_VOLUME_PREFIX:-movo}_dsh-runtime-data
-      MOVO_SANDBOX_RUNTIME_ROOT: /runtime-data
-      MOVO_PIP_INDEX_URL: ${MOVO_PIP_INDEX_URL:-}
-      MOVO_NPM_REGISTRY: ${MOVO_NPM_REGISTRY:-}
-      MOVO_APT_MIRROR: ${MOVO_APT_MIRROR:-}
-      MOVO_DEPENDENCY_MIRROR: ${MOVO_DEPENDENCY_MIRROR:-global}
-      MOVO_SKILL_DEPENDENCY_STEP_TIMEOUT: ${MOVO_SKILL_DEPENDENCY_STEP_TIMEOUT:-480}
-      MOVO_SKILL_DEPENDENCY_BUILD_TIMEOUT: ${MOVO_SKILL_DEPENDENCY_BUILD_TIMEOUT:-1800}
-      MOVO_SKILL_DEPENDENCY_RETRIES: ${MOVO_SKILL_DEPENDENCY_RETRIES:-1}
+      UTECH_SANDBOX_WORKSPACE_ROOT: /workspaces
+      UTECH_SANDBOX_WORKSPACE_VOLUME: ${UTECH_VOLUME_PREFIX:-utech}_sandbox-workspaces
+      UTECH_OFFLINE_PACKAGE_ROOT: /offline-packages
+      UTECH_OFFLINE_PACKAGE_VOLUME: ${UTECH_VOLUME_PREFIX:-utech}_offline-packages
+      UTECH_SANDBOX_SCRIPT_IMAGE: ${UTECH_SANDBOX_SCRIPT_IMAGE:-${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-sandbox-script:${UTECH_VERSION:-latest}}
+      UTECH_SANDBOX_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME:-utech}
+      UTECH_SANDBOX_MAX_CONCURRENT: ${UTECH_SANDBOX_MAX_CONCURRENT:-2}
+      UTECH_SANDBOX_MAX_PENDING: ${UTECH_SANDBOX_MAX_PENDING:-8}
+      UTECH_SANDBOX_RUNTIME_IMAGE: ${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-dsh-runtime-host:${UTECH_VERSION:-latest}
+      UTECH_SANDBOX_RUNTIME_VOLUME: ${UTECH_VOLUME_PREFIX:-utech}_dsh-runtime-data
+      UTECH_SANDBOX_RUNTIME_ROOT: /runtime-data
+      UTECH_PIP_INDEX_URL: ${UTECH_PIP_INDEX_URL:-}
+      UTECH_NPM_REGISTRY: ${UTECH_NPM_REGISTRY:-}
+      UTECH_APT_MIRROR: ${UTECH_APT_MIRROR:-}
+      UTECH_DEPENDENCY_MIRROR: ${UTECH_DEPENDENCY_MIRROR:-global}
+      UTECH_SKILL_DEPENDENCY_STEP_TIMEOUT: ${UTECH_SKILL_DEPENDENCY_STEP_TIMEOUT:-480}
+      UTECH_SKILL_DEPENDENCY_BUILD_TIMEOUT: ${UTECH_SKILL_DEPENDENCY_BUILD_TIMEOUT:-1800}
+      UTECH_SKILL_DEPENDENCY_RETRIES: ${UTECH_SKILL_DEPENDENCY_RETRIES:-1}
     volumes:
       - deployment-secrets:/run/askai-secrets:ro
       - sandbox-workspaces:/workspaces
@@ -317,19 +317,19 @@ services:
         - CMD-SHELL
         - >-
           set -a; . /run/askai-secrets/runtime.env; set +a;
-          python -c "import os,urllib.request; urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8300/health',headers={'Authorization':'Bearer '+os.environ['MOVO_SANDBOX_MANAGER_TOKEN']}),timeout=3).read()"
+          python -c "import os,urllib.request; urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8300/health',headers={'Authorization':'Bearer '+os.environ['UTECH_SANDBOX_MANAGER_TOKEN']}),timeout=3).read()"
       interval: 10s
       timeout: 5s
       retries: 10
 
   admin-api:
-    image: ${MOVO_IMAGE_PREFIX:-ghcr.io/himovo/movo}-admin-api:${MOVO_VERSION:-latest}
-    pull_policy: ${MOVO_PULL_POLICY:-missing}
+    image: ${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-admin-api:${UTECH_VERSION:-latest}
+    pull_policy: ${UTECH_PULL_POLICY:-missing}
     restart: unless-stopped
     environment:
-      MOVO_DEPLOYMENT_STATUS_URL: http://deployment-observer:8400
-      MOVO_SANDBOX_MANAGER_URL: ${MOVO_SANDBOX_MANAGER_URL:-}
-      MOVO_SANDBOX_PLUGIN_IDLE_SECONDS: ${MOVO_SANDBOX_PLUGIN_IDLE_SECONDS:-900}
+      UTECH_DEPLOYMENT_STATUS_URL: http://deployment-observer:8400
+      UTECH_SANDBOX_MANAGER_URL: ${UTECH_SANDBOX_MANAGER_URL:-}
+      UTECH_SANDBOX_PLUGIN_IDLE_SECONDS: ${UTECH_SANDBOX_PLUGIN_IDLE_SECONDS:-900}
       ASKAI_ADMIN_APP_ENV: production
       ASKAI_ADMIN_MONGODB_URI: mongodb://mongo:27017
       ASKAI_ADMIN_MONGODB_DB: gragentic
@@ -340,11 +340,11 @@ services:
       ASKAI_ADMIN_WEAVIATE_ENDPOINT: http://weaviate:8080
       ASKAI_ADMIN_DOCUMENT_PROCESSING_BASE_URL: http://document-api:8200
       ASKAI_ADMIN_ADMIN_API_PUBLIC_BASE_URL: http://admin-api:8100
-      ASKAI_ADMIN_USER_PORTAL_BASE_URL: http://localhost:${MOVO_PORT:-${ASKAI_PORT:-3000}}
+      ASKAI_ADMIN_USER_PORTAL_BASE_URL: http://localhost:${UTECH_PORT:-${ASKAI_PORT:-3000}}
       ASKAI_ADMIN_KNOWLEDGE_STORAGE_TYPE: local
       ASKAI_ADMIN_KNOWLEDGE_LOCAL_STORAGE_DIR: /data/knowledge-documents
       ASKAI_ADMIN_ADMIN_STATIC_DIR: /data/admin-static
-      ASKAI_ADMIN_CORS_ORIGINS: '["http://localhost:${MOVO_PORT:-${ASKAI_PORT:-3000}}"]'
+      ASKAI_ADMIN_CORS_ORIGINS: '["http://localhost:${UTECH_PORT:-${ASKAI_PORT:-3000}}"]'
     volumes:
       - deployment-secrets:/run/askai-secrets:ro
       - knowledge-storage:/data/knowledge-documents
@@ -364,25 +364,25 @@ services:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/health', timeout=3).read()"]
 
   document-api:
-    image: ${MOVO_DOCUMENT_API_IMAGE:-${MOVO_IMAGE_PREFIX:-ghcr.io/himovo/movo}-document-parser:${MOVO_VERSION:-latest}}
-    pull_policy: ${MOVO_PULL_POLICY:-missing}
+    image: ${UTECH_DOCUMENT_API_IMAGE:-${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-document-parser:${UTECH_VERSION:-latest}}
+    pull_policy: ${UTECH_PULL_POLICY:-missing}
     restart: unless-stopped
     command: ["api"]
     environment: &document-environment
-      MOVO_DOC_PROCESSING_APP_ENV: production
-      MOVO_DOC_PROCESSING_LOCAL_STORAGE_DIR: /data/knowledge-documents
-      MOVO_DOC_PROCESSING_REDIS_URL: redis://redis:6379/0
-      MOVO_DOC_PROCESSING_MONGODB_URI: mongodb://mongo:27017
-      MOVO_DOC_PROCESSING_MONGODB_DB: gragentic
-      MOVO_DOC_PROCESSING_WEAVIATE_ENDPOINT: http://weaviate:8080
-      MOVO_DOC_PROCESSING_WEAVIATE_COLLECTION_NAME: AskAIKnowledgeChunks
-      MOVO_DOC_PROCESSING_WEAVIATE_DISTANCE_METRIC: cosine
-      MOVO_VERSION: ${MOVO_VERSION:-}
-      MOVO_DOC_PROCESSING_AZURE_EMBEDDING_ENDPOINT: ${AZURE_EMBEDDING_ENDPOINT:-}
-      MOVO_DOC_PROCESSING_AZURE_EMBEDDING_DEPLOYMENT_NAME: ${AZURE_EMBEDDING_DEPLOYMENT_NAME:-text_embedding}
-      MOVO_DOC_PROCESSING_AZURE_EMBEDDING_API_VERSION: ${AZURE_EMBEDDING_API_VERSION:-2025-04-01-preview}
-      MOVO_DOC_PROCESSING_AZURE_EMBEDDING_API_KEY: ${AZURE_EMBEDDING_API_KEY:-}
-      MOVO_DOC_PROCESSING_DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:-}
+      UTECH_DOC_PROCESSING_APP_ENV: production
+      UTECH_DOC_PROCESSING_LOCAL_STORAGE_DIR: /data/knowledge-documents
+      UTECH_DOC_PROCESSING_REDIS_URL: redis://redis:6379/0
+      UTECH_DOC_PROCESSING_MONGODB_URI: mongodb://mongo:27017
+      UTECH_DOC_PROCESSING_MONGODB_DB: gragentic
+      UTECH_DOC_PROCESSING_WEAVIATE_ENDPOINT: http://weaviate:8080
+      UTECH_DOC_PROCESSING_WEAVIATE_COLLECTION_NAME: AskAIKnowledgeChunks
+      UTECH_DOC_PROCESSING_WEAVIATE_DISTANCE_METRIC: cosine
+      UTECH_VERSION: ${UTECH_VERSION:-}
+      UTECH_DOC_PROCESSING_AZURE_EMBEDDING_ENDPOINT: ${AZURE_EMBEDDING_ENDPOINT:-}
+      UTECH_DOC_PROCESSING_AZURE_EMBEDDING_DEPLOYMENT_NAME: ${AZURE_EMBEDDING_DEPLOYMENT_NAME:-text_embedding}
+      UTECH_DOC_PROCESSING_AZURE_EMBEDDING_API_VERSION: ${AZURE_EMBEDDING_API_VERSION:-2025-04-01-preview}
+      UTECH_DOC_PROCESSING_AZURE_EMBEDDING_API_KEY: ${AZURE_EMBEDDING_API_KEY:-}
+      UTECH_DOC_PROCESSING_DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:-}
     volumes:
       - deployment-secrets:/run/askai-secrets:ro
       - knowledge-storage:/data/knowledge-documents
@@ -403,8 +403,8 @@ services:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8200/api/health', timeout=3).read()"]
 
   document-worker:
-    image: ${MOVO_DOCUMENT_WORKER_IMAGE:-${MOVO_IMAGE_PREFIX:-ghcr.io/himovo/movo}-document-parser:${MOVO_VERSION:-latest}}
-    pull_policy: ${MOVO_PULL_POLICY:-missing}
+    image: ${UTECH_DOCUMENT_WORKER_IMAGE:-${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-document-parser:${UTECH_VERSION:-latest}}
+    pull_policy: ${UTECH_PULL_POLICY:-missing}
     restart: unless-stopped
     command: ["worker"]
     environment: *document-environment
@@ -425,8 +425,8 @@ services:
       - backend
 
   user-web:
-    image: ${MOVO_IMAGE_PREFIX:-ghcr.io/himovo/movo}-user-web:${MOVO_VERSION:-latest}
-    pull_policy: ${MOVO_PULL_POLICY:-missing}
+    image: ${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-user-web:${UTECH_VERSION:-latest}
+    pull_policy: ${UTECH_PULL_POLICY:-missing}
     restart: unless-stopped
     networks:
       - public
@@ -437,8 +437,8 @@ services:
       retries: 20
 
   admin-web:
-    image: ${MOVO_IMAGE_PREFIX:-ghcr.io/himovo/movo}-admin-web:${MOVO_VERSION:-latest}
-    pull_policy: ${MOVO_PULL_POLICY:-missing}
+    image: ${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-admin-web:${UTECH_VERSION:-latest}
+    pull_policy: ${UTECH_PULL_POLICY:-missing}
     restart: unless-stopped
     networks:
       - public
@@ -449,12 +449,12 @@ services:
       retries: 20
 
   gateway:
-    image: ${MOVO_IMAGE_PREFIX:-ghcr.io/himovo/movo}-gateway:${MOVO_VERSION:-latest}
-    pull_policy: ${MOVO_PULL_POLICY:-missing}
+    image: ${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-gateway:${UTECH_VERSION:-latest}
+    pull_policy: ${UTECH_PULL_POLICY:-missing}
     restart: unless-stopped
     ports:
-      - "${MOVO_PORT:-${ASKAI_PORT:-3000}}:80"
-      - "${MOVO_PLUGIN_UI_PORT:-3100}:81"
+      - "${UTECH_PORT:-${ASKAI_PORT:-3000}}:80"
+      - "${UTECH_PLUGIN_UI_PORT:-3100}:81"
     volumes:
       - ./deploy/docker/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
@@ -484,22 +484,22 @@ volumes:
   # Community installations use their own physical volumes. Override the
   # prefix for an isolated validation run without touching another install.
   deployment-secrets:
-    name: ${MOVO_VOLUME_PREFIX:-movo}_deployment-secrets
+    name: ${UTECH_VOLUME_PREFIX:-utech}_deployment-secrets
   mongo-data:
-    name: ${MOVO_VOLUME_PREFIX:-movo}_mongo-data
+    name: ${UTECH_VOLUME_PREFIX:-utech}_mongo-data
   redis-data:
-    name: ${MOVO_VOLUME_PREFIX:-movo}_redis-data
+    name: ${UTECH_VOLUME_PREFIX:-utech}_redis-data
   weaviate-data:
-    name: ${MOVO_VOLUME_PREFIX:-movo}_weaviate-data
+    name: ${UTECH_VOLUME_PREFIX:-utech}_weaviate-data
   dsh-runtime-data:
-    name: ${MOVO_VOLUME_PREFIX:-movo}_dsh-runtime-data
+    name: ${UTECH_VOLUME_PREFIX:-utech}_dsh-runtime-data
   sandbox-workspaces:
-    name: ${MOVO_VOLUME_PREFIX:-movo}_sandbox-workspaces
+    name: ${UTECH_VOLUME_PREFIX:-utech}_sandbox-workspaces
   offline-packages:
-    name: ${MOVO_VOLUME_PREFIX:-movo}_offline-packages
+    name: ${UTECH_VOLUME_PREFIX:-utech}_offline-packages
   askai-storage:
-    name: ${MOVO_VOLUME_PREFIX:-movo}_askai-storage
+    name: ${UTECH_VOLUME_PREFIX:-utech}_askai-storage
   knowledge-storage:
-    name: ${MOVO_VOLUME_PREFIX:-movo}_knowledge-storage
+    name: ${UTECH_VOLUME_PREFIX:-utech}_knowledge-storage
   admin-static:
-    name: ${MOVO_VOLUME_PREFIX:-movo}_admin-static
+    name: ${UTECH_VOLUME_PREFIX:-utech}_admin-static

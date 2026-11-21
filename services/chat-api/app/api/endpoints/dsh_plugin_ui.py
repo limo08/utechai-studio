@@ -12,7 +12,7 @@ from app.dsh_runtime.plugin_ui.websocket import proxy_plugin_stream
 
 
 router = APIRouter(prefix="/plugin-ui", tags=["dsh-plugin-ui"])
-_COOKIE = "movo_plugin_ui"
+_COOKIE = "utech_plugin_ui"
 
 
 def _service():

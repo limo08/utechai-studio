@@ -2,7 +2,7 @@
   <img src="apps/user-web/public/logo.png" alt="UTECHS" width="180">
 </p>
 
-<h1 align="center">MOVO 社区版</h1>
+<h1 align="center">UTECH 社区版</h1>
 
 <p align="center">
   基于 DeepSeek Harness（DSH）构建的可私有化部署企业 Agent 平台。
@@ -14,43 +14,43 @@
 
 <p align="center">
   <a href="#5-分钟快速启动"><strong>🚀 快速开始</strong></a> ·
-  <a href="https://movo.oss-cn-beijing.aliyuncs.com/5E22C353-55F1-45AB-B606-0ED16CC99833.mp4"><strong>▶ 产品演示</strong></a> ·
-  <a href="https://www.himovo.com/guide/introduction.html"><strong>📘 使用文档</strong></a> ·
-  <a href="https://github.com/himovo/movo/releases/latest"><strong>🆕 最新更新</strong></a>
+  <a href="https://utech.oss-cn-beijing.aliyuncs.com/5E22C353-55F1-45AB-B606-0ED16CC99833.mp4"><strong>▶ 产品演示</strong></a> ·
+  <a href="https://www.hiutech.com/guide/introduction.html"><strong>📘 使用文档</strong></a> ·
+  <a href="https://github.com/limo08/utechai-studio/releases/latest"><strong>🆕 最新更新</strong></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/himovo/movo"><img src="https://img.shields.io/github/stars/himovo/movo?style=social" alt="GitHub Stars"></a> · <a href="https://linux.do" alt="LINUX DO"><img src="https://shorturl.at/ggSqS" /></a><br>
-  如果 MOVO 对你有帮助，请点击页面右上角的 <strong>Star</strong> 支持项目。
+  <a href="https://github.com/limo08/utechai-studio"><img src="https://img.shields.io/github/stars/limo08/utechai-studio?style=social" alt="GitHub Stars"></a> · <a href="https://linux.do" alt="LINUX DO"><img src="https://shorturl.at/ggSqS" /></a><br>
+  如果 UTECH 对你有帮助，请点击页面右上角的 <strong>Star</strong> 支持项目。
 </p>
 
 <br>
 
-MOVO 帮助企业将 DSH Agent 从开发验证推进到生产使用。它在 DSH Runtime、Skill、工具和 MCP 生态之上，提供可部署的用户工作台、企业知识、身份与权限、管理治理和文件交付能力。
+UTECH 帮助企业将 DSH Agent 从开发验证推进到生产使用。它在 DSH Runtime、Skill、工具和 MCP 生态之上，提供可部署的用户工作台、企业知识、身份与权限、管理治理和文件交付能力。
 
 <br>
 
-> **一句话理解 MOVO：** DSH 负责智能体如何运行，MOVO 负责智能体如何进入企业生产环境。
+> **一句话理解 UTECH：** DSH 负责智能体如何运行，UTECH 负责智能体如何进入企业生产环境。
 
 <br>
 
 <p align="center">
-  <img src="assets/dsh-movo-responsibilities-zh-cn.png" alt="DeepSeek Harness 与 MOVO 的职责分工" width="760">
+  <img src="assets/dsh-utech-responsibilities-zh-cn.png" alt="DeepSeek Harness 与 UTECH 的职责分工" width="760">
 </p>
 
 <br>
 
-本仓库包含可私有化部署的 MOVO 社区版。
+本仓库包含可私有化部署的 UTECH 社区版。
 
 ## 5 分钟快速启动
 
 安装 Git 和 Docker Desktop（或 Docker Engine 与 Docker Compose v2）后执行：
 
 ```bash
-git clone https://github.com/himovo/movo.git
-cd movo
-chmod +x movo
-./movo --lang zh-CN --mirror cn up
+git clone https://github.com/limo08/utechai-studio.git
+cd utech
+chmod +x utech
+./utech --lang zh-CN --mirror cn up
 ```
 
 随后打开：
@@ -59,27 +59,27 @@ chmod +x movo
 http://localhost:3000/admin/setup
 ```
 
-启动器会拉取官方预构建镜像、等待服务健康并输出初始化地址，无需创建 `.env` 文件，也无需在本地构建镜像。Windows 用户应在 Ubuntu WSL 2 发行版中运行 MOVO，完整步骤见[官网快速开始](https://www.himovo.com/guide/getting-started.html)。
+启动器会拉取官方预构建镜像、等待服务健康并输出初始化地址，无需创建 `.env` 文件，也无需在本地构建镜像。Windows 用户应在 Ubuntu WSL 2 发行版中运行 UTECH，完整步骤见[官网快速开始](https://www.hiutech.com/guide/getting-started.html)。
 
-`--mirror cn` 会从北京 ACR 公共镜像仓库拉取 MOVO、MongoDB、Redis、Weaviate 和 Alpine 镜像；升级时同样执行 `./movo --lang zh-CN --mirror cn update`。不带 `--mirror cn` 的 `./movo up` 仍使用 GHCR 和 Docker Hub。镜像源由命令明确指定，不根据语言或 IP 自动猜测，也不需要修改 `.env`。国内镜像支持 Linux/amd64 和 Linux/arm64，Docker 会按主机架构自动选择镜像。从源码构建仍使用 `./movo up --build`，不要与 `--mirror cn` 合用。
+`--mirror cn` 会从北京 ACR 公共镜像仓库拉取 UTECH、MongoDB、Redis、Weaviate 和 Alpine 镜像；升级时同样执行 `./utech --lang zh-CN --mirror cn update`。不带 `--mirror cn` 的 `./utech up` 仍使用 GHCR 和 Docker Hub。镜像源由命令明确指定，不根据语言或 IP 自动猜测，也不需要修改 `.env`。国内镜像支持 Linux/amd64 和 Linux/arm64，Docker 会按主机架构自动选择镜像。从源码构建仍使用 `./utech up --build`，不要与 `--mirror cn` 合用。
 
-如果 `.env` 中固定了 `MOVO_VERSION`，所选仓库也必须有相同标签。国内仓库初期提供 `latest` 和不可变的 `candidate-<提交 SHA>` 标签，不保证已有 GHCR 发布版本标签都存在。现有部署切换镜像源前请先备份数据。
+如果 `.env` 中固定了 `UTECH_VERSION`，所选仓库也必须有相同标签。国内仓库初期提供 `latest` 和不可变的 `candidate-<提交 SHA>` 标签，不保证已有 GHCR 发布版本标签都存在。现有部署切换镜像源前请先备份数据。
 
-> 已经成功运行 MOVO？欢迎点击页面右上角的 **Star**，让更多开发者发现这个项目。
+> 已经成功运行 UTECH？欢迎点击页面右上角的 **Star**，让更多开发者发现这个项目。
 
 ## 产品演示
 
-通过完整的产品演示视频了解 MOVO：
+通过完整的产品演示视频了解 UTECH：
 
 <p align="center">
-  <a href="https://movo.oss-cn-beijing.aliyuncs.com/5E22C353-55F1-45AB-B606-0ED16CC99833.mp4"><strong>▶ 播放 MOVO 产品演示</strong></a>
+  <a href="https://utech.oss-cn-beijing.aliyuncs.com/5E22C353-55F1-45AB-B606-0ED16CC99833.mp4"><strong>▶ 播放 UTECH 产品演示</strong></a>
 </p>
 
 视频将在浏览器中打开，无需提前下载即可直接播放。
 
-## 为什么选择 MOVO
+## 为什么选择 UTECH
 
-让 Agent 完成一次演示，与让一个 Agent 平台真正服务团队是两件事。MOVO 在 DSH 周围提供完整的产品与基础设施层，让你无需自行拼装身份、知识、管理、治理和交付系统，就能进入真实使用。
+让 Agent 完成一次演示，与让一个 Agent 平台真正服务团队是两件事。UTECH 在 DSH 周围提供完整的产品与基础设施层，让你无需自行拼装身份、知识、管理、治理和交付系统，就能进入真实使用。
 
 - **保持 DSH 原生。** 直接使用官方 DSH Runtime、Skill、工具、MCP 集成和子智能体能力，不引入割裂的私有运行时。
 - **部署的是完整产品。** 通过 Docker Compose 一次启动用户工作台、管理后台、API、文档处理、检索和基础设施。
@@ -87,9 +87,9 @@ http://localhost:3000/admin/setup
 - **同时服务员工和管理员。** 员工使用完整工作台，管理员统一管理账号、模型、知识、能力、配额和审计记录。
 - **需求增长时无需重建基础。** 从可私有化部署的社区版起步，并在部署需求扩大时继续使用同一套共享源码基础。
 
-如果你只需要底层 Agent Runtime，DSH 可能已经足够；当你需要把 Runtime 变成可部署、可管理、能服务真实用户的产品时，选择 MOVO。
+如果你只需要底层 Agent Runtime，DSH 可能已经足够；当你需要把 Runtime 变成可部署、可管理、能服务真实用户的产品时，选择 UTECH。
 
-## MOVO 提供什么
+## UTECH 提供什么
 
 | 能力 | 可以完成的工作 |
 | --- | --- |
@@ -116,18 +116,56 @@ http://localhost:3000/admin/setup
 
 ### 浏览器 Agent 与 Code Agent
 
-私有化部署的 Web 工作台支持对话、研究、知识、文件和内容生成。如需使用**浏览器 Agent** 或 **Code Agent**，请下载安装 [MOVO Desktop](https://www.himovo.com/download.html)，并将它连接到你自行部署的 MOVO 服务。
+私有化部署的 Web 工作台支持对话、研究、知识、文件和内容生成。如需使用**浏览器 Agent** 或 **Code Agent**，请下载安装 [UTECH Desktop](https://www.hiutech.com/download.html)，并将它连接到你自行部署的 UTECH 服务。
 
-MOVO Desktop 为这些能力提供本地浏览器会话、代码工作区、项目终端和 Git 集成。该桌面客户端是独立分发的专有软件，源码不包含在本仓库中，也不属于社区版源码发布范围。
+UTECH Desktop 为这些能力提供本地浏览器会话、代码工作区、项目终端和 Git 集成。该桌面客户端是独立分发的专有软件，源码不包含在本仓库中，也不属于社区版源码发布范围。
 
-| 能力 | 私有化 Web 端 | MOVO Desktop |
+| 能力 | 私有化 Web 端 | UTECH Desktop |
 | --- | :---: | :---: |
 | 对话、研究与企业知识 | ✓ | ✓ |
 | 文档理解与内容生成 | ✓ | ✓ |
 | 浏览器 Agent | — | ✓ |
 | Code Agent、本地项目、终端与 Git | — | ✓ |
-| 是否需要私有化部署 MOVO 服务 | ✓ | ✓，连接该服务 |
+| 是否需要私有化部署 UTECH 服务 | ✓ | ✓，连接该服务 |
 | 源码是否包含在本仓库 | ✓ | —，独立分发 |
+
+## 社区版与企业版对比
+
+本仓库包含可私有化部署的**社区版**，并在 [`extensions/knowledge_acl/`](extensions/knowledge_acl/README.md) 中提供企业知识权限扩展包的参考实现。该扩展包同时包含后端服务模块和管理端 UI，可作为一个整体发布。核心运行时通过稳定的扩展点加载企业扩展，使社区行为与企业能力共享同一套源码基础。
+
+| 维度 | 社区版（本仓库） | 企业版（扩展包） |
+| --- | --- | --- |
+| 分发方式 | 源码以 [UTECH Community License](LICENSE) 在本仓库提供 | 独立分发扩展包 |
+| 租户版本标记 | `community` | `enterprise` |
+| 成员数量 | 不限制 | 按合同约定 |
+| 计费与商业套餐 | 未启用 | 可用 |
+| 模型接入 | 自行配置 | 自行配置或托管 |
+| 租户隔离 | ✓（`main_id`） | ✓（`main_id`） |
+| 知识文档权限 | 租户级隔离；个人知识的 owner 与有效分享授权 | 部门、角色、用户 ACL；目录继承；允许/拒绝规则；生效权限预览 |
+| 敏感信息保护 | 不脱敏 | 字段级与分块级脱敏，例如订单金额仅授权角色可见 |
+| 访问审批 | 不包含 | 可选的申请与审批流程 |
+| 身份能力 | 账号密码登录 | 企业 SSO、短信/邮箱验证、按配置开放自助注册 |
+| 审计与合规 | 基础审计记录 | 扩展访问审计、策略变更历史与导出 |
+| 定制能力 | 共享源码基础 | 客户级策略与控制台扩展 |
+| 支持方式 | 社区支持 | 商业支持 |
+
+企业扩展包通过核心扩展点加载：
+
+| 服务 | 环境变量 |
+| --- | --- |
+| chat-api | `UTECH_PRODUCT_EXTENSION_MODULE` |
+| admin-api | `UTECH_ADMIN_PRODUCT_EXTENSION_MODULE` |
+| document-parser | `UTECH_DOC_PROCESSING_RETRIEVAL_POLICY_MODULE` |
+| user-web | `UTECH_PRODUCT_UI_EXTENSION` |
+| admin-web | `UTECH_ADMIN_PRODUCT_UI_EXTENSION` |
+
+未加载企业扩展时，UTECH 仅执行租户隔离以及个人知识的所有权与分享校验。部门、角色、字段级和分块级的精细权限控制需要企业版扩展包，具体实现、数据模型与管理 API 见 [`extensions/knowledge_acl/README.md`](extensions/knowledge_acl/README.md)。
+
+`./dev.sh` 默认加载本仓库内的扩展；如需回到社区行为，可设置 `UTECH_ENTERPRISE_EXTENSIONS=0`。
+
+> 请同时部署所有必需的后端扩展模块。只部署部分模块（例如只启用管理端策略而未启用检索策略）可能导致鉴权行为不一致。
+
+> 生产环境请在 admin-api 上设置 `KNOWLEDGE_ACL_REQUIRED=true`。这样在未配置管理端知识策略时启动会直接失败，而不是静默回退为租户内全量可见。
 
 ## 系统架构
 
@@ -158,11 +196,11 @@ flowchart LR
 - 首次拉取时可以访问所选镜像源（默认 GHCR/Docker Hub，或 `--mirror cn` 对应的 ACR）
 - 至少一个兼容模型 API 的访问凭证，用于完成初始化
 
-上方快速启动命令适用于 Linux 和 macOS。启动器会串行拉取所选镜像源的 MOVO 及基础镜像；遇到网络失败时会持续重试，直到拉取成功或用户按 `Ctrl+C` 停止。首次启动需要下载多个容器镜像，可能需要一段时间。普通用户**不需要在本地构建镜像**。
+上方快速启动命令适用于 Linux 和 macOS。启动器会串行拉取所选镜像源的 UTECH 及基础镜像；遇到网络失败时会持续重试，直到拉取成功或用户按 `Ctrl+C` 停止。首次启动需要下载多个容器镜像，可能需要一段时间。普通用户**不需要在本地构建镜像**。
 
-Windows 用户推荐使用 Docker Desktop、WSL 2 与 Ubuntu。请先通过 `wsl -l -v` 确认已经安装 Ubuntu，再使用 `wsl -d Ubuntu` 进入；不要在提示符以 `docker-desktop:` 开头的内部发行版中执行 MOVO。完整步骤见[官网安装说明](https://www.himovo.com/guide/getting-started.html#windows-必须进入-ubuntu-而不是-docker-desktop)。
+Windows 用户推荐使用 Docker Desktop、WSL 2 与 Ubuntu。请先通过 `wsl -l -v` 确认已经安装 Ubuntu，再使用 `wsl -d Ubuntu` 进入；不要在提示符以 `docker-desktop:` 开头的内部发行版中执行 UTECH。完整步骤见[官网安装说明](https://www.hiutech.com/guide/getting-started.html#windows-必须进入-ubuntu-而不是-docker-desktop)。
 
-也可以直接执行 `docker compose up -d` 启动默认的 GHCR/Docker Hub 镜像，包括在 Windows PowerShell 或命令提示符中使用。这两种方式默认都不需要 `.env` 文件；但原生 Compose 会并发拉取镜像，不包含启动器的持续重试与健康等待。使用国内镜像源时请执行 `./movo --mirror cn up`。如需从源码构建本地镜像并启动，请使用 `./movo up --build`。
+也可以直接执行 `docker compose up -d` 启动默认的 GHCR/Docker Hub 镜像，包括在 Windows PowerShell 或命令提示符中使用。这两种方式默认都不需要 `.env` 文件；但原生 Compose 会并发拉取镜像，不包含启动器的持续重试与健康等待。使用国内镜像源时请执行 `./utech --mirror cn up`。如需从源码构建本地镜像并启动，请使用 `./utech up --build`。
 
 打开：
 
@@ -183,17 +221,17 @@ http://localhost:3000/admin/setup
 ### 常用运维命令
 
 ```bash
-./movo status
-./movo logs chat-api
-./movo restart
-./movo update
-./movo fix       # 仅在升级提示会话序号冲突时使用；会暂时停止聊天
-./movo backup /path/on/a/large-disk/movo-backup
-./movo down       # 停止容器并保留数据
-./movo down -v    # 确认后永久删除 MOVO 数据
+./utech status
+./utech logs chat-api
+./utech restart
+./utech update
+./utech fix       # 仅在升级提示会话序号冲突时使用；会暂时停止聊天
+./utech backup /path/on/a/large-disk/utech-backup
+./utech down       # 停止容器并保留数据
+./utech down -v    # 确认后永久删除 UTECH 数据
 ```
 
-生产部署应固定版本标签，不要直接使用 `latest`，升级前先备份数据。部署步骤见[官网快速开始](https://www.himovo.com/guide/getting-started.html)。
+生产部署应固定版本标签，不要直接使用 `latest`，升级前先备份数据。部署步骤见[官网快速开始](https://www.hiutech.com/guide/getting-started.html)。
 
 ### 配置
 
@@ -204,29 +242,29 @@ cp .env.example .env
 ```
 
 ```env
-MOVO_PORT=3000
-MOVO_PLUGIN_UI_PORT=3100
-MOVO_VOLUME_PREFIX=movo
-MOVO_IMAGE_PREFIX=ghcr.io/himovo/movo
-MOVO_VERSION=vX.Y.Z
-PUBLIC_BASE_URL=https://movo.example.com
+UTECH_PORT=3000
+UTECH_PLUGIN_UI_PORT=3100
+UTECH_VOLUME_PREFIX=utech
+UTECH_IMAGE_PREFIX=ghcr.io/hiutech/utech
+UTECH_VERSION=vX.Y.Z
+PUBLIC_BASE_URL=https://utech.example.com
 ```
 
-首次启动后应保持 `MOVO_VOLUME_PREFIX` 不变。DNS、TLS 证书和外部反向代理由部署者负责配置。
-同一主机部署多个实例时，每个实例需使用不同的 `MOVO_PLUGIN_UI_PORT`。HTTPS 部署还需将 `MOVO_PLUGIN_UI_PUBLIC_ORIGIN` 设为独立的 HTTPS 地址，并由反向代理转发到插件页面网关端口。
+首次启动后应保持 `UTECH_VOLUME_PREFIX` 不变。DNS、TLS 证书和外部反向代理由部署者负责配置。
+同一主机部署多个实例时，每个实例需使用不同的 `UTECH_PLUGIN_UI_PORT`。HTTPS 部署还需将 `UTECH_PLUGIN_UI_PUBLIC_ORIGIN` 设为独立的 HTTPS 地址，并由反向代理转发到插件页面网关端口。
 
 ## 从源码构建
 
 本地构建主要面向贡献者和开发人员。使用下面的命令从源码构建并启动：
 
 ```bash
-./movo up --build
+./utech up --build
 ```
 
 如果只构建镜像但不启动服务：
 
 ```bash
-./movo build
+./utech build
 ```
 
 源码构建需要下载 Playwright、LibreOffice、Docling 和模型资源，因此会比使用预构建镜像消耗更多时间和磁盘空间。
@@ -241,25 +279,26 @@ PUBLIC_BASE_URL=https://movo.example.com
 | `services/chat-api/dsh/runtime-host/` | Node.js DSH Runtime Host |
 | `services/admin-api/` | FastAPI 组织、用户、模型和平台管理 API |
 | `services/document-parser/` | 文档解析、预览、检索 API 和 Worker |
+| `extensions/` | 企业扩展包；`knowledge_acl/` 同时包含知识权限后端模块与管理端 UI |
 | `deploy/` | 初始化与统一网关配置 |
 
 ## 参与贡献与支持
 
 欢迎提交 Issue 和功能建议。清晰的使用场景和可复现的反馈，如果能够帮助更多社区用户，就有可能被快速实现。例如，近期上线的“通过 ZIP 包直接安装外部 Skill”功能，就来自实际使用需求。
 
-- [GitHub Discussions](https://github.com/himovo/movo/discussions)：使用问题、功能建议和部署经验交流
-- [GitHub Issues](https://github.com/himovo/movo/issues)：提交可以复现的 Bug
+- [GitHub Discussions](https://github.com/limo08/utechai-studio/discussions)：使用问题、功能建议和部署经验交流
+- [GitHub Issues](https://github.com/limo08/utechai-studio/issues)：提交可以复现的 Bug
 - [贡献指南](CONTRIBUTING.md)
 - [安全策略](SECURITY.md)
 - [社区支持策略](SUPPORT.md)
-- 安全问题、商业授权与支持：`support@himovo.com`
+- 安全问题、商业授权与支持：`support@hiutech.com`
 
-### 加入 MOVO 咨询群
+### 加入 UTECH 咨询群
 
 扫描下方企业微信活码加入咨询群，获取产品咨询与社区交流支持。
 
 <p align="center">
-  <img src="assets/wecom-support-group-qr.png" alt="MOVO 企业微信咨询群二维码" width="240">
+  <img src="assets/wecom-support-group-qr.png" alt="UTECH 企业微信咨询群二维码" width="240">
 </p>
 
 提交改动前，请按 [CONTRIBUTING.md](CONTRIBUTING.md) 运行对应检查。至少应执行仓库开源卫生检查：
@@ -270,6 +309,6 @@ python3 scripts/check_open_source_hygiene.py
 
 ## 许可证
 
-MOVO 依据 [MOVO Community License](LICENSE) 提供源码。该许可证以 Apache License 2.0 为基础并附加了额外条件：未经书面授权，不允许将 MOVO 作为托管式多租户 SaaS 服务运营，不允许移除或修改所含前端中的 MOVO Logo 与版权声明，也不得将 MOVO 或其衍生版本作为主要产品，以 OEM、White-label（白标）或重新品牌的企业 Agent 平台向第三方商业销售。
+UTECH 依据 [UTECH Community License](LICENSE) 提供源码。该许可证以 Apache License 2.0 为基础并附加了额外条件：未经书面授权，不允许将 UTECH 作为托管式多租户 SaaS 服务运营，不允许移除或修改所含前端中的 UTECH Logo 与版权声明，也不得将 UTECH 或其衍生版本作为主要产品，以 OEM、White-label（白标）或重新品牌的企业 Agent 平台向第三方商业销售。
 
-由于存在这些附加限制，MOVO Community License 并非未经修改的 Apache License 2.0，也不应被描述为 OSI 认可的开源许可证。如需商业授权、多租户 SaaS 授权、OEM/白标分发或替换品牌，请联系 `support@himovo.com`。
+由于存在这些附加限制，UTECH Community License 并非未经修改的 Apache License 2.0，也不应被描述为 OSI 认可的开源许可证。如需商业授权、多租户 SaaS 授权、OEM/白标分发或替换品牌，请联系 `support@hiutech.com`。

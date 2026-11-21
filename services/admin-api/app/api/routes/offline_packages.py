@@ -17,8 +17,8 @@ router = APIRouter()
 
 
 def _connection() -> tuple[str, dict[str, str]]:
-    base = os.environ.get("MOVO_SANDBOX_MANAGER_URL", "").strip().rstrip("/")
-    token = os.environ.get("MOVO_SANDBOX_MANAGER_TOKEN", "")
+    base = os.environ.get("UTECH_SANDBOX_MANAGER_URL", "").strip().rstrip("/")
+    token = os.environ.get("UTECH_SANDBOX_MANAGER_TOKEN", "")
     if not base or not token:
         raise HTTPException(status_code=503, detail="sandbox_manager_unavailable")
     return base, {"Authorization": f"Bearer {token}"}
@@ -71,7 +71,7 @@ def export(records: str = Query(default="", max_length=5000), _: dict = Depends(
             client.close()
 
     return StreamingResponse(chunks(), media_type="application/zip", headers={
-        "Content-Disposition": 'attachment; filename="movo-offline-packages.zip"',
+        "Content-Disposition": 'attachment; filename="utech-offline-packages.zip"',
     })
 
 

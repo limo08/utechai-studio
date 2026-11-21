@@ -4,7 +4,7 @@ from app.dsh_runtime.plugin_management.source_policy import is_safe_personal_sou
 def test_personal_plugins_accept_portable_public_specs():
     for spec in (
         "@example/my-dsh-plugin@1.2.3",
-        "movo-plugin@1.0.0-alpha.1",
+        "utech-plugin@1.0.0-alpha.1",
         "https://registry.npmjs.org/example/-/example-1.2.3.tgz",
         "https://example.com/releases/plugin-1.2.3.tar.gz",
     ):

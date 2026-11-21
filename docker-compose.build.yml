@@ -5,8 +5,8 @@ services:
       context: ./services/chat-api
       dockerfile: Dockerfile.sandbox-script
       args:
-        MOVO_PIP_INDEX_URL: ${MOVO_PIP_INDEX_URL:-}
-        MOVO_APT_MIRROR: ${MOVO_APT_MIRROR:-}
+        UTECH_PIP_INDEX_URL: ${UTECH_PIP_INDEX_URL:-}
+        UTECH_APT_MIRROR: ${UTECH_APT_MIRROR:-}
 
   sandbox-manager:
     pull_policy: build
@@ -14,7 +14,7 @@ services:
       context: ./services/sandbox-manager
       dockerfile: Dockerfile
       args:
-        MOVO_PIP_INDEX_URL: ${MOVO_PIP_INDEX_URL:-}
+        UTECH_PIP_INDEX_URL: ${UTECH_PIP_INDEX_URL:-}
 
   deployment-observer:
     pull_policy: build
@@ -22,7 +22,7 @@ services:
       context: ./services/sandbox-manager
       dockerfile: Dockerfile
       args:
-        MOVO_PIP_INDEX_URL: ${MOVO_PIP_INDEX_URL:-}
+        UTECH_PIP_INDEX_URL: ${UTECH_PIP_INDEX_URL:-}
 
   sandbox-egress:
     pull_policy: build
@@ -42,8 +42,8 @@ services:
       context: ./services/chat-api
       dockerfile: Dockerfile
       args:
-        MOVO_SOURCE_REVISION: ${MOVO_SOURCE_REVISION:-}
-        MOVO_SOURCE_VERSION: ${MOVO_SOURCE_VERSION:-}
+        UTECH_SOURCE_REVISION: ${UTECH_SOURCE_REVISION:-}
+        UTECH_SOURCE_VERSION: ${UTECH_SOURCE_VERSION:-}
         INSTALL_SYSTEM_DEPS_AT_BUILD: "true"
         INSTALL_PLAYWRIGHT_AT_BUILD: "true"
         PLAYWRIGHT_WITH_DEPS: "true"

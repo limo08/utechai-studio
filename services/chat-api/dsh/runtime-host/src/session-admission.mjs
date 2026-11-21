@@ -11,7 +11,7 @@ export async function admitSessionBody(input, seedSource, { trusted = false } = 
     throw new Error('invalid personal conversation key')
   }
   if (trusted) {
-    if (process.env.MOVO_DSH_PLUGIN_CHILD !== '1' ||
+    if (process.env.UTECH_DSH_PLUGIN_CHILD !== '1' ||
         Object.hasOwn(body, 'seedRuntimeId') || Object.hasOwn(body, 'seedSessionId') ||
         (body.seed !== undefined && (!Array.isArray(body.seed) || !body.parentSessionId))) {
       throw new Error('trusted Session seed is not permitted')

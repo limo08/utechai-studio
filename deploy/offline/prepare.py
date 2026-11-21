@@ -13,7 +13,7 @@ from common import config, inspect, json_write, run, sha256
 
 def copy_payload(source, target):
     # Allowlist: never copy customer data, credentials, source trees, or caches.
-    for name in ("movo", "docker-compose.yml", "release.json", "INSTALL.txt",
+    for name in ("utech", "docker-compose.yml", "release.json", "INSTALL.txt",
                  "prepare-offline.sh", "install-offline.sh"):
         shutil.copy2(source / name, target / name)
     shutil.copy2(source / "release.env", target / ".env")
@@ -37,7 +37,7 @@ def prepare(source, arch, output):
         raise ValueError("Output already exists")
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as temporary:
-        bundle = Path(temporary) / "movo-enterprise"
+        bundle = Path(temporary) / "utech-enterprise"
         bundle.mkdir()
         copy_payload(source, bundle)
         images = []
@@ -54,7 +54,7 @@ def prepare(source, arch, output):
                 if metadata.get("Architecture") != arch or metadata.get("Os") != "linux":
                     raise ValueError(f"Wrong image platform: {ref}")
                 image_id = metadata["Id"]
-                alias = "movo-offline/image:" + image_id.removeprefix("sha256:")
+                alias = "utech-offline/image:" + image_id.removeprefix("sha256:")
                 run(["docker", "tag", image_id, alias])
                 record = {"source": ref, "local": alias, "id": image_id, "architecture": arch}
                 images.append(record)
@@ -65,8 +65,8 @@ def prepare(source, arch, output):
         for name in ("sandbox-manager", "dsh-runtime-host"):
             if name in aliases:
                 aliases[name]["environment"] = {
-                    "MOVO_SANDBOX_SCRIPT_IMAGE": aliases["sandbox-script"]["image"],
-                    "MOVO_SANDBOX_RUNTIME_IMAGE": aliases["dsh-runtime-host"]["image"],
+                    "UTECH_SANDBOX_SCRIPT_IMAGE": aliases["sandbox-script"]["image"],
+                    "UTECH_SANDBOX_RUNTIME_IMAGE": aliases["dsh-runtime-host"]["image"],
                 }
         json_write(bundle / "offline-compose.json", {"services": aliases})
         files = {p.relative_to(bundle).as_posix(): sha256(p)
@@ -77,7 +77,7 @@ def prepare(source, arch, output):
         })
         staged = Path(temporary) / "output.tar.gz"
         with tarfile.open(staged, "w:gz") as archive:
-            archive.add(bundle, arcname="movo-enterprise", filter=lambda entry: entry)
+            archive.add(bundle, arcname="utech-enterprise", filter=lambda entry: entry)
         staged.replace(output)
     print(f"Offline bundle ready: {output}")
 

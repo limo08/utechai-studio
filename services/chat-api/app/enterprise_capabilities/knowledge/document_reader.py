@@ -47,6 +47,53 @@ async def _resolve_document(*, tenant_id: str, user_id: str, scope: str, source_
     return document
 
 
+async def _mask_segments(
+    policy: Any,
+    *,
+    tenant_id: str,
+    user_id: str,
+    document_id: str,
+    segments: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Apply enterprise field masking to ordered read segments."""
+    if policy is None or not segments:
+        return segments
+    mask_chunk = getattr(policy, "mask_chunk", None)
+    mask_text = getattr(policy, "mask_text", None)
+    if not callable(mask_chunk) and not callable(mask_text):
+        return segments
+
+    masked: list[dict[str, Any]] = []
+    for segment in segments:
+        text = str(segment.get("text") or "")
+        title_path = [str(item) for item in list(segment.get("title_path") or [])]
+        if callable(mask_chunk):
+            payload = {"text": text, "titlePath": title_path}
+            try:
+                result = await mask_chunk(
+                    main_id=tenant_id,
+                    user_id=user_id,
+                    chunk=payload,
+                    document_id=document_id,
+                )
+            except (PermissionError, LookupError):
+                result = payload
+            if isinstance(result, dict):
+                if "text" in result:
+                    text = str(result.get("text") or "")
+                if "titlePath" in result:
+                    title_path = [str(item) for item in list(result.get("titlePath") or [])]
+        elif callable(mask_text):
+            text = str(await mask_text(
+                main_id=tenant_id,
+                user_id=user_id,
+                text=text,
+                document_id=document_id,
+            ))
+        masked.append({**segment, "text": text, "title_path": title_path})
+    return masked
+
+
 async def read_knowledge_document(
     *, tenant_id: str, user_id: str, scope: str, source_id: str,
     offset: int = 0, char_offset: int = 0, max_chars: int = 5000,
@@ -106,6 +153,13 @@ async def read_knowledge_document(
         if remaining == 0:
             break
     has_more = position < total
+    segments = await _mask_segments(
+        get_product_extension().knowledge_access_policy,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        document_id=document_id,
+        segments=segments,
+    )
     return {
         "success": True,
         "scope": scope,

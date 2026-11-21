@@ -1,9 +1,9 @@
 window.__ModuleLoader__.load({
-  id: 'movo-plugin-client-shell',
+  id: 'utech-plugin-client-shell',
   factory(require) {
     const React = require('react')
     const { Service } = require('@deepseek-ai/cordis')
-    const conversation = require('movo-plugin-conversation-shell')
+    const conversation = require('utech-plugin-conversation-shell')
     return {
       inject: ['slots', 'sessions'],
       apply(ctx) {
@@ -12,9 +12,9 @@ window.__ModuleLoader__.load({
           constructor() { super(ctx, 'uiWorkspace') }
           openSession(sessionId) {
             if (typeof sessionId !== 'string' || !sessionId) return
-            window.dispatchEvent(new CustomEvent('movo:plugin-open-session', { detail: { sessionId } }))
+            window.dispatchEvent(new CustomEvent('utech:plugin-open-session', { detail: { sessionId } }))
             if (window.parent !== window) {
-              window.parent.postMessage({ type: 'movo:plugin-open-session', sessionId }, '*')
+              window.parent.postMessage({ type: 'utech:plugin-open-session', sessionId }, '*')
             }
           }
         }
@@ -36,7 +36,7 @@ window.__ModuleLoader__.load({
           const entries = ctx.slots.entries('main')
           const initial = new URLSearchParams(window.location.search).get('panel')
           const [active, setActive] = React.useState(initial)
-          const keys = entries.filter(entry => entry.registrant === window.__MOVO_PLUGIN_MODULE__)
+          const keys = entries.filter(entry => entry.registrant === window.__UTECH_PLUGIN_MODULE__)
             .map(entry => entry.options.key).filter(Boolean)
           const key = keys.includes(active) ? active : keys[0]
           return React.createElement('main', {

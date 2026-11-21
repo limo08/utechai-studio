@@ -202,7 +202,7 @@ import { formatAdminDateTime } from '@/composables/adminTimezone';
 import { deleteTool, fetchTools, patchTool, type ExternalToolItem, type TestStatus, type ToolStatus, type ToolType } from '@/api/tools';
 import { mcpActivationError, toolStatusConfirmText } from '@/utils/toolActivation';
 import ResourceAccessExtensionPanel from '@/components/resources/ResourceAccessExtensionPanel.vue';
-import adminProductUiExtension from '@movo-admin-product-extension';
+import adminProductUiExtension from '@utech-admin-product-extension';
 
 const router = useRouter();
 const message = useMessage();

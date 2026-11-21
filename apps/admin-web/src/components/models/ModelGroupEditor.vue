@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { useMessage } from 'naive-ui';
 import { t } from '@/composables/i18n';
 import { createModelGroup, deleteModelGroup, updateModelGroup, type ModelGroupItem, type ModelGroupPayload, type ModelInstanceItem, type ModelProviderItem } from '@/api/models';
-import adminProductUiExtension from '@movo-admin-product-extension';
+import adminProductUiExtension from '@utech-admin-product-extension';
 import { providerLabel } from './providerLabels';
 import { modelApiErrorText } from './modelApiError';
 import ModelGroupMemberRow from './ModelGroupMemberRow.vue';

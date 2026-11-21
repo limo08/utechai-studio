@@ -3,7 +3,7 @@
     <div class="setup-panel">
       <header class="setup-copy">
         <div class="brand-mark">
-          <img :src="movoLogo" alt="UTECH" />
+          <img :src="utechLogo" alt="UTECH" />
         </div>
         <div>
           <div class="eyebrow">UTECH INITIAL SETUP</div>
@@ -118,7 +118,7 @@ import { localizedServerText } from '@/utils/serverText';
 import { getBrowserTimezone } from '@/composables/adminTimezone';
 import { useSetupStore } from '@/stores/setup';
 
-const movoLogo = `${import.meta.env.BASE_URL}logo.png`;
+const utechLogo = `${import.meta.env.BASE_URL}logo.png`;
 
 const router = useRouter();
 const message = useMessage();
@@ -179,7 +179,7 @@ const searchForm = reactive<SetupSearchForm>({
   endpoint: 'https://api.deepseek.com/v1/tools/search',
   baseUrl: '',
   model: '',
-  query: 'MOVO enterprise AI',
+  query: 'UTECH enterprise AI',
 });
 
 function updateSearchForm(value: SetupSearchForm) {

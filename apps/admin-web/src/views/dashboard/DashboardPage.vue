@@ -153,7 +153,7 @@ import { t, translateSourceText, useLocale } from '@/composables/i18n';
 import { formatAdminShortDateTime } from '@/composables/adminTimezone';
 import { translateDashboardText } from './dashboardText';
 import { compactNumberUnits } from '@/locales/compactNumberUnits';
-import adminProductUiExtension from '@movo-admin-product-extension';
+import adminProductUiExtension from '@utech-admin-product-extension';
 
 type HealthStatus = 'healthy' | 'warning' | 'critical';
 type TodoLevel = 'error' | 'warning' | 'info';

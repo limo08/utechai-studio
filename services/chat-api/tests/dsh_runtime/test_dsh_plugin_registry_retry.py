@@ -240,7 +240,7 @@ def test_install_rejects_release_train_before_recording_plugin(monkeypatch):
 
 def test_offline_mode_never_tries_official_registry(monkeypatch, tmp_path):
     (tmp_path / "offline-only").touch()
-    monkeypatch.setenv("MOVO_OFFLINE_PACKAGE_ROOT", str(tmp_path))
+    monkeypatch.setenv("UTECH_OFFLINE_PACKAGE_ROOT", str(tmp_path))
     calls = []
 
     class Transport:

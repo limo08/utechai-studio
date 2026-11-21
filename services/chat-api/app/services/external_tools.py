@@ -502,8 +502,8 @@ class ExternalToolService:
                 "tools/call",
                 {"name": tool_name, "arguments": args},
                 runtime_headers={
-                    "X-MOVO-Main-ID": resolve_main_id(main_id),
-                    "X-MOVO-User-ID": str(actor_user_id or "").strip(),
+                    "X-UTECH-Main-ID": resolve_main_id(main_id),
+                    "X-UTECH-User-ID": str(actor_user_id or "").strip(),
                     "X-AskAI-Main-ID": resolve_main_id(main_id),
                     "X-AskAI-User-ID": str(actor_user_id or "").strip(),
                 },

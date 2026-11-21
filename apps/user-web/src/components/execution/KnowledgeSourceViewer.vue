@@ -5,7 +5,7 @@ import { t } from '../../composables/i18n'
 import { tableTargetNumberPattern } from '../../locales/legacyRecognitionValues'
 import { loadPdfjs } from '../../utils/pdfjs'
 import NativeSourcePreview from './NativeSourcePreview.vue'
-import productUiExtension from '@movo-product-extension'
+import productUiExtension from '@utech-product-extension'
 import {
   fetchKnowledgeSourceChunk,
   fetchKnowledgeSourceDocument,

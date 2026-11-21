@@ -7,7 +7,7 @@ export async function exportSandboxImage(name: string): Promise<void> {
   const url = URL.createObjectURL(data)
   const anchor = document.createElement('a')
   anchor.href = url
-  anchor.download = 'movo-sandbox-image.zip'
+  anchor.download = 'utech-sandbox-image.zip'
   anchor.click()
   setTimeout(() => URL.revokeObjectURL(url), 60000)
 }

@@ -11,9 +11,9 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
-ARG MOVO_SOURCE_REVISION=""
-ARG MOVO_SOURCE_VERSION=""
-ENV MOVO_SOURCE_REVISION=${MOVO_SOURCE_REVISION} MOVO_SOURCE_VERSION=${MOVO_SOURCE_VERSION}
+ARG UTECH_SOURCE_REVISION=""
+ARG UTECH_SOURCE_VERSION=""
+ENV UTECH_SOURCE_REVISION=${UTECH_SOURCE_REVISION} UTECH_SOURCE_VERSION=${UTECH_SOURCE_VERSION}
 
 ARG INSTALL_SYSTEM_DEPS_AT_BUILD=false
 RUN if [ "${INSTALL_SYSTEM_DEPS_AT_BUILD}" = "true" ]; then \
@@ -52,8 +52,8 @@ RUN if [ "${INSTALL_PLAYWRIGHT_AT_BUILD}" = "true" ]; then \
         echo "Skip playwright browser install in build stage (INSTALL_PLAYWRIGHT_AT_BUILD=false)"; \
     fi
 
-ARG MOVO_SECURITY_REFRESH=local
-RUN test -n "${MOVO_SECURITY_REFRESH}" \
+ARG UTECH_SECURITY_REFRESH=local
+RUN test -n "${UTECH_SECURITY_REFRESH}" \
     && apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update \
     && apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/*

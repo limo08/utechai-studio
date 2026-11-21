@@ -3,7 +3,7 @@
     <div class="invite-shell">
       <section class="invite-hero">
         <div class="hero-badge">{{ t('legacy.organization_invitation') }}</div>
-        <h1 class="hero-title">{{ t('legacy.join_s_movo_workspace', { org: orgName }) }}</h1>
+        <h1 class="hero-title">{{ t('legacy.join_s_utech_workspace', { org: orgName }) }}</h1>
         <p class="hero-desc">{{ t('legacy.activate_your_account_to_sign_in_and_start_using') }}</p>
         <div class="hero-meta">{{ t('legacy.invitation_valid_until', { time: inviteDetail.expiresAt || '--' }) }}</div>
       </section>
@@ -17,7 +17,7 @@
         </template>
         <template v-else-if="state === 'success'">
           <n-result status="success" :title="t('legacy.joined_successfully')" :description="successDescription" />
-          <div class="success-tip">{{ t('legacy.redirecting_to_movo_sign_in_page') }}</div>
+          <div class="success-tip">{{ t('legacy.redirecting_to_utech_sign_in_page') }}</div>
         </template>
         <template v-else>
           <div class="form-title">{{ t('legacy.activate_organization_account') }}</div>
@@ -62,7 +62,7 @@
     </div>
 
     <footer class="invite-brand-footer" aria-label="UTECH Brand">
-      <img class="invite-brand-logo" :src="movoLogo" alt="UTECH" />
+      <img class="invite-brand-logo" :src="utechLogo" alt="UTECH" />
       <span class="brand-text">Powered by UTECH</span>
     </footer>
   </div>
@@ -75,7 +75,7 @@ import axios from 'axios';
 import { acceptInviteLink, fetchInviteLinkDetail, type InviteLinkDetail } from '@/api/directory';
 import { t } from '@/composables/i18n';
 
-const movoLogo = `${import.meta.env.BASE_URL}logo.png`;
+const utechLogo = `${import.meta.env.BASE_URL}logo.png`;
 
 const route = useRoute();
 const state = ref<'loading' | 'ready' | 'success' | 'error'>('loading');

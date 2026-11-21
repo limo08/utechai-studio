@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prevent MOVO's three public web images from drifting across runtimes."""
+"""Prevent UTECH's three public web images from drifting across runtimes."""
 
 from __future__ import annotations
 

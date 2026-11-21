@@ -7,7 +7,7 @@ import test from 'node:test'
 import { ManagedPluginBridge } from '../src/managed-plugin-bridge.mjs'
 
 test('reads compatibility metadata from the package installed in the DSH profile', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'movo-plugin-manifest-'))
+  const dir = await mkdtemp(join(tmpdir(), 'utech-plugin-manifest-'))
   try {
     const packageDir = join(dir, 'node_modules', 'example-plugin')
     await mkdir(packageDir, { recursive: true })

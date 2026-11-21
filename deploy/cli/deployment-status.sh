@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 
-movo_prepare_deployment_record() {
-  mkdir -p "${ROOT_DIR}/.movo-runtime"
+utech_prepare_deployment_record() {
+  mkdir -p "${ROOT_DIR}/.utech-runtime"
 }
 
-movo_record_deployment() {
-  local state_dir="${ROOT_DIR}/.movo-runtime"
+utech_record_deployment() {
+  local state_dir="${ROOT_DIR}/.utech-runtime"
   local fingerprint_file="${state_dir}/image-fingerprint.txt"
   local images_file="${state_dir}/image-ids.txt"
   local record_file="${state_dir}/deployment.json"
   local fingerprint version images
   local -a containers=()
-  mapfile -t containers < <(movo_compose ps -q)
+  mapfile -t containers < <(utech_compose ps -q)
   if [[ ${#containers[@]} -eq 0 ]]; then
     return 1
   fi
@@ -20,7 +20,7 @@ movo_record_deployment() {
   if [[ -f "${record_file}" && -f "${images_file}" && -f "${fingerprint_file}" && "$(cat "${fingerprint_file}")" == "${fingerprint}" ]]; then
     return 0
   fi
-  version="${MOVO_VERSION:-latest}"
+  version="${UTECH_VERSION:-latest}"
   if [[ ! "${version}" =~ ^[a-zA-Z0-9._-]+$ ]]; then
     version="unknown"
   fi

@@ -56,6 +56,15 @@ DEFAULT_PROVIDERS = [
         "priority": 30,
     },
     {
+        "name": "UtechAI",
+        "code": "utechai",
+        "provider_type": "openai_compatible",
+        "default_base_url": "https://www.utechai.com/v1",
+        "auth_type": "bearer",
+        "status": "active",
+        "priority": 25,
+    },
+    {
         "name": "自定义兼容接口",
         "code": "custom-openai-compatible",
         "provider_type": "openai_compatible",

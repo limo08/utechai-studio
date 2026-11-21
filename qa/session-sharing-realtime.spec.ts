@@ -49,7 +49,7 @@ if (!EVIDENCE_ROOT) {
   throw new Error('EVIDENCE_ROOT must be exported before Playwright loads this spec (pinned step 0)');
 }
 
-const BASE_URL = process.env.MOVO_QA_BASE_URL || 'http://127.0.0.1:3100';
+const BASE_URL = process.env.UTECH_QA_BASE_URL || 'http://127.0.0.1:3100';
 const ADMIN_URL = process.env.ADMIN_URL || `${BASE_URL}/admin`;
 
 const ADMIN = { username: 'qa-admin', password: 'qa-admin-pass-2026' };
@@ -299,10 +299,10 @@ async function createEmployeeViaAdminConsole(page: Page): Promise<'created' | 'd
 
 /** Fill the login modal WITHOUT navigating (the share token lives in memory only). */
 async function fillUserWebLogin(page: Page, username: string, password: string): Promise<void> {
-  const usernameInput = page.locator('#movo-login-username');
+  const usernameInput = page.locator('#utech-login-username');
   await expect(usernameInput).toBeVisible({ timeout: 30_000 });
   await usernameInput.fill(username);
-  await page.locator('#movo-login-password').fill(password);
+  await page.locator('#utech-login-password').fill(password);
   await page.locator('button[type="submit"]').click();
   await expect(usernameInput).toBeHidden({ timeout: 30_000 });
 }
@@ -1397,7 +1397,7 @@ test('T12 failure controls: proxy buffering, invalid auth, and an interrupted st
   // unissued but structurally valid token follows the same server path an
   // expired/revoked session token does: the token id resolves to no session.
   const authCases: { label: string; token?: string }[] = [
-    { label: 'malformed', token: 'not-a-movo-token' },
+    { label: 'malformed', token: 'not-a-utech-token' },
     { label: 'unissued (expired/revoked-like)', token: 'u.0000000000000000000000000000000000000000.deadbeef' },
     { label: 'anonymous (no Authorization header)' },
   ];

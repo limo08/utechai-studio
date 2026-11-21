@@ -17,7 +17,7 @@ def test_script_network_has_outbound_routing(monkeypatch) -> None:
         return Response()
 
     monkeypatch.setattr(engine, "request", request)
-    assert engine.create_outbound_network("movo-task-test") == "network-id"
+    assert engine.create_outbound_network("utech-task-test") == "network-id"
     assert payloads[0]["Internal"] is False
-    assert engine.create_internal_network("movo-deps-test") == "network-id"
+    assert engine.create_internal_network("utech-deps-test") == "network-id"
     assert payloads[1]["Internal"] is True

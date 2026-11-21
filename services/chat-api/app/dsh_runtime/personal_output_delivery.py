@@ -22,7 +22,7 @@ MAX_TOTAL_BYTES = 256 * 1024 * 1024
 def _conversation_root(binding: dict[str, Any]) -> Path | None:
     if binding.get("execution_location") != "server":
         return None
-    root = Path(os.environ.get("MOVO_SANDBOX_WORKSPACE_ROOT", "/workspaces"))
+    root = Path(os.environ.get("UTECH_SANDBOX_WORKSPACE_ROOT", "/workspaces"))
     personal_root = (root / "personal" /
                      personal_space_key(str(binding["tenant_id"]), str(binding["user_id"])))
     conversation = personal_root / "conversations" / conversation_space_key(str(binding["conversation_id"]))

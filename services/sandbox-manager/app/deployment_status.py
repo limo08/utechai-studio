@@ -21,7 +21,7 @@ SANDBOX_SERVICES = frozenset({"sandbox-manager", "sandbox-egress"})
 
 
 def deployment_record() -> dict:
-    path = Path(os.environ.get("MOVO_DEPLOYMENT_RECORD", "/deployment/deployment.json"))
+    path = Path(os.environ.get("UTECH_DEPLOYMENT_RECORD", "/deployment/deployment.json"))
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -32,7 +32,7 @@ def deployment_record() -> dict:
 
 
 def recorded_images() -> dict[str, str]:
-    path = Path(os.environ.get("MOVO_DEPLOYMENT_IMAGES", "/deployment/image-ids.txt"))
+    path = Path(os.environ.get("UTECH_DEPLOYMENT_IMAGES", "/deployment/image-ids.txt"))
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except OSError:
@@ -42,7 +42,7 @@ def recorded_images() -> dict[str, str]:
 
 
 def inventory(engine: DockerEngine) -> dict:
-    project = os.environ.get("MOVO_SANDBOX_COMPOSE_PROJECT", "movo")
+    project = os.environ.get("UTECH_SANDBOX_COMPOSE_PROJECT", "utech")
     response = engine.request("GET", "/containers/json", params={
         "all": 1, "filters": json.dumps({"label": [f"com.docker.compose.project={project}"]}),
     })
@@ -89,7 +89,7 @@ def inventory(engine: DockerEngine) -> dict:
     record["revisions"] = revisions
     record["commit"] = revisions[0] if len(revisions) == 1 else ""
     record["dshVersion"] = running_dsh_version(engine, str((rows.get("dsh-runtime-host") or {}).get("Id") or ""))
-    image_name = os.environ.get("MOVO_SANDBOX_SCRIPT_IMAGE", "").strip()
+    image_name = os.environ.get("UTECH_SANDBOX_SCRIPT_IMAGE", "").strip()
     script_image = {"image": image_name, "imageId": "", "available": False}
     if image_name:
         try:

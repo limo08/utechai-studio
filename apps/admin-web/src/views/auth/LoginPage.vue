@@ -2,8 +2,8 @@
   <div class="login-page">
     <div class="login-panel">
       <div class="login-copy">
-        <img class="login-logo" :src="movoLogo" alt="UTECH" />
-        <h1>{{ t('legacy.movo_agent_console') }}</h1>
+        <img class="login-logo" :src="utechLogo" alt="UTECH" />
+        <h1>{{ t('legacy.utech_agent_console') }}</h1>
         <p>
           {{ t('legacy.manage_organizations_models_and_process_configurations_to_ensure_stable') }}
         </p>
@@ -68,7 +68,7 @@ import { login, selectTenantLogin, type TenantCandidate } from '@/api/auth';
 import { useAuthStore } from '@/stores/auth';
 import { t } from '@/composables/i18n';
 
-const movoLogo = `${import.meta.env.BASE_URL}logo.png`;
+const utechLogo = `${import.meta.env.BASE_URL}logo.png`;
 
 const router = useRouter();
 const message = useMessage();

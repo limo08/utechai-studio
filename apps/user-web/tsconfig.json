@@ -15,8 +15,8 @@
     "types": ["vite/client"],
     "baseUrl": ".",
     "paths": {
-      "@movo-product-extension": ["src/product/community.ts"],
-      "@movo-user-web/*": ["src/*"]
+      "@utech-product-extension": ["src/product/community.ts"],
+      "@utech-user-web/*": ["src/*"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"]

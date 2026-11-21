@@ -45,7 +45,7 @@ export async function exportOfflinePackages(recordIds: string[] = []): Promise<v
   const url = URL.createObjectURL(data)
   const anchor = document.createElement('a')
   anchor.href = url
-  anchor.download = 'movo-offline-packages.zip'
+  anchor.download = 'utech-offline-packages.zip'
   anchor.click()
   setTimeout(() => URL.revokeObjectURL(url), 60000)
 }

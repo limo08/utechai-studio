@@ -32,7 +32,7 @@ async def inspect_plugin_spec(spec: str) -> dict:
     if not spec or len(spec) > 500 or any(ord(ch) < 32 for ch in spec):
         raise PluginInstallError("Invalid DSH plugin spec")
     await initialize_package_source()
-    offline_only = (Path(os.environ.get("MOVO_OFFLINE_PACKAGE_ROOT", "/offline-packages")) / "offline-only").is_file()
+    offline_only = (Path(os.environ.get("UTECH_OFFLINE_PACKAGE_ROOT", "/offline-packages")) / "offline-only").is_file()
     inspect_spec = spec
     offline_source_dsh_version = ""
     if offline_only and is_fixed_npm_source(spec):

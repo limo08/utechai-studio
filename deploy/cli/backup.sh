@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-MOVO_VOLUME_SUFFIXES=(
+UTECH_VOLUME_SUFFIXES=(
   deployment-secrets
   mongo-data
   redis-data
@@ -11,7 +11,7 @@ MOVO_VOLUME_SUFFIXES=(
   admin-static
 )
 
-movo_sha256_create() {
+utech_sha256_create() {
   if command -v sha256sum >/dev/null 2>&1; then
     sha256sum ./*.tar.gz
   else
@@ -19,7 +19,7 @@ movo_sha256_create() {
   fi
 }
 
-movo_sha256_verify() {
+utech_sha256_verify() {
   if command -v sha256sum >/dev/null 2>&1; then
     sha256sum -c SHA256SUMS
   else
@@ -27,21 +27,21 @@ movo_sha256_verify() {
   fi
 }
 
-movo_volume_prefix() {
-  local prefix="${MOVO_VOLUME_PREFIX:-$(dotenv_value MOVO_VOLUME_PREFIX)}"
-  prefix="${prefix:-movo}"
+utech_volume_prefix() {
+  local prefix="${UTECH_VOLUME_PREFIX:-$(dotenv_value UTECH_VOLUME_PREFIX)}"
+  prefix="${prefix:-utech}"
   if [[ ! "${prefix}" =~ ^[A-Za-z0-9_.-]+$ ]]; then
-    printf 'Invalid MOVO_VOLUME_PREFIX: %s\n' "${prefix}" >&2
+    printf 'Invalid UTECH_VOLUME_PREFIX: %s\n' "${prefix}" >&2
     return 2
   fi
   printf '%s' "${prefix}"
 }
 
-movo_write_backup() {
+utech_write_backup() {
   local target_dir="$1"
   local prefix="$2"
   local suffix volume
-  for suffix in "${MOVO_VOLUME_SUFFIXES[@]}"; do
+  for suffix in "${UTECH_VOLUME_SUFFIXES[@]}"; do
     volume="${prefix}_${suffix}"
     if ! "${DOCKER_BIN}" volume inspect "${volume}" >/dev/null 2>&1; then
       printf 'Required Docker volume does not exist: %s\n' "${volume}" >&2
@@ -50,23 +50,23 @@ movo_write_backup() {
     "${DOCKER_BIN}" run --rm \
       -v "${volume}:/source:ro" \
       -v "${target_dir}:/backup" \
-      "${MOVO_ALPINE_IMAGE:-alpine:3.21}" tar -C /source -czf "/backup/${suffix}.tar.gz" .
+      "${UTECH_ALPINE_IMAGE:-alpine:3.21}" tar -C /source -czf "/backup/${suffix}.tar.gz" .
   done
   printf '%s\n' "${prefix}" > "${target_dir}/volume-prefix.txt"
-  printf '%s\n' "${MOVO_VERSION:-latest}" > "${target_dir}/movo-version.txt"
+  printf '%s\n' "${UTECH_VERSION:-latest}" > "${target_dir}/utech-version.txt"
   git -C "${ROOT_DIR}" rev-parse HEAD > "${target_dir}/git-commit.txt" 2>/dev/null || true
   (
     cd "${target_dir}"
-    movo_sha256_create > SHA256SUMS
+    utech_sha256_create > SHA256SUMS
   )
 }
 
-movo_backup() {
+utech_backup() {
   local requested="${1:-}"
   local target_dir prefix timestamp
-  prefix="$(movo_volume_prefix)"
+  prefix="$(utech_volume_prefix)"
   timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
-  target_dir="${requested:-${ROOT_DIR}/backups/movo-backup-${timestamp}}"
+  target_dir="${requested:-${ROOT_DIR}/backups/utech-backup-${timestamp}}"
   if [[ "${target_dir}" != /* ]]; then
     target_dir="${ROOT_DIR}/${target_dir}"
   fi
@@ -76,20 +76,20 @@ movo_backup() {
   fi
   mkdir -p "${target_dir}"
 
-  movo_msg backup_stopping
-  movo_compose stop
-  if ! movo_write_backup "${target_dir}" "${prefix}"; then
-    movo_msg backup_failed >&2
-    movo_compose up -d || true
+  utech_msg backup_stopping
+  utech_compose stop
+  if ! utech_write_backup "${target_dir}" "${prefix}"; then
+    utech_msg backup_failed >&2
+    utech_compose up -d || true
     return 1
   fi
-  movo_compose up -d
+  utech_compose up -d
   refresh_gateway_resolution
   wait_until_ready
-  movo_msg backup_complete "${target_dir}"
+  utech_msg backup_complete "${target_dir}"
 }
 
-movo_restore() {
+utech_restore() {
   local source_dir="$1"
   local confirmed="${2:-false}"
   local prefix archived_prefix suffix volume
@@ -97,10 +97,10 @@ movo_restore() {
     source_dir="${ROOT_DIR}/${source_dir}"
   fi
   if [[ ! -d "${source_dir}" || ! -f "${source_dir}/SHA256SUMS" || ! -f "${source_dir}/volume-prefix.txt" ]]; then
-    printf 'Invalid MOVO backup directory: %s\n' "${source_dir}" >&2
+    printf 'Invalid UTECH backup directory: %s\n' "${source_dir}" >&2
     return 2
   fi
-  prefix="$(movo_volume_prefix)"
+  prefix="$(utech_volume_prefix)"
   archived_prefix="$(tr -d '\r\n' < "${source_dir}/volume-prefix.txt")"
   if [[ "${archived_prefix}" != "${prefix}" ]]; then
     printf 'Backup volume prefix %s does not match configured prefix %s.\n' "${archived_prefix}" "${prefix}" >&2
@@ -108,15 +108,15 @@ movo_restore() {
   fi
   (
     cd "${source_dir}"
-    movo_sha256_verify
+    utech_sha256_verify
   )
   if [[ "${confirmed}" != "true" ]]; then
-    movo_msg restore_confirm
+    utech_msg restore_confirm
     return 2
   fi
 
-  movo_compose down
-  for suffix in "${MOVO_VOLUME_SUFFIXES[@]}"; do
+  utech_compose down
+  for suffix in "${UTECH_VOLUME_SUFFIXES[@]}"; do
     if [[ ! -f "${source_dir}/${suffix}.tar.gz" ]]; then
       printf 'Backup archive is missing: %s.tar.gz\n' "${suffix}" >&2
       return 1
@@ -126,11 +126,11 @@ movo_restore() {
     "${DOCKER_BIN}" run --rm \
       -v "${volume}:/target" \
       -v "${source_dir}:/backup:ro" \
-      "${MOVO_ALPINE_IMAGE:-alpine:3.21}" sh -ec \
+      "${UTECH_ALPINE_IMAGE:-alpine:3.21}" sh -ec \
       "find /target -mindepth 1 -maxdepth 1 -exec rm -rf {} +; tar -xzf '/backup/${suffix}.tar.gz' -C /target"
   done
-  movo_compose up -d
+  utech_compose up -d
   refresh_gateway_resolution
   wait_until_ready
-  movo_msg restore_complete
+  utech_msg restore_complete
 }

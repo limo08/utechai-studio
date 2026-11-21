@@ -78,9 +78,9 @@ def test_dependency_image_is_keyed_by_bundle_and_base_image(tmp_path: Path, monk
     root.mkdir(parents=True)
     (root / "SKILL.md").write_text("sample")
     (root / "requirements.txt").write_text("humanize==4.13.0")
-    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_ROOT", str(tmp_path))
-    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_VOLUME", "test-workspaces")
-    monkeypatch.setenv("MOVO_SANDBOX_SCRIPT_IMAGE", "base:latest")
+    monkeypatch.setenv("UTECH_SANDBOX_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("UTECH_SANDBOX_WORKSPACE_VOLUME", "test-workspaces")
+    monkeypatch.setenv("UTECH_SANDBOX_SCRIPT_IMAGE", "base:latest")
     engine = ImageEngine()
     environments = SkillEnvironments(engine)
     assert environments.ready_image(digest) == environments.ready_image(digest)
@@ -90,7 +90,7 @@ def test_dependency_image_is_keyed_by_bundle_and_base_image(tmp_path: Path, monk
     assert engine.created["HostConfig"]["NetworkMode"] == "network"
     assert engine.created["HostConfig"]["CapDrop"] == ["ALL"]
     assert engine.created["HostConfig"]["CapAdd"] == ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETUID", "SETGID"]
-    assert "MOVO_SKILL_DEPENDENCY_STEP_TIMEOUT=480" in engine.created["Env"]
+    assert "UTECH_SKILL_DEPENDENCY_STEP_TIMEOUT=480" in engine.created["Env"]
     assert 1790 <= engine.wait_timeout <= 1800
 
 
@@ -100,9 +100,9 @@ def test_offline_build_does_not_attach_egress_proxy(tmp_path: Path, monkeypatch)
     root.mkdir(parents=True)
     (root / "SKILL.md").write_text("sample")
     (root / "requirements.txt").write_text("humanize==4.13.0")
-    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_ROOT", str(tmp_path))
-    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_VOLUME", "test-workspaces")
-    monkeypatch.setenv("MOVO_SANDBOX_SCRIPT_IMAGE", "base:latest")
+    monkeypatch.setenv("UTECH_SANDBOX_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("UTECH_SANDBOX_WORKSPACE_VOLUME", "test-workspaces")
+    monkeypatch.setenv("UTECH_SANDBOX_SCRIPT_IMAGE", "base:latest")
 
     class OfflineEngine(ImageEngine):
         def find_compose_service(self, project, service):
@@ -111,18 +111,18 @@ def test_offline_build_does_not_attach_egress_proxy(tmp_path: Path, monkeypatch)
     engine = OfflineEngine()
     environments = SkillEnvironments(engine)
     environments.packages.set_offline(True)
-    assert environments.ready_image(digest).startswith("movo-skill-deps:")
-    assert "MOVO_OFFLINE_ONLY=1" in engine.created["Env"]
+    assert environments.ready_image(digest).startswith("utech-skill-deps:")
+    assert "UTECH_OFFLINE_ONLY=1" in engine.created["Env"]
     assert all(mount["Target"] != "/offline/collections" for mount in engine.created["HostConfig"]["Mounts"])
 
 
 def test_dependency_build_timeouts_are_configurable_and_bounded(monkeypatch):
-    monkeypatch.setenv("MOVO_SKILL_DEPENDENCY_STEP_TIMEOUT", "720")
-    monkeypatch.setenv("MOVO_SKILL_DEPENDENCY_BUILD_TIMEOUT", "2400")
+    monkeypatch.setenv("UTECH_SKILL_DEPENDENCY_STEP_TIMEOUT", "720")
+    monkeypatch.setenv("UTECH_SKILL_DEPENDENCY_BUILD_TIMEOUT", "2400")
     assert SkillEnvironments._step_timeout() == 720
     assert SkillEnvironments._build_timeout() == 2400
-    monkeypatch.setenv("MOVO_SKILL_DEPENDENCY_STEP_TIMEOUT", "99999")
-    monkeypatch.setenv("MOVO_SKILL_DEPENDENCY_BUILD_TIMEOUT", "invalid")
+    monkeypatch.setenv("UTECH_SKILL_DEPENDENCY_STEP_TIMEOUT", "99999")
+    monkeypatch.setenv("UTECH_SKILL_DEPENDENCY_BUILD_TIMEOUT", "invalid")
     assert SkillEnvironments._step_timeout() == 1200
     assert SkillEnvironments._build_timeout() == 1800
 
@@ -132,9 +132,9 @@ def test_bundle_without_declarations_uses_base_image(tmp_path: Path, monkeypatch
     root = tmp_path / "skill-cache" / digest
     root.mkdir(parents=True)
     (root / "SKILL.md").write_text("sample")
-    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_ROOT", str(tmp_path))
-    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_VOLUME", "test-workspaces")
-    monkeypatch.setenv("MOVO_SANDBOX_SCRIPT_IMAGE", "base:latest")
+    monkeypatch.setenv("UTECH_SANDBOX_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("UTECH_SANDBOX_WORKSPACE_VOLUME", "test-workspaces")
+    monkeypatch.setenv("UTECH_SANDBOX_SCRIPT_IMAGE", "base:latest")
     engine = ImageEngine()
     environments = SkillEnvironments(engine)
     assert environments.ready_image(digest) == "base:latest"
@@ -148,12 +148,12 @@ def test_status_restarts_preparation_after_manager_restart(tmp_path: Path, monke
     root.mkdir(parents=True)
     (root / "SKILL.md").write_text("sample")
     (root / "requirements.txt").write_text("humanize==4.13.0")
-    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_ROOT", str(tmp_path))
-    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_VOLUME", "test-workspaces")
-    monkeypatch.setenv("MOVO_SANDBOX_SCRIPT_IMAGE", "base:latest")
+    monkeypatch.setenv("UTECH_SANDBOX_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("UTECH_SANDBOX_WORKSPACE_VOLUME", "test-workspaces")
+    monkeypatch.setenv("UTECH_SANDBOX_SCRIPT_IMAGE", "base:latest")
     environments = SkillEnvironments(ImageEngine())
     assert environments.status(digest) in {"preparing", "ready"}
-    assert environments.ready_image(digest).startswith("movo-skill-deps:")
+    assert environments.ready_image(digest).startswith("utech-skill-deps:")
 
 
 def test_reuses_existing_image_and_rebuilds_only_after_cache_removal(tmp_path: Path, monkeypatch):
@@ -162,9 +162,9 @@ def test_reuses_existing_image_and_rebuilds_only_after_cache_removal(tmp_path: P
     root.mkdir(parents=True)
     (root / "SKILL.md").write_text("sample")
     (root / "requirements.txt").write_text("humanize==4.13.0")
-    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_ROOT", str(tmp_path))
-    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_VOLUME", "test-workspaces")
-    monkeypatch.setenv("MOVO_SANDBOX_SCRIPT_IMAGE", "base:latest")
+    monkeypatch.setenv("UTECH_SANDBOX_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("UTECH_SANDBOX_WORKSPACE_VOLUME", "test-workspaces")
+    monkeypatch.setenv("UTECH_SANDBOX_SCRIPT_IMAGE", "base:latest")
 
     class CountingEngine(ImageEngine):
         def __init__(self):
@@ -192,9 +192,9 @@ def test_pending_build_returns_bounded_retry_error(tmp_path: Path, monkeypatch):
     root.mkdir(parents=True)
     (root / "SKILL.md").write_text("sample")
     (root / "requirements.txt").write_text("humanize==4.13.0")
-    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_ROOT", str(tmp_path))
-    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_VOLUME", "test-workspaces")
-    monkeypatch.setenv("MOVO_SANDBOX_SCRIPT_IMAGE", "base:latest")
+    monkeypatch.setenv("UTECH_SANDBOX_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("UTECH_SANDBOX_WORKSPACE_VOLUME", "test-workspaces")
+    monkeypatch.setenv("UTECH_SANDBOX_SCRIPT_IMAGE", "base:latest")
     environments = SkillEnvironments(ImageEngine())
     image = environments._image_name(digest)
     environments.pending[image] = Future()
@@ -208,9 +208,9 @@ def test_build_error_is_reported_without_exposing_install_logs(tmp_path: Path, m
     root.mkdir(parents=True)
     (root / "SKILL.md").write_text("sample")
     (root / "package.json").write_text("{}")
-    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_ROOT", str(tmp_path))
-    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_VOLUME", "test-workspaces")
-    monkeypatch.setenv("MOVO_SANDBOX_SCRIPT_IMAGE", "base:latest")
+    monkeypatch.setenv("UTECH_SANDBOX_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("UTECH_SANDBOX_WORKSPACE_VOLUME", "test-workspaces")
+    monkeypatch.setenv("UTECH_SANDBOX_SCRIPT_IMAGE", "base:latest")
 
     class FailingEngine(ImageEngine):
         def __init__(self):
@@ -253,16 +253,16 @@ def test_network_failure_retries_in_fresh_container(tmp_path: Path, monkeypatch)
     root.mkdir(parents=True)
     (root / "SKILL.md").write_text("sample")
     (root / "requirements.txt").write_text("humanize==4.13.0")
-    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_ROOT", str(tmp_path))
-    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_VOLUME", "test-workspaces")
-    monkeypatch.setenv("MOVO_SANDBOX_SCRIPT_IMAGE", "base:latest")
-    monkeypatch.setenv("MOVO_DEPENDENCY_MIRROR", "cn")
+    monkeypatch.setenv("UTECH_SANDBOX_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("UTECH_SANDBOX_WORKSPACE_VOLUME", "test-workspaces")
+    monkeypatch.setenv("UTECH_SANDBOX_SCRIPT_IMAGE", "base:latest")
+    monkeypatch.setenv("UTECH_DEPENDENCY_MIRROR", "cn")
     engine = RetryingEngine("pip timed out")
     image = SkillEnvironments(engine).ready_image(digest)
-    assert image.startswith("movo-skill-deps:")
+    assert image.startswith("utech-skill-deps:")
     assert len(engine.environments) == 2
-    assert "MOVO_DEPENDENCY_SOURCE=cn" in engine.environments[0]
-    assert "MOVO_DEPENDENCY_SOURCE=global" in engine.environments[1]
+    assert "UTECH_DEPENDENCY_SOURCE=cn" in engine.environments[0]
+    assert "UTECH_DEPENDENCY_SOURCE=global" in engine.environments[1]
     assert len(engine.removed) == 2
 
 
@@ -272,16 +272,16 @@ def test_network_failure_after_both_sources_gets_one_bounded_extra_attempt(tmp_p
     root.mkdir(parents=True)
     (root / "SKILL.md").write_text("sample")
     (root / "requirements.txt").write_text("humanize==4.13.0")
-    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_ROOT", str(tmp_path))
-    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_VOLUME", "test-workspaces")
-    monkeypatch.setenv("MOVO_SANDBOX_SCRIPT_IMAGE", "base:latest")
-    monkeypatch.setenv("MOVO_DEPENDENCY_MIRROR", "cn")
-    monkeypatch.setenv("MOVO_SKILL_DEPENDENCY_RETRIES", "1")
+    monkeypatch.setenv("UTECH_SANDBOX_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("UTECH_SANDBOX_WORKSPACE_VOLUME", "test-workspaces")
+    monkeypatch.setenv("UTECH_SANDBOX_SCRIPT_IMAGE", "base:latest")
+    monkeypatch.setenv("UTECH_DEPENDENCY_MIRROR", "cn")
+    monkeypatch.setenv("UTECH_SKILL_DEPENDENCY_RETRIES", "1")
     engine = RetryingEngine("pip timed out", failures=2)
-    assert SkillEnvironments(engine).ready_image(digest).startswith("movo-skill-deps:")
+    assert SkillEnvironments(engine).ready_image(digest).startswith("utech-skill-deps:")
     assert len(engine.environments) == 3
-    assert [next(value for value in env if value.startswith("MOVO_DEPENDENCY_SOURCE=")) for env in engine.environments] == [
-        "MOVO_DEPENDENCY_SOURCE=cn", "MOVO_DEPENDENCY_SOURCE=global", "MOVO_DEPENDENCY_SOURCE=cn",
+    assert [next(value for value in env if value.startswith("UTECH_DEPENDENCY_SOURCE=")) for env in engine.environments] == [
+        "UTECH_DEPENDENCY_SOURCE=cn", "UTECH_DEPENDENCY_SOURCE=global", "UTECH_DEPENDENCY_SOURCE=cn",
     ]
 
 
@@ -291,9 +291,9 @@ def test_non_network_failure_does_not_retry(tmp_path: Path, monkeypatch):
     root.mkdir(parents=True)
     (root / "SKILL.md").write_text("sample")
     (root / "requirements.txt").write_text("invalid-package")
-    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_ROOT", str(tmp_path))
-    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_VOLUME", "test-workspaces")
-    monkeypatch.setenv("MOVO_SANDBOX_SCRIPT_IMAGE", "base:latest")
+    monkeypatch.setenv("UTECH_SANDBOX_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("UTECH_SANDBOX_WORKSPACE_VOLUME", "test-workspaces")
+    monkeypatch.setenv("UTECH_SANDBOX_SCRIPT_IMAGE", "base:latest")
     engine = RetryingEngine("No matching distribution found", failures=3)
     with pytest.raises(DependencyPreparationError):
         SkillEnvironments(engine).ready_image(digest)
@@ -306,9 +306,9 @@ def test_package_error_does_not_switch_source(tmp_path: Path, monkeypatch):
     root.mkdir(parents=True)
     (root / "SKILL.md").write_text("sample")
     (root / "requirements.txt").write_text("missing==99")
-    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_ROOT", str(tmp_path))
-    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_VOLUME", "test-workspaces")
-    monkeypatch.setenv("MOVO_SANDBOX_SCRIPT_IMAGE", "base:latest")
+    monkeypatch.setenv("UTECH_SANDBOX_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("UTECH_SANDBOX_WORKSPACE_VOLUME", "test-workspaces")
+    monkeypatch.setenv("UTECH_SANDBOX_SCRIPT_IMAGE", "base:latest")
     engine = RetryingEngine("No matching distribution found")
     with pytest.raises(DependencyPreparationError):
         SkillEnvironments(engine).ready_image(digest)

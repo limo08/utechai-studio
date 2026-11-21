@@ -3,8 +3,8 @@
 ARG NGINX_RUNTIME_IMAGE=nginx:1.31.6-trixie
 FROM ${NGINX_RUNTIME_IMAGE}
 
-ARG MOVO_SECURITY_REFRESH=local
-RUN test -n "${MOVO_SECURITY_REFRESH}" \
+ARG UTECH_SECURITY_REFRESH=local
+RUN test -n "${UTECH_SECURITY_REFRESH}" \
     && apt-get update \
     && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends curl wget \

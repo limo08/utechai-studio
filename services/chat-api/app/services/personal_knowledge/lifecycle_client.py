@@ -15,7 +15,7 @@ class KnowledgeLifecycleClient:
         replace_existing: bool = False,
     ) -> dict[str, Any]:
         settings = get_settings()
-        headers = {"X-MOVO-Service-Token": str(settings.ADMIN_BACKEND_SERVICE_TOKEN or "")}
+        headers = {"X-UTECH-Service-Token": str(settings.ADMIN_BACKEND_SERVICE_TOKEN or "")}
         data = {
             "mainId": main_id,
             "ownerUserId": owner_user_id,
@@ -44,7 +44,7 @@ class KnowledgeLifecycleClient:
             response = await client.post(
                 f"{base_url}/api/internal/personal-knowledge/{resource_id}/{action}",
                 json={"mainId": main_id, "ownerUserId": owner_user_id},
-                headers={"X-MOVO-Service-Token": str(settings.ADMIN_BACKEND_SERVICE_TOKEN or "")},
+                headers={"X-UTECH-Service-Token": str(settings.ADMIN_BACKEND_SERVICE_TOKEN or "")},
             )
         if response.status_code >= 400:
             raise RuntimeError(f"knowledge_lifecycle_{action}_failed:{response.status_code}:{response.text[:500]}")

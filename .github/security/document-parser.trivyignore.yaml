@@ -7,7 +7,7 @@ vulnerabilities:
       - pkg:pypi/docling-slim@2.94.0
     expired_at: 2026-11-14
     statement: >-
-      Not affected in MOVO's document parser: the opt-in Tectonic/TikZ
+      Not affected in UTECH's document parser: the opt-in Tectonic/TikZ
       rendering engine is never enabled. Reassess if LaTeX rendering is added.
   - id: CVE-2026-96748
     purls:

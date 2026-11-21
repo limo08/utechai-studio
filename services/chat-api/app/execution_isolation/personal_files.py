@@ -20,7 +20,7 @@ def atomic_personal_copy(personal_root: Path, target: Path, source: BinaryIO) ->
     require_personal_parent(personal_root, target.parent)
     temporary: Path | None = None
     try:
-        with tempfile.NamedTemporaryFile(dir=target.parent, prefix=".movo-write-", delete=False) as output:
+        with tempfile.NamedTemporaryFile(dir=target.parent, prefix=".utech-write-", delete=False) as output:
             temporary = Path(output.name)
             shutil.copyfileobj(source, output)
         os.chmod(temporary, 0o644)

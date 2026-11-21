@@ -3,8 +3,8 @@ import vue from '@vitejs/plugin-vue';
 import path from 'node:path';
 import { adminDarkStyles } from './theme/dark-style-plugin.mjs';
 
-const productExtensionPath = process.env.MOVO_ADMIN_PRODUCT_UI_EXTENSION
-  ? path.resolve(process.env.MOVO_ADMIN_PRODUCT_UI_EXTENSION)
+const productExtensionPath = process.env.UTECH_ADMIN_PRODUCT_UI_EXTENSION
+  ? path.resolve(process.env.UTECH_ADMIN_PRODUCT_UI_EXTENSION)
   : path.resolve(__dirname, './src/product/community.ts');
 
 export default defineConfig(({ command }) => ({
@@ -16,8 +16,8 @@ export default defineConfig(({ command }) => ({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
-      '@movo-admin-product-extension': productExtensionPath,
-      '@movo-admin-web': path.resolve(__dirname, './src'),
+      '@utech-admin-product-extension': productExtensionPath,
+      '@utech-admin-web': path.resolve(__dirname, './src'),
       'vue': path.resolve(__dirname, './node_modules/vue'),
       'vue-router': path.resolve(__dirname, './node_modules/vue-router'),
       'naive-ui': path.resolve(__dirname, './node_modules/naive-ui'),

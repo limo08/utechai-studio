@@ -1,4 +1,4 @@
-"""Locate MOVO-owned DSH data across the main and isolated Runtime volumes."""
+"""Locate UTECH-owned DSH data across the main and isolated Runtime volumes."""
 
 from __future__ import annotations
 

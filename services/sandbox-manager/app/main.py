@@ -84,7 +84,7 @@ class PrepareSkillRequest(BaseModel):
 
 
 def _authorize(authorization: str | None) -> None:
-    token = os.environ["MOVO_SANDBOX_MANAGER_TOKEN"]
+    token = os.environ["UTECH_SANDBOX_MANAGER_TOKEN"]
     supplied = (authorization or "").removeprefix("Bearer ")
     if not token or not hmac.compare_digest(supplied, token):
         raise HTTPException(status_code=401, detail="Unauthorized")
@@ -110,7 +110,7 @@ def readiness(authorization: str | None = Header(default=None)) -> dict:
 @app.get("/v1/skill-environments/base")
 def skill_environment_base(authorization: str | None = Header(default=None)) -> dict:
     _authorize(authorization)
-    image = os.environ.get("MOVO_SANDBOX_SCRIPT_IMAGE", "").strip()
+    image = os.environ.get("UTECH_SANDBOX_SCRIPT_IMAGE", "").strip()
     engine = DockerEngine()
     try:
         return {"instanceId": _instance_id, "baseImageId": engine.image_id(image) if image else ""}

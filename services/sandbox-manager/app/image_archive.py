@@ -18,12 +18,12 @@ from .sandbox_image_inventory import inventory
 
 
 MAX_IMAGE_BYTES = 8 * 1024 * 1024 * 1024
-SKILL_TAG = re.compile(r"^movo-skill-deps:[0-9a-f]{40}$")
+SKILL_TAG = re.compile(r"^utech-skill-deps:[0-9a-f]{40}$")
 
 
 def _allowed_name(engine: DockerEngine, name: str) -> bool:
-    general = os.environ.get("MOVO_SANDBOX_SCRIPT_IMAGE", "")
-    plugin = os.environ.get("MOVO_SANDBOX_RUNTIME_IMAGE", "")
+    general = os.environ.get("UTECH_SANDBOX_SCRIPT_IMAGE", "")
+    plugin = os.environ.get("UTECH_SANDBOX_RUNTIME_IMAGE", "")
     return name in (general, plugin) or bool(SKILL_TAG.fullmatch(name))
 
 
@@ -45,7 +45,7 @@ def export_image(engine: DockerEngine, name: str, output: Path) -> None:
         key, _, value = entry.partition("=")
         name_upper = key.upper()
         if value and (any(fragment in name_upper for fragment in ("TOKEN", "PASSWORD", "SECRET", "API_KEY", "AUTH"))
-                      or (key in ("PIP_INDEX_URL", "npm_config_registry", "MOVO_APT_MIRROR")
+                      or (key in ("PIP_INDEX_URL", "npm_config_registry", "UTECH_APT_MIRROR")
                           and (urlsplit(value).username or urlsplit(value).query))):
             raise ValueError("Image configuration contains credentials and cannot be exported")
     metadata = {"version": 1, "image": name, "imageId": engine.image_id(name),
@@ -76,12 +76,12 @@ def import_image(engine: DockerEngine, source: Path) -> dict:
         if metadata.get("architecture") != platform.machine():
             raise ValueError("Image architecture does not match this host")
         if SKILL_TAG.fullmatch(name):
-            base_id = engine.image_id(os.environ.get("MOVO_SANDBOX_SCRIPT_IMAGE", ""))
+            base_id = engine.image_id(os.environ.get("UTECH_SANDBOX_SCRIPT_IMAGE", ""))
             digest = str(metadata.get("digest") or "")
             if not base_id or metadata.get("baseImageId") != base_id or not re.fullmatch(r"[0-9a-f]{64}", digest):
                 raise ValueError("Skill image base is incompatible with this deployment")
             expected = hashlib.sha256(f"{base_id}:{digest}".encode()).hexdigest()[:40]
-            if name != f"movo-skill-deps:{expected}":
+            if name != f"utech-skill-deps:{expected}":
                 raise ValueError("Skill image does not match its package digest")
         if archive.getinfo("image.tar").file_size > MAX_IMAGE_BYTES:
             raise ValueError("Image archive exceeds the size limit")

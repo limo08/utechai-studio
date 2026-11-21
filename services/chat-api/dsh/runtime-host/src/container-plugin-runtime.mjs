@@ -77,7 +77,7 @@ export class ContainerPluginRuntimePool {
     if (!managerUrl || !managerToken) throw new Error('Container plugin Runtime needs manager URL and token')
     this.managerUrl = managerUrl
     this.managerToken = managerToken
-    const idleSeconds = Number(process.env.MOVO_SANDBOX_PLUGIN_IDLE_SECONDS ?? 900)
+    const idleSeconds = Number(process.env.UTECH_SANDBOX_PLUGIN_IDLE_SECONDS ?? 900)
     this.#reaper = new RuntimeIdleReaper({
       idleMs: idleSeconds * 1000,
       onIdle: entry => this.dispose(entry.runtime.runtimeId),

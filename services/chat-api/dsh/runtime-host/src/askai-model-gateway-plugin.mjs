@@ -6,7 +6,7 @@ import { materializeModelImages } from './official-host/model-image-compat.mjs'
 import { postGatewayNdjson } from './model-gateway-http-client.mjs'
 
 async function *readNdjson(response) {
-  if (response.body === null) throw new Error('MOVO Model Gateway returned an empty stream')
+  if (response.body === null) throw new Error('UTECH Model Gateway returned an empty stream')
   const decoder = new TextDecoder()
   let buffer = ''
   for await (const chunk of response.body) {
@@ -32,7 +32,7 @@ export class AskaiModelGatewayAdapter extends LlmAdapter {
   }
 
   updateCredential({ gatewayUrl, accessToken }) {
-    if (!gatewayUrl || !accessToken) throw new Error('MOVO Model Gateway credential is incomplete')
+    if (!gatewayUrl || !accessToken) throw new Error('UTECH Model Gateway credential is incomplete')
     this.config = Object.freeze({ ...this.config, gatewayUrl, accessToken })
   }
 
@@ -88,7 +88,7 @@ export class AskaiModelGatewayAdapter extends LlmAdapter {
     if (!response.ok) {
       const payload = await response.json().catch(() => ({}))
       const code = payload?.error?.code ?? 'askai_model_gateway_error'
-      const message = payload?.error?.message ?? `MOVO Model Gateway returned ${response.status}`
+      const message = payload?.error?.message ?? `UTECH Model Gateway returned ${response.status}`
       throw new LlmError(message, String(code).toUpperCase(), { status: response.status })
     }
     let text = ''
@@ -126,12 +126,12 @@ export class AskaiModelGatewayAdapter extends LlmAdapter {
         finishReason = event.reason ?? finishReason
       } else if (event?.type === 'error') {
         const code = event.error?.code ?? 'askai_model_gateway_error'
-        const message = event.error?.message ?? 'MOVO Model Gateway stream failed'
+        const message = event.error?.message ?? 'UTECH Model Gateway stream failed'
         throw new LlmError(message, String(code).toUpperCase(), { retryable: Boolean(event.error?.retryable) })
       }
     }
     if (!text && nextBlockIndex === 0) {
-      throw new LlmError('MOVO Model Gateway returned no text or tool calls', 'EMPTY_MODEL_RESPONSE', { retryable: true })
+      throw new LlmError('UTECH Model Gateway returned no text or tool calls', 'EMPTY_MODEL_RESPONSE', { retryable: true })
     }
     if (textStarted) yield { type: 'block-end', index: nextBlockIndex, block: { type: 'text', text } }
     if (usage !== undefined) yield { type: 'usage', usage }
@@ -144,7 +144,7 @@ export const inject = ['llm']
 
 export function apply(ctx, config) {
   if (!config?.gatewayUrl || !config?.accessToken || !config?.modelInstanceId || !config?.modelName) {
-    throw new Error('MOVO Model Gateway profile is incomplete')
+    throw new Error('UTECH Model Gateway profile is incomplete')
   }
   return ctx.llm.registerAdapter(['askai-model-gateway'], new AskaiModelGatewayAdapter(config))
 }

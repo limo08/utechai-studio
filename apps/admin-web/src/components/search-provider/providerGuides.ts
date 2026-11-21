@@ -14,15 +14,15 @@ export const searchProviderGuides: Record<SearchProviderId, SearchProviderGuide>
   },
   tavily: {
     url: 'https://app.tavily.com/',
-    steps: ['legacy.sign_up_for_or_sign_in_to_tavily', 'legacy.create_an_api_key_in_the_dashboard', 'legacy.copy_the_key_to_movo_and_test_the_connection'],
+    steps: ['legacy.sign_up_for_or_sign_in_to_tavily', 'legacy.create_an_api_key_in_the_dashboard', 'legacy.copy_the_key_to_utech_and_test_the_connection'],
   },
   serper: {
     url: 'https://serper.dev/',
-    steps: ['legacy.sign_up_for_or_sign_in_to_serper', 'legacy.get_the_api_key_from_the_dashboard', 'legacy.copy_the_key_to_movo_and_test_the_connection'],
+    steps: ['legacy.sign_up_for_or_sign_in_to_serper', 'legacy.get_the_api_key_from_the_dashboard', 'legacy.copy_the_key_to_utech_and_test_the_connection'],
   },
   serpapi: {
     url: 'https://serpapi.com/manage-api-key',
-    steps: ['legacy.sign_up_for_or_sign_in_to_serpapi', 'legacy.open_the_api_key_page_in_the_dashboard', 'legacy.copy_the_private_api_key_to_movo_and_test'],
+    steps: ['legacy.sign_up_for_or_sign_in_to_serpapi', 'legacy.open_the_api_key_page_in_the_dashboard', 'legacy.copy_the_private_api_key_to_utech_and_test'],
   },
   baidu_qianfan: {
     url: 'https://console.bce.baidu.com/qianfan/ais/console/apiKey',

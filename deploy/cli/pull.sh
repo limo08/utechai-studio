@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 
-movo_pull_missing_images() {
+utech_pull_missing_images() {
   local images image
-  images="$(movo_compose config --images)" || return 1
+  images="$(utech_compose config --images)" || return 1
   local missing=()
   while IFS= read -r image; do
     [[ -n "${image}" ]] || continue
@@ -11,29 +11,29 @@ movo_pull_missing_images() {
     fi
   done <<< "$(printf '%s\n' "${images}" | sort -u)"
   if [[ ${#missing[@]} -eq 0 ]]; then
-    movo_msg local_images_ready
+    utech_msg local_images_ready
     return 0
   fi
   for image in "${missing[@]}"; do
-    if [[ "${MOVO_OFFLINE_ONLY:-$(dotenv_value MOVO_OFFLINE_ONLY)}" == 1 ]]; then
-      movo_msg missing_image_unavailable "${image}" >&2
+    if [[ "${UTECH_OFFLINE_ONLY:-$(dotenv_value UTECH_OFFLINE_ONLY)}" == 1 ]]; then
+      utech_msg missing_image_unavailable "${image}" >&2
       return 1
     fi
-    movo_msg pulling_missing_image "${image}"
+    utech_msg pulling_missing_image "${image}"
     if ! "${DOCKER_BIN}" pull "${image}"; then
-      movo_msg missing_image_unavailable "${image}" >&2
+      utech_msg missing_image_unavailable "${image}" >&2
       return 1
     fi
   done
 }
 
-movo_pull_images_serially() {
+utech_pull_images_serially() {
   local policy="${1:-missing}"
   if [[ "${policy}" == missing ]]; then
-    movo_pull_missing_images
+    utech_pull_missing_images
     return $?
   fi
-  local retry_delay="${MOVO_PULL_RETRY_DELAY_SECONDS:-3}"
+  local retry_delay="${UTECH_PULL_RETRY_DELAY_SECONDS:-3}"
   local attempt=1
   local pull_status
 
@@ -42,8 +42,8 @@ movo_pull_images_serially() {
   fi
 
   while true; do
-    movo_msg pulling_images "${attempt}"
-    if movo_compose --parallel 1 pull --policy "${policy}"; then
+    utech_msg pulling_images "${attempt}"
+    if utech_compose --parallel 1 pull --policy "${policy}"; then
       return 0
     else
       pull_status=$?
@@ -52,7 +52,7 @@ movo_pull_images_serially() {
       return "${pull_status}"
     fi
 
-    movo_msg pull_retry "${attempt}" "${retry_delay}" >&2
+    utech_msg pull_retry "${attempt}" "${retry_delay}" >&2
     sleep "${retry_delay}"
     attempt=$((attempt + 1))
   done

@@ -35,7 +35,7 @@ def _stage(binding: dict[str, Any], message_id: str,
     admitted = require_owned_artifacts(attachments, user_id=owner)
     conversation_key = conversation_space_key(str(binding["conversation_id"]))
     personal_key = personal_space_key(str(binding["tenant_id"]), owner)
-    root = Path(os.environ.get("MOVO_SANDBOX_WORKSPACE_ROOT", "/workspaces"))
+    root = Path(os.environ.get("UTECH_SANDBOX_WORKSPACE_ROOT", "/workspaces"))
     relative = Path("conversations") / conversation_key / "inputs" / task_key(message_id)
     personal_root = root / "personal" / personal_key
     destination = personal_root / relative

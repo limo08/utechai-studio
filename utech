@@ -12,11 +12,11 @@ while [[ "${1:-}" == --lang* || "${1:-}" == --mirror* ]]; do
         printf 'Error: %s requires a value.\n' "$1" >&2
         exit 2
       fi
-      if [[ "$1" == --lang ]]; then MOVO_LANG="$2"; else MOVO_MIRROR="$2"; fi
+      if [[ "$1" == --lang ]]; then UTECH_LANG="$2"; else UTECH_MIRROR="$2"; fi
       shift 2
       ;;
-    --lang=*) MOVO_LANG="${1#*=}"; shift ;;
-    --mirror=*) MOVO_MIRROR="${1#*=}"; shift ;;
+    --lang=*) UTECH_LANG="${1#*=}"; shift ;;
+    --mirror=*) UTECH_MIRROR="${1#*=}"; shift ;;
     *) break ;;
   esac
 done
@@ -25,14 +25,14 @@ done
 source "${ROOT_DIR}/deploy/cli/env.sh"
 # shellcheck source=deploy/cli/i18n.sh
 source "${ROOT_DIR}/deploy/cli/i18n.sh"
-movo_detect_locale
+utech_detect_locale
 # shellcheck source=deploy/cli/compose.sh
 source "${ROOT_DIR}/deploy/cli/compose.sh"
 # shellcheck source=deploy/cli/dsh-version.sh
 source "${ROOT_DIR}/deploy/cli/dsh-version.sh"
 # shellcheck source=deploy/cli/images.sh
 source "${ROOT_DIR}/deploy/cli/images.sh"
-movo_configure_mirror
+utech_configure_mirror
 # shellcheck source=deploy/cli/dependency-sources.sh
 source "${ROOT_DIR}/deploy/cli/dependency-sources.sh"
 # shellcheck source=deploy/cli/migrations.sh
@@ -47,7 +47,7 @@ source "${ROOT_DIR}/deploy/cli/sequence-fix.sh"
 source "${ROOT_DIR}/deploy/cli/sandbox.sh"
 # shellcheck source=deploy/cli/deployment-status.sh
 source "${ROOT_DIR}/deploy/cli/deployment-status.sh"
-movo_sandbox_defaults
+utech_sandbox_defaults
 
 print_logo() {
   printf '\n'
@@ -74,78 +74,78 @@ require_docker() {
     fi
   fi
   if ! command -v "${DOCKER_BIN}" >/dev/null 2>&1; then
-    movo_msg docker_missing >&2
+    utech_msg docker_missing >&2
     exit 1
   fi
-  if ! movo_detect_compose; then
+  if ! utech_detect_compose; then
     exit 1
   fi
   if ! "${DOCKER_BIN}" info >/dev/null 2>&1; then
-    movo_msg docker_stopped >&2
+    utech_msg docker_stopped >&2
     exit 1
   fi
 }
 
 retire_legacy_compose_project() {
-  if [[ "${MOVO_MIGRATE_LEGACY_PROJECT:-false}" != "true" ]]; then
+  if [[ "${UTECH_MIGRATE_LEGACY_PROJECT:-false}" != "true" ]]; then
     return 0
   fi
   local legacy_containers=""
-  legacy_containers="$(movo_compose_command -p askai ps -q 2>/dev/null || true)"
+  legacy_containers="$(utech_compose_command -p askai ps -q 2>/dev/null || true)"
   if [[ -n "${legacy_containers}" ]]; then
-    movo_msg migrating_project
-    movo_compose_command -p askai down --remove-orphans
+    utech_msg migrating_project
+    utech_compose_command -p askai down --remove-orphans
   fi
 }
 
 refresh_gateway_resolution() {
   local gateway_id=""
-  gateway_id="$(movo_compose ps -q gateway 2>/dev/null || true)"
+  gateway_id="$(utech_compose ps -q gateway 2>/dev/null || true)"
   if [[ -z "${gateway_id}" ]]; then
     return 0
   fi
   # The stock Nginx image resolves Compose service names when it starts.
   # Rebuilt upstream containers may receive new IPs while gateway is kept,
   # so restart this stateless proxy before probing deployment readiness.
-  movo_compose restart gateway
+  utech_compose restart gateway
 }
 
 deployment_urls() {
   local configured_port configured_base configured_plugin_ui_port
-  configured_port="${MOVO_PORT:-$(dotenv_value MOVO_PORT)}"
+  configured_port="${UTECH_PORT:-$(dotenv_value UTECH_PORT)}"
   if [[ -z "${configured_port}" ]]; then
     configured_port="${ASKAI_PORT:-$(dotenv_value ASKAI_PORT)}"
   fi
   configured_base="${PUBLIC_BASE_URL:-$(dotenv_value PUBLIC_BASE_URL)}"
-  MOVO_PORT="${configured_port:-3000}"
-  export MOVO_PORT
-  configured_plugin_ui_port="${MOVO_PLUGIN_UI_PORT:-$(dotenv_value MOVO_PLUGIN_UI_PORT)}"
+  UTECH_PORT="${configured_port:-3000}"
+  export UTECH_PORT
+  configured_plugin_ui_port="${UTECH_PLUGIN_UI_PORT:-$(dotenv_value UTECH_PLUGIN_UI_PORT)}"
   if [[ -z "${configured_plugin_ui_port}" ]]; then
-    if [[ "${MOVO_PORT}" =~ ^[0-9]+$ ]] && (( MOVO_PORT > 0 && MOVO_PORT <= 65435 )); then
-      configured_plugin_ui_port="$((MOVO_PORT + 100))"
+    if [[ "${UTECH_PORT}" =~ ^[0-9]+$ ]] && (( UTECH_PORT > 0 && UTECH_PORT <= 65435 )); then
+      configured_plugin_ui_port="$((UTECH_PORT + 100))"
     else
-      printf 'Invalid MOVO_PORT for a separate plugin UI port: %s\n' "${MOVO_PORT}" >&2
+      printf 'Invalid UTECH_PORT for a separate plugin UI port: %s\n' "${UTECH_PORT}" >&2
       return 1
     fi
   fi
-  MOVO_PLUGIN_UI_PORT="${configured_plugin_ui_port}"
-  export MOVO_PLUGIN_UI_PORT
-  MOVO_LOCAL_BASE="http://127.0.0.1:${MOVO_PORT}"
-  MOVO_PUBLIC_BASE="${configured_base%/}"
-  if [[ -z "${MOVO_PUBLIC_BASE}" ]]; then
-    MOVO_PUBLIC_BASE="http://localhost:${MOVO_PORT}"
+  UTECH_PLUGIN_UI_PORT="${configured_plugin_ui_port}"
+  export UTECH_PLUGIN_UI_PORT
+  UTECH_LOCAL_BASE="http://127.0.0.1:${UTECH_PORT}"
+  UTECH_PUBLIC_BASE="${configured_base%/}"
+  if [[ -z "${UTECH_PUBLIC_BASE}" ]]; then
+    UTECH_PUBLIC_BASE="http://localhost:${UTECH_PORT}"
   fi
 }
 
 status_is_ready() {
-  local status_url="${MOVO_LOCAL_BASE}/admin-api/api/setup/status"
+  local status_url="${UTECH_LOCAL_BASE}/admin-api/api/setup/status"
   local response=""
   if command -v curl >/dev/null 2>&1; then
     response="$(curl -fsS --max-time 5 "${status_url}" 2>/dev/null || true)"
   elif command -v wget >/dev/null 2>&1; then
     response="$(wget -qO- -T 5 "${status_url}" 2>/dev/null || true)"
   else
-    response="$(movo_compose exec -T gateway wget -qO- \
+    response="$(utech_compose exec -T gateway wget -qO- \
       http://admin-api:8100/api/setup/status 2>/dev/null || true)"
   fi
   [[ "${response}" == *'"ready":true'* ]]
@@ -153,129 +153,129 @@ status_is_ready() {
 
 wait_until_ready() {
   local attempt
-  movo_msg waiting
+  utech_msg waiting
   for attempt in $(seq 1 90); do
     if status_is_ready; then
-      movo_msg done
+      utech_msg done
       return 0
     fi
     printf '.'
     sleep 2
   done
-  movo_msg timeout >&2
+  utech_msg timeout >&2
   return 1
 }
 
 show_ready_message() {
-  movo_msg ready_title
-  printf '  %s/admin/setup\n\n' "${MOVO_PUBLIC_BASE}"
+  utech_msg ready_title
+  printf '  %s/admin/setup\n\n' "${UTECH_PUBLIC_BASE}"
 }
 
 command_up() {
   print_logo
   require_docker
-  movo_sandbox_preflight
-  movo_configure_dependency_sources
+  utech_sandbox_preflight
+  utech_configure_dependency_sources
   deployment_urls
-  movo_prepare_deployment_record
-  if movo_has_build_flag "$@"; then
-    if [[ "${MOVO_MIRROR:-global}" == cn ]]; then
-      printf 'Source builds cannot use --mirror cn; run ./movo up --build without the mirror flag.\n' >&2
+  utech_prepare_deployment_record
+  if utech_has_build_flag "$@"; then
+    if [[ "${UTECH_MIRROR:-global}" == cn ]]; then
+      printf 'Source builds cannot use --mirror cn; run ./utech up --build without the mirror flag.\n' >&2
       return 2
     fi
-    movo_configure_images true
+    utech_configure_images true
   else
-    movo_configure_images false
+    utech_configure_images false
   fi
   retire_legacy_compose_project
-  if movo_has_build_flag "$@"; then
-    movo_msg starting
-    movo_print_dsh_build_target
-    if [[ -n "$(movo_compose ps -q chat-api 2>/dev/null || true)" ]]; then
-      movo_compose build chat-api
-      movo_run_database_upgrade || return 1
+  if utech_has_build_flag "$@"; then
+    utech_msg starting
+    utech_print_dsh_build_target
+    if [[ -n "$(utech_compose ps -q chat-api 2>/dev/null || true)" ]]; then
+      utech_compose build chat-api
+      utech_run_database_upgrade || return 1
     fi
-    movo_sandbox_start --build || return 1
-    if ! movo_compose up -d "$@"; then
-      movo_msg start_failed >&2
-      movo_compose ps >&2 || true
-      movo_msg logs_hint >&2
+    utech_sandbox_start --build || return 1
+    if ! utech_compose up -d "$@"; then
+      utech_msg start_failed >&2
+      utech_compose ps >&2 || true
+      utech_msg logs_hint >&2
       return 1
     fi
   else
-    if ! movo_pull_images_serially missing; then
+    if ! utech_pull_images_serially missing; then
       return 1
     fi
-    movo_upgrade_database_if_running || return 1
-    movo_msg starting
-    movo_sandbox_start --pull never || return 1
-    if ! movo_compose up -d --pull never "$@"; then
-      movo_msg start_failed >&2
-      movo_compose ps >&2 || true
-      movo_msg logs_hint >&2
+    utech_upgrade_database_if_running || return 1
+    utech_msg starting
+    utech_sandbox_start --pull never || return 1
+    if ! utech_compose up -d --pull never "$@"; then
+      utech_msg start_failed >&2
+      utech_compose ps >&2 || true
+      utech_msg logs_hint >&2
       return 1
     fi
   fi
   refresh_gateway_resolution
   wait_until_ready
-  movo_record_deployment
-  movo_print_running_dsh_version
+  utech_record_deployment
+  utech_print_running_dsh_version
   show_ready_message
 }
 
 command_build() {
   print_logo
-  if [[ "${MOVO_MIRROR:-global}" == cn ]]; then
-    printf 'Source builds cannot use --mirror cn; run ./movo build without the mirror flag.\n' >&2
+  if [[ "${UTECH_MIRROR:-global}" == cn ]]; then
+    printf 'Source builds cannot use --mirror cn; run ./utech build without the mirror flag.\n' >&2
     return 2
   fi
   require_docker
-  movo_sandbox_preflight
-  movo_configure_images true
-  movo_msg building
-  movo_print_dsh_build_target
-  movo_compose build "$@" || return 1
-  if [[ $# -eq 0 ]] && movo_sandbox_enabled; then
-    movo_compose build sandbox-script || return 1
+  utech_sandbox_preflight
+  utech_configure_images true
+  utech_msg building
+  utech_print_dsh_build_target
+  utech_compose build "$@" || return 1
+  if [[ $# -eq 0 ]] && utech_sandbox_enabled; then
+    utech_compose build sandbox-script || return 1
   fi
 }
 
 command_update() {
   local sandbox_image
-  if [[ "${MOVO_OFFLINE_ONLY:-$(dotenv_value MOVO_OFFLINE_ONLY)}" == 1 ]]; then
+  if [[ "${UTECH_OFFLINE_ONLY:-$(dotenv_value UTECH_OFFLINE_ONLY)}" == 1 ]]; then
     printf 'Offline deployment: use install-offline.sh with a new release bundle.\n' >&2
     return 2
   fi
   print_logo
   require_docker
-  movo_sandbox_preflight
-  movo_configure_dependency_sources
+  utech_sandbox_preflight
+  utech_configure_dependency_sources
   deployment_urls
-  movo_prepare_deployment_record
-  movo_configure_images false
-  if [[ "${MOVO_USING_LOCAL_IMAGES:-false}" == "true" ]]; then
-    movo_msg update_local_only >&2
+  utech_prepare_deployment_record
+  utech_configure_images false
+  if [[ "${UTECH_USING_LOCAL_IMAGES:-false}" == "true" ]]; then
+    utech_msg update_local_only >&2
     return 2
   fi
-  movo_msg updating
-  MOVO_PULL_POLICY=always
-  export MOVO_PULL_POLICY
-  movo_pull_images_serially always
-  movo_run_database_upgrade || return 1
-  if movo_sandbox_enabled; then
-    sandbox_image="${MOVO_SANDBOX_SCRIPT_IMAGE:-$(dotenv_value MOVO_SANDBOX_SCRIPT_IMAGE)}"
+  utech_msg updating
+  UTECH_PULL_POLICY=always
+  export UTECH_PULL_POLICY
+  utech_pull_images_serially always
+  utech_run_database_upgrade || return 1
+  if utech_sandbox_enabled; then
+    sandbox_image="${UTECH_SANDBOX_SCRIPT_IMAGE:-$(dotenv_value UTECH_SANDBOX_SCRIPT_IMAGE)}"
     if [[ -n "${sandbox_image}" ]]; then
       "${DOCKER_BIN}" pull "${sandbox_image}" || return 1
     else
-      movo_compose pull --policy always sandbox-script || return 1
+      utech_compose pull --policy always sandbox-script || return 1
     fi
   fi
-  movo_sandbox_start --pull never || return 1
-  movo_compose up -d --pull never
+  utech_sandbox_start --pull never || return 1
+  utech_compose up -d --pull never
   refresh_gateway_resolution
   wait_until_ready
-  movo_record_deployment
-  movo_print_running_dsh_version
+  utech_record_deployment
+  utech_print_running_dsh_version
   show_ready_message
 }
 
@@ -297,18 +297,18 @@ case "${command}" in
   fix)
     require_docker
     deployment_urls
-    movo_fix_sequences "$@"
+    utech_fix_sequences "$@"
     ;;
   backup)
     require_docker
     deployment_urls
-    movo_configure_images false
-    movo_backup "${1:-}"
+    utech_configure_images false
+    utech_backup "${1:-}"
     ;;
   restore)
     require_docker
     if [[ -z "${1:-}" ]]; then
-      movo_usage >&2
+      utech_usage >&2
       exit 2
     fi
     restore_confirmed=false
@@ -316,22 +316,22 @@ case "${command}" in
       [[ "${argument}" == "--yes" ]] && restore_confirmed=true
     done
     deployment_urls
-    movo_configure_images false
-    movo_restore "$1" "${restore_confirmed}"
+    utech_configure_images false
+    utech_restore "$1" "${restore_confirmed}"
     ;;
   status)
     require_docker
-    movo_compose ps
+    utech_compose ps
     ;;
   logs)
     require_docker
-    movo_compose logs "$@"
+    utech_compose logs "$@"
     ;;
   restart)
     print_logo
     require_docker
     deployment_urls
-    movo_compose restart
+    utech_compose restart
     wait_until_ready
     show_ready_message
     ;;
@@ -352,29 +352,29 @@ case "${command}" in
       if [[ "${confirmed}" != "true" ]]; then
         confirmation=""
         if [[ -t 0 ]]; then
-          movo_msg remove_confirm
+          utech_msg remove_confirm
           read -r confirmation
         fi
-        if [[ "${confirmation}" != "MOVO" ]]; then
-          movo_msg remove_aborted >&2
+        if [[ "${confirmation}" != "UTECH" ]]; then
+          utech_msg remove_aborted >&2
           exit 2
         fi
       fi
     fi
-    movo_compose down "${compose_down_args[@]}"
+    utech_compose down "${compose_down_args[@]}"
     retire_legacy_compose_project
     if [[ "${remove_volumes}" == "true" ]]; then
-      movo_msg stopped_removed
+      utech_msg stopped_removed
     else
-      movo_msg stopped
+      utech_msg stopped
     fi
     ;;
   help|-h|--help)
-    movo_usage
+    utech_usage
     ;;
   *)
-    movo_msg unknown "${command}" >&2
-    movo_usage >&2
+    utech_msg unknown "${command}" >&2
+    utech_usage >&2
     exit 2
     ;;
 esac

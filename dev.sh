@@ -8,12 +8,13 @@ CHAT_API_DIR="$ROOT_DIR/services/chat-api"
 ADMIN_WEB_DIR="$ROOT_DIR/apps/admin-web"
 ADMIN_API_DIR="$ROOT_DIR/services/admin-api"
 DOCUMENT_PARSER_DIR="$ROOT_DIR/services/document-parser"
+EXTENSIONS_DIR="$ROOT_DIR/extensions"
 BACKEND_PORT="${BACKEND_PORT:-8000}"
 FRONTEND_PORT="${FRONTEND_PORT:-3000}"
 ADMIN_API_PORT="${ADMIN_API_PORT:-8100}"
 ADMIN_WEB_PORT="${ADMIN_WEB_PORT:-3100}"
-MOVO_PLUGIN_UI_PORT="${MOVO_PLUGIN_UI_PORT:-3200}"
-export MOVO_PLUGIN_UI_PORT
+UTECH_PLUGIN_UI_PORT="${UTECH_PLUGIN_UI_PORT:-3200}"
+export UTECH_PLUGIN_UI_PORT
 DOC_PROCESSING_PORT="${DOC_PROCESSING_PORT:-8200}"
 ASKAI_REDIS_URL="${ASKAI_REDIS_URL:-redis://127.0.0.1:6379/0}"
 MONGODB_URI="${MONGODB_URI:-mongodb://127.0.0.1:27017}"
@@ -24,8 +25,19 @@ MONGODB_DB="${MONGODB_DB:-gragentic}"
 export MONGODB_URI MONGODB_DB
 export ASKAI_ADMIN_MONGODB_URI="${ASKAI_ADMIN_MONGODB_URI:-$MONGODB_URI}"
 export ASKAI_ADMIN_MONGODB_DB="${ASKAI_ADMIN_MONGODB_DB:-$MONGODB_DB}"
-export MOVO_DOC_PROCESSING_MONGODB_URI="${MOVO_DOC_PROCESSING_MONGODB_URI:-$MONGODB_URI}"
-export MOVO_DOC_PROCESSING_MONGODB_DB="${MOVO_DOC_PROCESSING_MONGODB_DB:-$MONGODB_DB}"
+export UTECH_DOC_PROCESSING_MONGODB_URI="${UTECH_DOC_PROCESSING_MONGODB_URI:-$MONGODB_URI}"
+export UTECH_DOC_PROCESSING_MONGODB_DB="${UTECH_DOC_PROCESSING_MONGODB_DB:-$MONGODB_DB}"
+
+# The complete knowledge-ACL extension package lives in
+# ./extensions/knowledge_acl (backend + admin UI). Every backend process loads
+# it so authorization behaves consistently across services.
+UTECH_ENTERPRISE_EXTENSIONS="${UTECH_ENTERPRISE_EXTENSIONS:-1}"
+if [ "$UTECH_ENTERPRISE_EXTENSIONS" = "1" ]; then
+    export UTECH_PRODUCT_EXTENSION_MODULE="${UTECH_PRODUCT_EXTENSION_MODULE:-knowledge_acl.backend.chat_extension}"
+    export UTECH_ADMIN_PRODUCT_EXTENSION_MODULE="${UTECH_ADMIN_PRODUCT_EXTENSION_MODULE:-knowledge_acl.backend.admin_extension}"
+    export UTECH_DOC_PROCESSING_RETRIEVAL_POLICY_MODULE="${UTECH_DOC_PROCESSING_RETRIEVAL_POLICY_MODULE:-knowledge_acl.backend.retrieval_extension}"
+    export UTECH_ADMIN_PRODUCT_UI_EXTENSION="${UTECH_ADMIN_PRODUCT_UI_EXTENSION:-$EXTENSIONS_DIR/knowledge_acl/admin_ui/index.ts}"
+fi
 BACKEND_PYTHON_BIN=""
 DOC_PROCESSING_PYTHON_BIN=""
 
@@ -67,7 +79,7 @@ cleanup_ports() {
     kill_port "$FRONTEND_PORT"
     kill_port "$ADMIN_API_PORT"
     kill_port "$ADMIN_WEB_PORT"
-    kill_port "$MOVO_PLUGIN_UI_PORT"
+    kill_port "$UTECH_PLUGIN_UI_PORT"
     kill_port "$DOC_PROCESSING_PORT"
 }
 
@@ -170,7 +182,7 @@ start_runtime_backend() {
     echo "Starting Backend on :$BACKEND_PORT ..."
     mkdir -p "$CHAT_API_DIR/storage"
     cd "$CHAT_API_DIR"
-    PYTHONPATH="$(pwd)" "$BACKEND_PYTHON_BIN" -m uvicorn app.main:app --reload --reload-dir app --port "$BACKEND_PORT" \
+    PYTHONPATH="$(pwd):$EXTENSIONS_DIR" "$BACKEND_PYTHON_BIN" -m uvicorn app.main:app --reload --reload-dir app --reload-dir "$EXTENSIONS_DIR" --port "$BACKEND_PORT" \
         --timeout-graceful-shutdown "${BACKEND_GRACEFUL_SHUTDOWN_SECONDS:-120}" \
         --reload-exclude "backend.log" \
         --reload-exclude "$CHAT_API_DIR/storage" \
@@ -190,21 +202,21 @@ start_frontend() {
 start_admin_api() {
     echo "Starting Admin API on :$ADMIN_API_PORT ..."
     cd "$ADMIN_API_DIR"
-    PYTHONPATH="$(pwd)" "$BACKEND_PYTHON_BIN" -m uvicorn app.main:app --reload --reload-dir app --port "$ADMIN_API_PORT" &
+    PYTHONPATH="$(pwd):$EXTENSIONS_DIR" "$BACKEND_PYTHON_BIN" -m uvicorn app.main:app --reload --reload-dir app --reload-dir "$EXTENSIONS_DIR" --port "$ADMIN_API_PORT" &
     cd "$ROOT_DIR"
 }
 
 start_document_processing_service() {
     echo "Starting Document Processing Service on :$DOC_PROCESSING_PORT ..."
     cd "$DOCUMENT_PARSER_DIR"
-    PYTHONPATH="$(pwd)" "$DOC_PROCESSING_PYTHON_BIN" -m uvicorn app.main:app --reload --reload-dir app --port "$DOC_PROCESSING_PORT" &
+    PYTHONPATH="$(pwd):$EXTENSIONS_DIR" "$DOC_PROCESSING_PYTHON_BIN" -m uvicorn app.main:app --reload --reload-dir app --reload-dir "$EXTENSIONS_DIR" --port "$DOC_PROCESSING_PORT" &
     cd "$ROOT_DIR"
 }
 
 start_document_worker() {
     echo "Starting Document Worker ..."
     cd "$DOCUMENT_PARSER_DIR"
-    PYTHONPATH="$(pwd)" "$DOC_PROCESSING_PYTHON_BIN" -m celery -A app.workers.celery_app:celery_app worker \
+    PYTHONPATH="$(pwd):$EXTENSIONS_DIR" "$DOC_PROCESSING_PYTHON_BIN" -m celery -A app.workers.celery_app:celery_app worker \
         --loglevel=info \
         --queues="${ASKAI_DOC_PROCESSING_CELERY_QUEUE:-document_processing}" &
     cd "$ROOT_DIR"
@@ -218,12 +230,12 @@ start_admin_web() {
 }
 
 start_plugin_ui_gateway() {
-    echo "Starting Plugin UI Gateway on :$MOVO_PLUGIN_UI_PORT ..."
-    MOVO_PLUGIN_UI_BACKEND="http://127.0.0.1:$BACKEND_PORT" node "$ROOT_DIR/scripts/dev/plugin-ui-gateway.mjs" &
+    echo "Starting Plugin UI Gateway on :$UTECH_PLUGIN_UI_PORT ..."
+    UTECH_PLUGIN_UI_BACKEND="http://127.0.0.1:$BACKEND_PORT" node "$ROOT_DIR/scripts/dev/plugin-ui-gateway.mjs" &
 }
 
 echo "Starting AskAI Platform..."
-movo_prepare_internal_service_auth "$ROOT_DIR"
+utech_prepare_internal_service_auth "$ROOT_DIR"
 cleanup_ports
 ensure_backend_venv
 ensure_document_processing_venv
@@ -244,7 +256,7 @@ echo "Services are starting up!"
 echo "  - Frontend:    http://localhost:$FRONTEND_PORT"
 echo "  - Backend:     http://localhost:$BACKEND_PORT/docs"
 echo "  - Admin Web:   http://localhost:$ADMIN_WEB_PORT"
-echo "  - Plugin UI:   http://localhost:$MOVO_PLUGIN_UI_PORT"
+echo "  - Plugin UI:   http://localhost:$UTECH_PLUGIN_UI_PORT"
 echo "  - Admin API:   http://localhost:$ADMIN_API_PORT/docs"
 echo "  - Doc Process: http://localhost:$DOC_PROCESSING_PORT/docs"
 echo "  - Redis:       $ASKAI_REDIS_URL"

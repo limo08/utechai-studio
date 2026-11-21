@@ -353,7 +353,7 @@ async def set_plugin_enabled(
                 raise HTTPException(status_code=409, detail="plugin_changed_during_verification")
             existing = current
     if body.enabled and (existing.get("availability") or {}).get("status") not in {"session_exposed", "runtime_active", "verified"}:
-        raise HTTPException(status_code=409, detail="plugin_failed_movo_availability_check")
+        raise HTTPException(status_code=409, detail="plugin_failed_utech_availability_check")
     row = await repository.set_enabled(
         main_id=principal.main_id, user_id=owner,
         plugin_id=plugin_id, enabled=body.enabled,

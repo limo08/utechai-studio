@@ -19,7 +19,7 @@ import DshPluginOverview from './DshPluginOverview.vue'
 import DshPluginCatalog from './DshPluginCatalog.vue'
 import PluginInstallDialog from './PluginInstallDialog.vue'
 import ResourceAccessExtensionPanel from '@/components/resources/ResourceAccessExtensionPanel.vue'
-import adminProductUiExtension from '@movo-admin-product-extension'
+import adminProductUiExtension from '@utech-admin-product-extension'
 
 const message = useMessage()
 const plugins = ref<DshPlugin[]>([])

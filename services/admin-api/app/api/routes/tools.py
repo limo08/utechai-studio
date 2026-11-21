@@ -152,7 +152,7 @@ def _request_backend(method: str, path: str, main_id: str, body: Any | None = No
     data = None
     headers = {
         "Accept": "application/json",
-        "X-MOVO-Service-Token": settings.backend_service_token,
+        "X-UTECH-Service-Token": settings.backend_service_token,
     }
     if body is not None:
         data = json.dumps(body, ensure_ascii=False).encode("utf-8")
@@ -316,7 +316,7 @@ async def test_tool(tool_id: str, request: Request, response: Response, current_
     payload = await request.json()
     timeout = _config_timeout_seconds(_safe_dict((doc or {}).get("config")))
     result = _backend_data(_request_backend("POST", f"/{tool_id}/test", main_id, payload, timeout=timeout))
-    response.headers["X-MOVO-Operation-Result"] = "success" if _operation_succeeded(result) else "failed"
+    response.headers["X-UTECH-Operation-Result"] = "success" if _operation_succeeded(result) else "failed"
     return result
 
 
@@ -325,7 +325,7 @@ async def test_draft_tool(request: Request, response: Response, current_user: di
     main_id = str(current_user.get("main_id") or "default")
     payload = await request.json()
     result = _backend_data(_request_backend("POST", "/test-draft", main_id, payload, timeout=_tool_timeout_seconds(payload)))
-    response.headers["X-MOVO-Operation-Result"] = "success" if _operation_succeeded(result) else "failed"
+    response.headers["X-UTECH-Operation-Result"] = "success" if _operation_succeeded(result) else "failed"
     return result
 
 

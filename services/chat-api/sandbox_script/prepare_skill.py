@@ -10,13 +10,13 @@ from pathlib import Path
 
 
 SOURCE = Path("/skill")
-BUILD = Path("/tmp/movo-skill-build")
+BUILD = Path("/tmp/utech-skill-build")
 APT_NAME = re.compile(r"^[a-z0-9][a-z0-9+.-]*(?::[a-z0-9-]+)?(?:=[a-z0-9:~+._-]+)?$")
 
 
 def step_timeout() -> int:
     try:
-        value = int(os.environ.get("MOVO_SKILL_DEPENDENCY_STEP_TIMEOUT", "480"))
+        value = int(os.environ.get("UTECH_SKILL_DEPENDENCY_STEP_TIMEOUT", "480"))
     except ValueError:
         value = 480
     return max(60, min(value, 1200))
@@ -35,7 +35,7 @@ def run(*args: str, cwd: Path | None = None) -> None:
 
 
 def configure_apt_mirror() -> None:
-    mirror = os.environ.get("MOVO_APT_MIRROR", "").strip().rstrip("/")
+    mirror = os.environ.get("UTECH_APT_MIRROR", "").strip().rstrip("/")
     if not mirror:
         return
     if not mirror.startswith("https://") or any(char.isspace() for char in mirror):
@@ -53,7 +53,7 @@ def disable_apt_cleanup() -> None:
 
 def main() -> None:
     shutil.copytree(SOURCE, BUILD)
-    offline = os.environ.get("MOVO_OFFLINE_ONLY") == "1"
+    offline = os.environ.get("UTECH_OFFLINE_ONLY") == "1"
     apt_file = BUILD / "apt-packages.txt"
     if apt_file.is_file():
         packages = apt_packages(apt_file)
@@ -94,7 +94,7 @@ def main() -> None:
         run("npm", "ci", "--omit=dev", "--fetch-retries=1", "--fetch-timeout=30000",
             "--cache", "/offline/npm", "--offline" if offline else "--prefer-offline",
             "--prefix", str(BUILD))
-        target = Path("/opt/movo-skill-node-modules")
+        target = Path("/opt/utech-skill-node-modules")
         if (BUILD / "node_modules").is_dir():
             shutil.move(str(BUILD / "node_modules"), target)
     shutil.rmtree(BUILD)

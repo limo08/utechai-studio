@@ -4,7 +4,7 @@ from functools import lru_cache
 
 class Settings(BaseSettings):
     API_V1_STR: str = "/api/v1"
-    PROJECT_NAME: str = "MOVO"
+    PROJECT_NAME: str = "UTECH"
     ALLOWED_ORIGINS: str = "http://localhost:3000,http://localhost:8080"
     
     # OpenAI
@@ -67,7 +67,7 @@ class Settings(BaseSettings):
     KNOWLEDGE_CANDIDATES_MIN_RERANK_SCORE: float = 10.0
     DOCUMENT_PROCESSING_BASE_URL: str = "http://127.0.0.1:8200"
     DOCUMENT_PROCESSING_SERVICE_TOKEN: str = ""
-    MOVO_DOC_PROCESSING_CALLBACK_TOKEN: str = ""
+    UTECH_DOC_PROCESSING_CALLBACK_TOKEN: str = ""
     DOCUMENT_PROCESSING_TIMEOUT_SECONDS: float = 30.0
     DOCUMENT_PROCESSING_SYNC_PARSE_TIMEOUT_SECONDS: float = 180.0
     KNOWLEDGE_STORAGE_TYPE: str = "local"
@@ -151,7 +151,7 @@ class Settings(BaseSettings):
     BACKEND_INTERNAL_BASE_URL: str = "http://127.0.0.1:8000"
     OSS_ACCESS_KEY_ID: str = ""
     OSS_ACCESS_KEY_SECRET: str = ""
-    OSS_BUCKET_NAME: str = "movo-artifacts"
+    OSS_BUCKET_NAME: str = "utech-artifacts"
     OSS_ENDPOINT: str = "https://oss-cn-beijing.aliyuncs.com"
     OSS_REGION: str = "cn-beijing"
     OSS_SIGN_EXPIRE_SECONDS: int = 3600

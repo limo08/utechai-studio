@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: 'movo-plugin-conversation-locales',
+  id: 'utech-plugin-conversation-locales',
   factory() {
     return {
       en: { empty: 'No conversation views', loading: 'Loading conversation', failed: 'Conversation unavailable' },

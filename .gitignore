@@ -278,8 +278,8 @@ logs
 !.vscode/extensions.json
 .idea
 .DS_Store
-.movo-dev/
-.movo-runtime/
+.utech-dev/
+.utech-runtime/
 *.suo
 *.ntvs*
 *.njsproj

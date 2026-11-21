@@ -15,7 +15,7 @@ function unwrapGatewayResponse(response) {
   if (!response.ok) {
     const detail = payload?.detail
     const message = typeof detail === 'string' ? detail : detail?.message
-    throw new Error(message || `MOVO Tool Gateway returned ${response.status}`)
+    throw new Error(message || `UTECH Tool Gateway returned ${response.status}`)
   }
   return payload
 }
@@ -83,7 +83,7 @@ export class AskaiToolBridge {
         && descriptor.approval_values.includes(String(exec.arguments?.[descriptor.approval_argument] ?? ''))
       if (descriptor.approval_required || dynamicApproval) {
         this.#approvalArguments.set(`${exec.agent?.id ?? ''}:${String(exec.callId)}`, structuredClone(exec.arguments ?? {}))
-        return { kind: 'ask', reason: `MOVO policy requires approval for ${descriptor.risk_level} tool ${descriptor.name}` }
+        return { kind: 'ask', reason: `UTECH policy requires approval for ${descriptor.risk_level} tool ${descriptor.name}` }
       }
       return { kind: 'allow' }
     }))
@@ -108,7 +108,7 @@ export class AskaiToolBridge {
         return payload.outcome
       } catch (error) {
         if (request.signal?.aborted) return 'cancelled'
-        console.warn('MOVO Tool Gateway approval unavailable:', descriptor.name, error)
+        console.warn('UTECH Tool Gateway approval unavailable:', descriptor.name, error)
         return 'unavailable'
       } finally {
         this.#approvalArguments.delete(key)

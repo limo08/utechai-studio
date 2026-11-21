@@ -12,7 +12,7 @@ from app.knowledge.retrieval.schemas import RetrievalChunkItem, RetrievalSearchR
 @pytest.fixture(autouse=True)
 def internal_knowledge_source(monkeypatch):
     async def source(_tenant_id):
-        return {"mode": "movo"}
+        return {"mode": "utech"}
 
     monkeypatch.setattr(adapters, "get_knowledge_source", source)
 

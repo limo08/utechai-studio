@@ -12,7 +12,7 @@ SCHEMA = 1
 
 
 def run(args, *, cwd=None, capture=False):
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("MOVO_", "COMPOSE_", "DOCKER_DEFAULT_PLATFORM"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("UTECH_", "COMPOSE_", "DOCKER_DEFAULT_PLATFORM"))}
     return subprocess.run(args, cwd=cwd, env=env, check=True, text=True,
                           stdout=subprocess.PIPE if capture else None).stdout
 

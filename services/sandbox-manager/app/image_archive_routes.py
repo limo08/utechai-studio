@@ -29,7 +29,7 @@ def authorized(authorization: str | None = Header(default=None)) -> None:
 def export(background: BackgroundTasks, name: str = Query(max_length=300),
            _: None = Depends(authorized)) -> FileResponse:
     manager_state_root().mkdir(parents=True, exist_ok=True)
-    handle, filename = tempfile.mkstemp(prefix="movo-image-", suffix=".zip", dir=manager_state_root())
+    handle, filename = tempfile.mkstemp(prefix="utech-image-", suffix=".zip", dir=manager_state_root())
     os.close(handle)
     path = Path(filename)
     try:
@@ -38,13 +38,13 @@ def export(background: BackgroundTasks, name: str = Query(max_length=300),
         path.unlink(missing_ok=True)
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     background.add_task(path.unlink, missing_ok=True)
-    return FileResponse(path, filename="movo-sandbox-image.zip", background=background)
+    return FileResponse(path, filename="utech-sandbox-image.zip", background=background)
 
 
 @router.post("/import")
 async def import_archive(request: Request, _: None = Depends(authorized)) -> dict:
     manager_state_root().mkdir(parents=True, exist_ok=True)
-    handle, filename = tempfile.mkstemp(prefix="movo-image-import-", suffix=".zip", dir=manager_state_root())
+    handle, filename = tempfile.mkstemp(prefix="utech-image-import-", suffix=".zip", dir=manager_state_root())
     path = Path(filename)
     try:
         with os.fdopen(handle, "wb") as target:

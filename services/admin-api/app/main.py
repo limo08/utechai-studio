@@ -25,6 +25,7 @@ from app.api.routes.page_collection import ensure_indexes as ensure_page_collect
 from app.topic_admission.service import ensure_indexes as ensure_topic_admission_indexes
 from app.services.admin_bootstrap import bootstrap_admin_user
 from app.services.directory_bootstrap import bootstrap_directory
+from app.services.knowledge_access import require_configured_policy
 from app.services.organization_tools import repair_role_referenced_personal_tools
 from app.system_audit import SystemAuditMiddleware, SystemAuditRepository
 from app.product.extensions import get_admin_product_extension
@@ -32,9 +33,9 @@ from app.product.extensions import get_admin_product_extension
 
 def create_app() -> FastAPI:
     app = FastAPI(
-        title="MOVO Admin API",
+        title="Utech Admin API",
         version="0.1.0",
-        description="Control plane API for MOVO admin backend",
+        description="Control plane API for UTECH admin backend",
     )
 
     app.add_middleware(
@@ -56,10 +57,11 @@ def create_app() -> FastAPI:
 
     @app.get("/health", tags=["system"])
     async def health() -> dict[str, str]:
-        return {"status": "ok", "service": "movo-admin-api"}
+        return {"status": "ok", "service": "utech-admin-api"}
 
     @app.on_event("startup")
     async def on_startup() -> None:
+        require_configured_policy()
         init_db()
         await bootstrap_admin_user()
         if get_admin_product_extension().edition == "community":

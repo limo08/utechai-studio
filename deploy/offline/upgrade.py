@@ -8,10 +8,10 @@ import shutil
 
 from common import compose, config, json_write, merge_env, read_env, run, sha256
 
-RELEASE_KEYS = {"MOVO_IMAGE_PREFIX", "MOVO_VERSION", "MOVO_ALPINE_IMAGE", "MOVO_MONGO_IMAGE",
-                "MOVO_REDIS_IMAGE", "MOVO_WEAVIATE_IMAGE", "MOVO_DOCUMENT_API_IMAGE",
-                "MOVO_DOCUMENT_WORKER_IMAGE", "MOVO_SANDBOX_SCRIPT_IMAGE",
-                "MOVO_SANDBOX_RUNTIME_IMAGE"}
+RELEASE_KEYS = {"UTECH_IMAGE_PREFIX", "UTECH_VERSION", "UTECH_ALPINE_IMAGE", "UTECH_MONGO_IMAGE",
+                "UTECH_REDIS_IMAGE", "UTECH_WEAVIATE_IMAGE", "UTECH_DOCUMENT_API_IMAGE",
+                "UTECH_DOCUMENT_WORKER_IMAGE", "UTECH_SANDBOX_SCRIPT_IMAGE",
+                "UTECH_SANDBOX_RUNTIME_IMAGE"}
 
 
 def deployment_env(source, target):
@@ -20,7 +20,7 @@ def deployment_env(source, target):
     updates = {key: value for key, value in incoming.items() if key in RELEASE_KEYS or key not in original}
     old_config = None
     if (target / "docker-compose.yml").is_file():
-        previous_override = target / "offline-compose.json" if original.get("MOVO_OFFLINE_ONLY") == "1" else None
+        previous_override = target / "offline-compose.json" if original.get("UTECH_OFFLINE_ONLY") == "1" else None
         old_config = config(target, override=previous_override)
         updates["COMPOSE_PROJECT_NAME"] = old_config["name"]
         # Preserve actual physical volume names, even if the old .env omitted a prefix.
@@ -28,9 +28,9 @@ def deployment_env(source, target):
     else:
         volumes = {}
     offline = json.loads((source / "offline-compose.json").read_text())["services"]
-    updates.update({"MOVO_OFFLINE_ONLY": "1", "MOVO_OFFLINE_COMPOSE_FILE": "offline-compose.json",
-                    "MOVO_ALPINE_IMAGE": offline["bootstrap"]["image"],
-                    "MOVO_SANDBOX_SCRIPT_IMAGE": offline["sandbox-script"]["image"]})
+    updates.update({"UTECH_OFFLINE_ONLY": "1", "UTECH_OFFLINE_COMPOSE_FILE": "offline-compose.json",
+                    "UTECH_ALPINE_IMAGE": offline["bootstrap"]["image"],
+                    "UTECH_SANDBOX_SCRIPT_IMAGE": offline["sandbox-script"]["image"]})
     text = (target / ".env").read_text() if (target / ".env").exists() else (source / "release.env").read_text()
     return merge_env(text, updates), volumes, old_config
 
@@ -52,7 +52,7 @@ def backup(target, resolved, alpine, backup_root):
     destination.mkdir(parents=True, mode=0o700)
     config_root = destination / "deployment"
     config_root.mkdir()
-    for name in ("movo", ".env", "docker-compose.yml", "release.json", "release.env",
+    for name in ("utech", ".env", "docker-compose.yml", "release.json", "release.env",
                  "offline-compose.json", "deploy"):
         path = target / name
         if path.is_dir():

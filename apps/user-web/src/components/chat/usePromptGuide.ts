@@ -24,7 +24,7 @@ type PromptGuideOptions = {
 export function usePromptGuide(options: PromptGuideOptions) {
   const { allowContent, allowKnowledge, allowTools, locale, composerRef } = options
   const activePromptGuideKey = ref<string | null>(null)
-  const knowledgeSourceSummary = ref<KnowledgeSourceSummary>({ mode: 'movo', displayName: '' })
+  const knowledgeSourceSummary = ref<KnowledgeSourceSummary>({ mode: 'utech', displayName: '' })
   function setKnowledgeSourceSummary(source: KnowledgeSourceSummary) {
     knowledgeSourceSummary.value = source
     if (source.mode === 'external' && activePromptGuideKey.value === 'internal') promptGuideNotice.value = null

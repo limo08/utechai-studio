@@ -1,8 +1,8 @@
 [tool.poetry]
-name = "movo-chat-api"
+name = "utech-chat-api"
 version = "0.1.0"
-description = "Backend for the MOVO agent platform"
-authors = ["MOVO Team"]
+description = "Backend for the UTECH agent platform"
+authors = ["UTECH Team"]
 
 [tool.poetry.dependencies]
 python = "^3.10"

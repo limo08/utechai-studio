@@ -8,7 +8,7 @@ import { SystemAuditIcon } from '@/icons/SystemAuditIcon';
 import { ServerOutline } from '@vicons/ionicons5';
 import { appRoutes } from '@/router/routes';
 import { useLocale, translateSourceText } from '@/composables/i18n';
-import adminProductUiExtension from '@movo-admin-product-extension';
+import adminProductUiExtension from '@utech-admin-product-extension';
 import { useAuthStore } from '@/stores/auth';
 
 const builtInGroups = [{

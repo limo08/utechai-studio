@@ -26,7 +26,7 @@ def backend_model_test_events(instance_id: str, main_id: str, prompt: str) -> It
         headers={
             "Content-Type": "application/json",
             "Accept": "text/event-stream",
-            "X-MOVO-Service-Token": settings.backend_service_token,
+            "X-UTECH-Service-Token": settings.backend_service_token,
         },
         method="POST",
     )
@@ -47,7 +47,7 @@ def backend_vision_probe(instance_id: str, main_id: str) -> bool:
     request = urllib.request.Request(
         f"{base_url}/api/models/{path_id}/test-vision",
         data=json.dumps({"main_id": main_id}).encode("utf-8"),
-        headers={"Content-Type": "application/json", "X-MOVO-Service-Token": settings.backend_service_token},
+        headers={"Content-Type": "application/json", "X-UTECH-Service-Token": settings.backend_service_token},
         method="POST",
     )
     with urllib.request.urlopen(request, timeout=90, context=build_model_test_ssl_context()) as response:

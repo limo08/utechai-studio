@@ -42,9 +42,9 @@ function onKeydown(event: KeyboardEvent) {
 function imageFilename(): string {
   try {
     const name = decodeURIComponent(new URL(props.src, window.location.href).pathname.split('/').pop() || '')
-    return name && /\.(?:png|jpe?g|webp|gif|svg|avif)$/i.test(name) ? name : 'movo-image.png'
+    return name && /\.(?:png|jpe?g|webp|gif|svg|avif)$/i.test(name) ? name : 'utech-image.png'
   } catch {
-    return 'movo-image.png'
+    return 'utech-image.png'
   }
 }
 

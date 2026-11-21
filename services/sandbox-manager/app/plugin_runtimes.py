@@ -18,9 +18,9 @@ from .storage_paths import legacy_runtime_root, manager_state_root, workspace_ro
 class PluginRuntimes:
     def __init__(self, engine: DockerEngine) -> None:
         self.engine = engine
-        self.project = os.environ.get("MOVO_SANDBOX_COMPOSE_PROJECT", "movo")
-        self.image = os.environ["MOVO_SANDBOX_RUNTIME_IMAGE"]
-        self.volume = os.environ["MOVO_SANDBOX_WORKSPACE_VOLUME"]
+        self.project = os.environ.get("UTECH_SANDBOX_COMPOSE_PROJECT", "utech")
+        self.image = os.environ["UTECH_SANDBOX_RUNTIME_IMAGE"]
+        self.volume = os.environ["UTECH_SANDBOX_WORKSPACE_VOLUME"]
         self.volume_root = workspace_root()
         self.legacy_root = legacy_runtime_root()
         self._store = LeaseStore(manager_state_root(), legacy_root=self.legacy_root)
@@ -58,7 +58,7 @@ class PluginRuntimes:
         legacy_storage = self.legacy_root / "sandbox-runtimes" / storage_key
         if legacy_storage.is_dir():
             relative_storage = f"sandbox-runtimes/{storage_key}"
-            storage_volume = os.environ["MOVO_SANDBOX_RUNTIME_VOLUME"]
+            storage_volume = os.environ["UTECH_SANDBOX_RUNTIME_VOLUME"]
         else:
             relative_storage = f"plugin-runtimes/{storage_key}"
             storage = self.volume_root / relative_storage
@@ -71,10 +71,10 @@ class PluginRuntimes:
         container_id = None
         connected_proxy = False
         connected_parent = False
-        name = f"movo-plugin-{lease_id}"
+        name = f"utech-plugin-{lease_id}"
         token = secrets.token_hex(32)
         try:
-            network_id = self.engine.create_internal_network(f"movo-plugin-net-{lease_id}")
+            network_id = self.engine.create_internal_network(f"utech-plugin-net-{lease_id}")
             self.engine.connect_network(network_id, proxy_id, ["sandbox-egress"])
             connected_proxy = True
             self.engine.connect_network(network_id, parent_id, ["sandbox-gateway"])
@@ -83,7 +83,7 @@ class PluginRuntimes:
                 "Type": "volume", "Source": storage_volume, "Target": "/data/dsh-runtime",
                 "VolumeOptions": {"Subpath": relative_storage, "NoCopy": True},
             }]
-            offline_volume = os.environ.get("MOVO_OFFLINE_PACKAGE_VOLUME")
+            offline_volume = os.environ.get("UTECH_OFFLINE_PACKAGE_VOLUME")
             if offline_volume:
                 mounts.append({"Type": "volume", "Source": offline_volume, "Target": "/offline-packages"})
             if personal_space_key:
@@ -103,7 +103,7 @@ class PluginRuntimes:
                 })
             if (self.legacy_root / "plugin-archives").is_dir():
                 mounts.append({
-                    "Type": "volume", "Source": os.environ["MOVO_SANDBOX_RUNTIME_VOLUME"],
+                    "Type": "volume", "Source": os.environ["UTECH_SANDBOX_RUNTIME_VOLUME"],
                     "Target": "/data/dsh-runtime/plugin-archives", "ReadOnly": True,
                     "VolumeOptions": {"Subpath": "plugin-archives", "NoCopy": True},
                 })
@@ -114,15 +114,15 @@ class PluginRuntimes:
                 "Cmd": ["src/host.mjs", "--host", "0.0.0.0", "--port", "8101", "--storage-root", "/data/dsh-runtime"],
                 "WorkingDir": "/app",
                 "Env": [
-                    f"DSH_RUNTIME_HOST_TOKEN={token}", "MOVO_DSH_PLUGIN_CHILD=1",
+                    f"DSH_RUNTIME_HOST_TOKEN={token}", "UTECH_DSH_PLUGIN_CHILD=1",
                     f"HOME={'/job/home/plugin-home' if personal_space_key else '/data/dsh-runtime'}",
-                    *(["MOVO_PLUGIN_LEGACY_HOME=/data/dsh-runtime"] if personal_space_key else []),
+                    *(["UTECH_PLUGIN_LEGACY_HOME=/data/dsh-runtime"] if personal_space_key else []),
                     f"TMPDIR={'/job/home/tmp' if personal_space_key else '/tmp'}",
                     "NODE_USE_ENV_PROXY=1",
-                    *(["MOVO_PERSONAL_SPACE_ROOT=/job/home"] if personal_space_key else []),
+                    *(["UTECH_PERSONAL_SPACE_ROOT=/job/home"] if personal_space_key else []),
                     "HTTP_PROXY=http://sandbox-egress:3128", "HTTPS_PROXY=http://sandbox-egress:3128",
                     "NO_PROXY=sandbox-gateway,localhost,127.0.0.1",
-                    *(["MOVO_OFFLINE_PACKAGE_ROOT=/offline-packages",
+                    *(["UTECH_OFFLINE_PACKAGE_ROOT=/offline-packages",
                        "npm_config_userconfig=/offline-packages/.npmrc"] if offline_volume else []),
                 ],
                 "HostConfig": {
@@ -133,7 +133,7 @@ class PluginRuntimes:
                     "Tmpfs": {"/tmp": "rw,exec,nosuid,size=64m"},
                     "Mounts": mounts,
                 },
-                "Labels": {"movo.role": "plugin-runtime", "movo.lease": lease_id, "movo.project": self.project},
+                "Labels": {"utech.role": "plugin-runtime", "utech.lease": lease_id, "utech.project": self.project},
             }
             container_id = self.engine.create(name, payload)
             self.engine.start(container_id)

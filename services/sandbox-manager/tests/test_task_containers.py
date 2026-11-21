@@ -30,7 +30,7 @@ class EngineFake:
         dependency_root = "/job/home/work" if any(m["Target"] == "/job/home" for m in payload["HostConfig"]["Mounts"]) else "/job/work"
         assert f"HOME={dependency_root}" in payload["Env"]
         assert f"TMPDIR={dependency_root}/tmp" in payload["Env"]
-        assert f"NODE_PATH={dependency_root}/.dependencies/node/node_modules:/opt/movo-skill-node-modules" in payload["Env"]
+        assert f"NODE_PATH={dependency_root}/.dependencies/node/node_modules:/opt/utech-skill-node-modules" in payload["Env"]
         assert any(value.startswith(f"PATH={dependency_root}/.dependencies/bin:") for value in payload["Env"])
         return "container"
 
@@ -58,10 +58,10 @@ class EngineFake:
 
 
 def test_task_reuses_one_container_and_freezes_before_disposal(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_ROOT", str(tmp_path))
-    monkeypatch.setenv("MOVO_SANDBOX_RUNTIME_ROOT", str(tmp_path / "runtime"))
-    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_VOLUME", "workspaces")
-    monkeypatch.setenv("MOVO_SANDBOX_SCRIPT_IMAGE", "script:test")
+    monkeypatch.setenv("UTECH_SANDBOX_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("UTECH_SANDBOX_RUNTIME_ROOT", str(tmp_path / "runtime"))
+    monkeypatch.setenv("UTECH_SANDBOX_WORKSPACE_VOLUME", "workspaces")
+    monkeypatch.setenv("UTECH_SANDBOX_SCRIPT_IMAGE", "script:test")
     task_id = "a" * 32
     for call_id in ("b" * 32, "c" * 32):
         call = tmp_path / task_id / "work" / "calls" / call_id
@@ -83,10 +83,10 @@ def test_task_reuses_one_container_and_freezes_before_disposal(tmp_path: Path, m
 
 
 def test_task_mounts_bound_personal_space(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_ROOT", str(tmp_path))
-    monkeypatch.setenv("MOVO_SANDBOX_RUNTIME_ROOT", str(tmp_path / "runtime"))
-    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_VOLUME", "workspaces")
-    monkeypatch.setenv("MOVO_SANDBOX_SCRIPT_IMAGE", "script:test")
+    monkeypatch.setenv("UTECH_SANDBOX_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("UTECH_SANDBOX_RUNTIME_ROOT", str(tmp_path / "runtime"))
+    monkeypatch.setenv("UTECH_SANDBOX_WORKSPACE_VOLUME", "workspaces")
+    monkeypatch.setenv("UTECH_SANDBOX_SCRIPT_IMAGE", "script:test")
     task_id = "a" * 32
     call_id = "b" * 32
     call = tmp_path / task_id / "work" / "calls" / call_id

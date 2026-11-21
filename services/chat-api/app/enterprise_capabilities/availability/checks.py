@@ -67,11 +67,11 @@ async def profile_presentation(tenant_id: str, user_id: str) -> bool:
 
 
 async def scripts(tenant_id: str, user_id: str) -> bool:
-    endpoint = os.environ.get("MOVO_SANDBOX_MANAGER_URL", "").strip().rstrip("/")
+    endpoint = os.environ.get("UTECH_SANDBOX_MANAGER_URL", "").strip().rstrip("/")
     if not endpoint:
         # Local development retains the existing restricted subprocess backend.
         return True
-    token = os.environ.get("MOVO_SANDBOX_MANAGER_TOKEN", "")
+    token = os.environ.get("UTECH_SANDBOX_MANAGER_TOKEN", "")
     if len(token) < 32:
         return False
     async with httpx.AsyncClient(timeout=0.7) as client:
@@ -80,8 +80,8 @@ async def scripts(tenant_id: str, user_id: str) -> bool:
 
 
 async def profile_scripts(tenant_id: str, user_id: str) -> bool:
-    endpoint = os.environ.get("MOVO_SANDBOX_MANAGER_URL", "").strip()
-    return not endpoint or len(os.environ.get("MOVO_SANDBOX_MANAGER_TOKEN", "")) >= 32
+    endpoint = os.environ.get("UTECH_SANDBOX_MANAGER_URL", "").strip()
+    return not endpoint or len(os.environ.get("UTECH_SANDBOX_MANAGER_TOKEN", "")) >= 32
 
 
 async def skillhub(tenant_id: str, user_id: str) -> bool:

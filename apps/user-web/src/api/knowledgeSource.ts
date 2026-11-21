@@ -3,7 +3,7 @@ import { createApiClient } from './client'
 const client = createApiClient({ baseURL: '/askai-api', timeout: 10000 })
 
 export interface KnowledgeSourceSummary {
-  mode: 'movo' | 'external'
+  mode: 'utech' | 'external'
   displayName: string
 }
 

@@ -1,7 +1,7 @@
-export const pluginShortcutsChanged = 'movo:plugin-shortcuts-changed'
+export const pluginShortcutsChanged = 'utech:plugin-shortcuts-changed'
 
 function storageKey(mainId: string, userId: string): string {
-  return `movo:plugin-shortcuts:${mainId}:${userId}`
+  return `utech:plugin-shortcuts:${mainId}:${userId}`
 }
 
 export function readPluginShortcuts(mainId: string, userId: string): string[] {

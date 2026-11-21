@@ -10,7 +10,7 @@ import KnowledgeFieldSelect from './KnowledgeFieldSelect.vue';
 import { questionInputOptions as toolQuestionInputOptions, selectedQuestionInput } from './knowledgeInputOptions';
 import { retrievalOptions as buildRetrievalOptions } from './knowledgeRetrievalOptions';
 
-const emit = defineEmits<{ (e: 'mode-change', value: 'movo' | 'external'): void }>();
+const emit = defineEmits<{ (e: 'mode-change', value: 'utech' | 'external'): void }>();
 const message = useMessage();
 const loading = ref(false);
 const saving = ref(false);
@@ -24,7 +24,7 @@ const savedSnapshot = ref('');
 const loadError = ref('');
 const hasUnsavedChanges = computed(() => Boolean(savedSnapshot.value) && JSON.stringify(form) !== savedSnapshot.value);
 const form = reactive<KnowledgeSourceSettings>({
-  mode: 'movo', displayName: '', toolId: '', mcpToolName: '', queryArgument: '',
+  mode: 'utech', displayName: '', toolId: '', mcpToolName: '', queryArgument: '',
   mapping: { answerPath: '', sourcesPath: '', titlePath: '', documentUrlPath: '', snippetPath: '' },
 });
 const testResult = computed(() => testOutcome.value ? previewKnowledgeResult(testOutcome.value, form) : null);
@@ -74,7 +74,7 @@ async function load() {
   }
 }
 
-function changeMode(value: 'movo' | 'external') {
+function changeMode(value: 'utech' | 'external') {
   form.mode = value;
   testOutcome.value = null;
   emit('mode-change', value);
@@ -156,11 +156,11 @@ onMounted(load);
 <template>
   <n-spin :show="loading">
     <n-alert v-if="loadError" type="error" class="load-error">{{ loadError }}</n-alert>
-    <section class="source-layout" :class="{ 'source-layout--movo': form.mode === 'movo' }">
+    <section class="source-layout" :class="{ 'source-layout--utech': form.mode === 'utech' }">
       <div class="source-card">
         <div class="section-heading"><span class="step-number">1</span><div><h3>{{ t('knowledgeSource.title') }}</h3><p class="help">{{ t('knowledgeSource.description') }}</p></div></div>
         <n-radio-group :value="form.mode" @update:value="changeMode">
-          <n-space><n-radio-button value="movo">{{ t('knowledgeSource.movo') }}</n-radio-button><n-radio-button value="external">{{ t('knowledgeSource.external') }}</n-radio-button></n-space>
+          <n-space><n-radio-button value="utech">{{ t('knowledgeSource.utech') }}</n-radio-button><n-radio-button value="external">{{ t('knowledgeSource.external') }}</n-radio-button></n-space>
         </n-radio-group>
         <template v-if="form.mode === 'external'">
           <div class="section-divider" />
@@ -198,7 +198,7 @@ onMounted(load);
             <p class="help">{{ t('knowledgeSource.documentLinkHelp') }}</p>
           </n-form>
         </template>
-        <n-alert v-else type="info" :show-icon="false" class="access-note">{{ t('knowledgeSource.movoHelp') }}</n-alert>
+        <n-alert v-else type="info" :show-icon="false" class="access-note">{{ t('knowledgeSource.utechHelp') }}</n-alert>
       </div>
 
       <div v-if="form.mode === 'external'" class="source-card test-card">
@@ -226,7 +226,7 @@ onMounted(load);
 
 <style scoped>
 .source-layout{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(360px,.9fr);gap:20px;margin-bottom:24px;align-items:start}
-.source-layout--movo{grid-template-columns:minmax(0,1fr)}
+.source-layout--utech{grid-template-columns:minmax(0,1fr)}
 .source-card{min-width:0;border:1px solid #dbe3ef;border-radius:16px;padding:26px;background:#fff;color:#172033;box-shadow:0 4px 18px rgba(31,45,78,.04)}
 .section-heading{display:flex;align-items:flex-start;gap:12px;margin-bottom:18px}.section-heading h3{font-size:17px;font-weight:650;margin:0 0 4px}.help{color:#68768c;font-size:13px;line-height:1.6;margin:0}.step-number{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:8px;background:#e9f0ff;color:#2757bc;font-weight:700;font-size:13px}
 .section-divider{height:1px;background:#e8edf4;margin:28px 0}.source-form :deep(.n-form-item){margin-bottom:12px}.field-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.access-note{margin-top:16px}.source-form .help{margin-top:10px}

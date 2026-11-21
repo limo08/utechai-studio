@@ -18,7 +18,7 @@ export function pluginChildEnvironment(token, home) {
   const env = Object.fromEntries(names.filter(name => process.env[name] !== undefined)
     .map(name => [name, process.env[name]]))
   env.DSH_RUNTIME_HOST_TOKEN = token
-  env.MOVO_DSH_PLUGIN_CHILD = '1'
+  env.UTECH_DSH_PLUGIN_CHILD = '1'
   env.HOME = home
   env.USERPROFILE = home
   env.APPDATA = resolve(home, 'AppData', 'Roaming')

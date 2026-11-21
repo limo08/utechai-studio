@@ -1,4 +1,4 @@
-"""Tenant knowledge retrieval source; separate from MOVO document processing settings."""
+"""Tenant knowledge retrieval source; separate from UTECH document processing settings."""
 
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ class SourceMapping(BaseModel):
 
 
 class KnowledgeSourcePayload(BaseModel):
-    mode: Literal["movo", "external"] = "movo"
+    mode: Literal["utech", "external"] = "utech"
     displayName: str = Field(default="", max_length=120)
     toolId: str = Field(default="", max_length=256)
     mcpToolName: str = Field(default="", max_length=256)

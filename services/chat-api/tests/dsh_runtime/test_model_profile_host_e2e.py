@@ -226,10 +226,10 @@ async def _test_real_dsh_uses_default_and_explicit_immutable_model_profiles(tmp_
                 block["text"]
                 for message in model_messages
                 for block in message["content"]
-                if block["type"] == "text" and "Trusted time context supplied by MOVO" in str(block["text"])
+                if block["type"] == "text" and "Trusted time context supplied by UTECH" in str(block["text"])
             ]
             assert snapshots
-            assert "Trusted time context supplied by MOVO" in snapshots[-1]
+            assert "Trusted time context supplied by UTECH" in snapshots[-1]
             assert "User timezone: UTC" in snapshots[-1]
 
         error_session = handles[0][1]

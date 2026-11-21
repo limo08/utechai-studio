@@ -1,4 +1,4 @@
-"""DSH message-version compatibility at the MOVO model gateway boundary."""
+"""DSH message-version compatibility at the UTECH model gateway boundary."""
 
 from app.dsh_runtime.model_gateway.service import ModelGatewayRequest, ModelGatewayService
 from app.llm.types import Role

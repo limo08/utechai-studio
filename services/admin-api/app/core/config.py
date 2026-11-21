@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     bootstrap_admin_password: str = ""
     bootstrap_admin_display_name: str = "系统管理员"
     bootstrap_admin_role_name: str = "平台超级管理员"
-    bootstrap_admin_org_name: str = "MOVO 平台"
+    bootstrap_admin_org_name: str = "UTECH 平台"
     bootstrap_main_id: str = "default"
     user_portal_base_url: str = "http://localhost:3000"
     invite_token_ttl_hours: int = 72
@@ -33,15 +33,29 @@ class Settings(BaseSettings):
     knowledge_local_storage_dir: str = "data/knowledge-documents"
     knowledge_max_upload_mb: int = 200
     knowledge_allowed_extensions: str = "pdf,doc,docx,ppt,pptx,xls,xlsx,txt,md,png,jpg,jpeg,webp"
+
+    """
+    知识库 Oss相关的配置
+    """
     knowledge_oss_endpoint: str = "https://oss-cn-beijing.aliyuncs.com"
     knowledge_oss_bucket: str = "askagentic"
     knowledge_oss_access_key_id: str = ""
     knowledge_oss_access_key_secret: str = ""
     knowledge_oss_prefix: str = "knowledge-documents"
+
+    """
+    知识库 处理的相关配置
+    """
     document_processing_base_url: str = "http://127.0.0.1:8200"
     document_processing_service_token: str = ""
     document_processing_callback_token: str = ""
+
+    """
+    后端API请求地址
+    """
     admin_api_public_base_url: str = "http://127.0.0.1:8101"
+
+    ## 后端静态文件
     admin_static_dir: str = "data/admin-static"
     avatar_max_upload_mb: int = 2
     knowledge_min_chunk_size: int = 800

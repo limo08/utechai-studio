@@ -122,7 +122,7 @@ class ContainerReleasePlanTests(unittest.TestCase):
         self.assertIn("needs.publish-candidates.result == 'success'", workflow)
         self.assertIn("group: container-release-${{ github.repository }}", workflow)
         self.assertIn(
-            "MOVO_SECURITY_REFRESH=${{ github.run_id }}-${{ github.run_attempt }}",
+            "UTECH_SECURITY_REFRESH=${{ github.run_id }}-${{ github.run_attempt }}",
             workflow,
         )
 
@@ -151,7 +151,7 @@ class ContainerReleasePlanTests(unittest.TestCase):
         for dockerfile in dockerfiles:
             with self.subTest(dockerfile=dockerfile):
                 contents = (REPOSITORY_ROOT / dockerfile).read_text()
-                self.assertIn("ARG MOVO_SECURITY_REFRESH=local", contents)
+                self.assertIn("ARG UTECH_SECURITY_REFRESH=local", contents)
                 if dockerfile == "services/document-parser/Dockerfile":
                     self.assertIn("apt_with_mirror_fallback.py upgrade", contents)
                     helper = (REPOSITORY_ROOT / "services/document-parser/scripts/apt_with_mirror_fallback.py").read_text()
@@ -177,7 +177,7 @@ class ContainerReleasePlanTests(unittest.TestCase):
                 "BASE_REF": "v0.1.12",
                 "DOCKER_CALL_LOG": str(call_log),
                 "GITHUB_REF_NAME": "v0.1.13",
-                "GITHUB_REPOSITORY": "HiMOVO/MOVO",
+                "GITHUB_REPOSITORY": "HiUTECH/UTECH",
                 "GITHUB_SHA": "0123456789abcdef0123456789abcdef01234567",
                 "PATH": f"{temporary_path}:{os.environ['PATH']}",
             }
@@ -194,8 +194,8 @@ class ContainerReleasePlanTests(unittest.TestCase):
         self.assertEqual(4, len(calls))
         self.assertTrue(all("imagetools inspect" in call for call in calls[:2]))
         self.assertTrue(all("imagetools create" in call for call in calls[2:]))
-        self.assertIn("movo-chat-api:candidate-0123456789abcdef", calls[0])
-        self.assertIn("movo-admin-api:v0.1.12", calls[1])
+        self.assertIn("utech-chat-api:candidate-0123456789abcdef", calls[0])
+        self.assertIn("utech-admin-api:v0.1.12", calls[1])
         self.assertTrue(all(":v0.1.13" in call for call in calls[2:]))
         self.assertTrue(all(":latest" in call for call in calls[2:]))
 

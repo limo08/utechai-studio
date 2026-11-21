@@ -19,7 +19,7 @@
       <n-grid :cols="2" :x-gap="12">
         <n-grid-item :span="2">
           <n-form-item :label="t('legacy.organization_name')">
-            <n-input v-model:value="model.orgName" :placeholder="t('legacy.example_movo_technology_co_ltd')" />
+            <n-input v-model:value="model.orgName" :placeholder="t('legacy.example_utech_technology_co_ltd')" />
           </n-form-item>
         </n-grid-item>
         <n-grid-item>

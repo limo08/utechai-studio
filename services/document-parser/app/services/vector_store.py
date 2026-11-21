@@ -55,7 +55,7 @@ class WeaviateVectorStore:
             return
         body = {
             "class": self.collection,
-            "description": "MOVO knowledge RAG chunks",
+            "description": "UTECH knowledge RAG chunks",
             "vectorizer": "none",
             "vectorIndexConfig": {"distance": _weaviate_distance(self.distance)},
             "properties": [
@@ -236,8 +236,8 @@ class WeaviateVectorStore:
 
 
 def _integration_header_value() -> str:
-    version = os.getenv("MOVO_VERSION", "").strip() or "unknown"
-    return f"movo/{version}"
+    version = os.getenv("UTECH_VERSION", "").strip() or "unknown"
+    return f"utech/{version}"
 
 
 def _sanitize_class_name(value: str) -> str:

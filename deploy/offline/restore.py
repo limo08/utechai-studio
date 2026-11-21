@@ -37,7 +37,7 @@ def restore(target, backup, alpine):
              "--mount", f"type=bind,src={backup},dst=/backup,readonly", alpine,
              "sh", "-ec", 'find /restore -mindepth 1 -maxdepth 1 -exec rm -rf {} +; tar -xzf "$1" -C /restore',
              "restore", f"/backup/{filename}"])
-    for name in ("deploy", "movo", ".env", "docker-compose.yml", "release.json", "release.env", "offline-compose.json"):
+    for name in ("deploy", "utech", ".env", "docker-compose.yml", "release.json", "release.env", "offline-compose.json"):
         source = backup / "deployment" / name
         destination = target / name
         if source.is_dir():

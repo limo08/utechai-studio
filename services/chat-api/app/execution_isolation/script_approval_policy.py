@@ -1,4 +1,4 @@
-"""User approval policy for MOVO-owned script execution."""
+"""User approval policy for UTECH-owned script execution."""
 
 from __future__ import annotations
 

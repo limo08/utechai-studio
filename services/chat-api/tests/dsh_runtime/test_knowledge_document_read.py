@@ -104,6 +104,33 @@ def test_ordered_read_continues_inside_a_chunk(monkeypatch):
     assert "".join(part["text"] for page in (first, second) for part in page["segments"]) == "甲" * 1200 + "乙" * 20
 
 
+def test_organization_read_applies_field_masking(monkeypatch):
+    monkeypatch.setattr(document_reader, "get_db", _database)
+
+    class Masking:
+        async def require_view(self, **_kwargs):
+            return None
+
+        async def mask_chunk(self, *, main_id, user_id, chunk, document_id=""):
+            return {
+                **chunk,
+                "text": str(chunk.get("text") or "").replace("甲", "*"),
+                "titlePath": ["***"],
+            }
+
+    monkeypatch.setattr(
+        document_reader,
+        "get_product_extension",
+        lambda: SimpleNamespace(knowledge_access_policy=Masking()),
+    )
+    result = asyncio.run(document_reader.read_knowledge_document(
+        tenant_id="tenant-a", user_id="u1", scope="organization",
+        source_id="rule-doc", max_chars=1000,
+    ))
+    assert result["segments"][0]["text"] == "*" * 1000
+    assert result["segments"][0]["title_path"] == ["***"]
+
+
 def test_organization_policy_denial_blocks_read(monkeypatch):
     monkeypatch.setattr(document_reader, "get_db", _database)
 

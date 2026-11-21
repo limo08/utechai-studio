@@ -78,8 +78,8 @@ def run_document_parse(job_id: str, request: ParseDocumentJobRequest) -> None:
         _write_json_artifact(artifact_storage, rag_chunks_key, {"chunkStage": "rag", "chunks": rag_chunks})
         _write_json_artifact(artifact_storage, chunks_key, {"chunkStage": "rag", "chunks": rag_chunks})
 
-    parse_quality = dict(parsed.raw.get("movoParseQuality") or {})
-    if office_image_quality := parsed.raw.get("movoOfficeImageOcr"):
+    parse_quality = dict(parsed.raw.get("utechParseQuality") or {})
+    if office_image_quality := parsed.raw.get("utechOfficeImageOcr"):
         parse_quality["officeEmbeddedImages"] = office_image_quality
     result = {
         "markdownKey": markdown_key,
@@ -149,7 +149,7 @@ def parse_document(path: Path, filename: str) -> ParsedDocument:
             from app.services.pdf_text_recovery import supplement_pdf_chunks
 
             raw_chunks, quality = supplement_pdf_chunks(path, raw_chunks)
-            raw["movoParseQuality"] = quality
+            raw["utechParseQuality"] = quality
             if quality.get("reviewPages"):
                 logger.warning("PDF pages remain unreadable after recovery: %s", quality["reviewPages"])
             markdown = "\n\n".join([markdown, *[item["text"] for item in raw_chunks if item.get("metadata", {}).get("sourceKind") == "native_text_recovery"]]).strip()

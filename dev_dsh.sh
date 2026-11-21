@@ -95,7 +95,7 @@ if [ -z "$PNPM_BIN" ]; then
     exit 1
 fi
 
-if [ ! -d "$HOST_DIR/node_modules" ]; then
+if [ ! -d "$HOST_DIR/node_modules" ] || [ "$HOST_DIR/pnpm-lock.yaml" -nt "$HOST_DIR/node_modules" ]; then
     echo "Installing pinned DSH Runtime Host dependencies..."
     cd "$HOST_DIR"
     PATH="$(dirname "$NODE_BIN"):$PATH" "$PNPM_BIN" install --frozen-lockfile

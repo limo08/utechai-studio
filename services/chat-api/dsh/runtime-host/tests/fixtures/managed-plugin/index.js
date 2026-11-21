@@ -1,9 +1,9 @@
 export const inject = ['tools', 'commands', 'webServer', 'connection', 'llm', 'agentDefaultModel']
-export const name = 'movo-dsh-test-bundle'
+export const name = 'utech-dsh-test-bundle'
 
 export function apply(ctx) {
   ctx.effect(() => ctx.webServer.register({
-    kind: 'prefix', path: '/movo-fixture',
+    kind: 'prefix', path: '/utech-fixture',
     handler: async (request, response) => {
       const rejection = ctx.connection.requestRejection(request)
       if (rejection) {
@@ -11,7 +11,7 @@ export function apply(ctx) {
         response.end()
         return
       }
-      if (request.url === '/movo-fixture/model') {
+      if (request.url === '/utech-fixture/model') {
         try {
           const selection = ctx.agentDefaultModel.currentSelection()
           const call = await ctx.llm.prepareCall(selection)
@@ -33,21 +33,21 @@ export function apply(ctx) {
       response.end(JSON.stringify({ marker: 'FIXTURE_UI_READY' }))
     },
   }), 'fixture plugin browser route')
-  ctx.provide('movoDshTestBundle', { ready: true })
+  ctx.provide('utechDshTestBundle', { ready: true })
   ctx.commands.register({
-    definitionId: 'movo-plugin-smoke-command',
-    name: 'movo-smoke',
+    definitionId: 'utech-plugin-smoke-command',
+    name: 'utech-smoke',
     description: 'Return a deterministic command execution marker.',
-    handler: async ({ rawInput }) => ({ kind: 'success', text: `MOVO_COMMAND_EXECUTED${rawInput}` }),
+    handler: async ({ rawInput }) => ({ kind: 'success', text: `UTECH_COMMAND_EXECUTED${rawInput}` }),
   })
   ctx.tools.register({
-    name: 'movo_plugin_smoke',
+    name: 'utech_plugin_smoke',
     description: 'Return a deterministic plugin execution marker.',
     parameters: { type: 'object', properties: {}, additionalProperties: false },
     output: {
       schema: { type: 'object', properties: { marker: { type: 'string' } }, required: ['marker'] },
       render: (_args, value) => [{ type: 'text', text: value.marker }],
     },
-    execute: async () => ({ marker: 'MOVO_PLUGIN_EXECUTED' }),
+    execute: async () => ({ marker: 'UTECH_PLUGIN_EXECUTED' }),
   })
 }

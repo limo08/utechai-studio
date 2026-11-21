@@ -1,6 +1,6 @@
 ---
 name: skill-network-probe
-description: Check curl and SSH availability inside the MOVo Skill sandbox and optionally probe network destinations.
+description: Check curl and SSH availability inside the UTECH Skill sandbox and optionally probe network destinations.
 version: 1.0.1
 ---
 
@@ -24,4 +24,4 @@ SSH_TARGET='user@host.example' SSH_PORT=22 sh scripts/probe.sh
 
 The SSH test may report authentication failure even when the network path and SSH handshake work. Do not claim that an authentication failure proves a network failure. Never ask for or print passwords or private keys.
 
-The included `apt-packages.txt` marker triggers MOVo's separate Skill environment preparation. It requests no extra packages, so the probe checks whether `curl` and `ssh` were inherited from the sandbox base image.
+The included `apt-packages.txt` marker triggers UTECH's separate Skill environment preparation. It requests no extra packages, so the probe checks whether `curl` and `ssh` were inherited from the sandbox base image.
