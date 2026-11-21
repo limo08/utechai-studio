@@ -1,3 +1,9 @@
+import { executePluginInvocation } from './deferred-plugin-execution.mjs'
+import { registerDeferredSkillResources } from './deferred-skill-resources.mjs'
+import { registerDeferredTools } from './deferred-plugin-tools.mjs'
+import { registerDeferredSkills } from './deferred-plugin-skills.mjs'
+import { buildForkSeed } from '@deepseek-ai/dsh-session/fork'
+import { requireEnterprisePreset, usesEnterpriseHost } from './runtime-placement.mjs'
 import { join, resolve } from 'node:path'
 import { chmod, mkdir } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
@@ -42,6 +48,7 @@ import { SkillInvocationTracker } from './skill-invocation-tracker.mjs'
 import { registerSkillResourceTool } from './skill-resource-tool.mjs'
 import { validConversationSpaceKey } from './personal-space.mjs'
 import { resolvePluginCommand, requireCurrentCommand } from './plugin-command-selection.mjs'
+import { installIsolatedExecutionAdmission } from './isolated-execution-admission.mjs'
 import { NativePluginWeb } from './native-plugin-web.mjs'
 import { migrateLegacyHostStorage } from './plugin-user-home.mjs'
 
@@ -51,6 +58,10 @@ export class KernelRuntime {
   #journal = new EventJournal()
   #liveAssistantStream = new LiveAssistantStream(this.#journal)
   #plugins
+  #deferredResourceDispose
+  #deferredSkillDispose
+  #deferredToolDispose
+  #invokeDeferredTool
   #managedPlugins
   #modelAdapter
   #modelAdapterDispose
@@ -70,8 +81,10 @@ export class KernelRuntime {
   #skillResourceToolDispose
   #skillInvocations
   #nativePluginWeb
+  #isolationAdmissionDispose
 
-  constructor({ runtimeId, isolationKey, profileVersion, storageRoot, modelProfile }) {
+  constructor({ runtimeId, isolationKey, profileVersion, storageRoot, modelProfile, invokeDeferredTool }) {
+    this.#invokeDeferredTool = invokeDeferredTool
     this.runtimeId = runtimeId
     this.isolationKey = isolationKey
     this.profileVersion = profileVersion
@@ -101,6 +114,10 @@ export class KernelRuntime {
         plugins: this.#composition.availablePlugins,
       })
     }
+    this.#isolationAdmissionDispose = installIsolatedExecutionAdmission(ctx, {
+      bridgeTools: this.modelProfile?.toolProfile?.tools?.filter(tool =>
+        !this.modelProfile?.toolProfile?.nativeReplacements?.includes(tool.name)).map(tool => tool.name) ?? [],
+    })
     this.#ctx = ctx
     this.#nativePluginWeb = new NativePluginWeb(ctx, this.modelProfile?.plugins)
     this.#managedPlugins = new ManagedPluginBridge(ctx)
@@ -149,6 +166,15 @@ export class KernelRuntime {
         profileVersion: this.profileVersion,
       }, { skillInvocations: this.#skillInvocations })
     }
+    const invokeDeferred = this.#invokeDeferredTool && ((plugin, name, args, exec) =>
+      this.#invokeDeferredTool(plugin, name, args, {
+        signal: exec.signal, operation: exec.operation,
+        context: this.deferredInvocationContext(exec.agent),
+        modelProfile: this.modelProfile,
+      }))
+    this.#deferredSkillDispose = registerDeferredSkills(ctx, this.modelProfile?.deferredPlugins, invokeDeferred)
+    this.#deferredResourceDispose = registerDeferredSkillResources(ctx, this.modelProfile?.deferredPlugins, invokeDeferred)
+    this.#deferredToolDispose = registerDeferredTools(ctx, this.modelProfile?.deferredPlugins, invokeDeferred)
     this.#sessionComposer = new OfficialSessionComposer(ctx, {
       agentOptions: this.#agentOptions(),
       enterpriseTools: enterpriseToolNames(this.modelProfile),
@@ -190,7 +216,9 @@ export class KernelRuntime {
     this.#assertStarted()
     if (this.#handles.has(sessionId)) throw new Error(`session already live: ${sessionId}`)
     if (cwd !== undefined && workspaceId !== undefined) throw new Error('session cannot specify both cwd and workspaceId')
-    if (personalConversationKey && process.env.UTECH_PERSONAL_SPACE_ROOT && workspaceId === undefined) {
+    if (usesEnterpriseHost(this.modelProfile)) {
+      requireEnterprisePreset(presetId, workspaceId, cwd)
+    } else if (personalConversationKey && process.env.UTECH_PERSONAL_SPACE_ROOT && workspaceId === undefined) {
       if (!validConversationSpaceKey(personalConversationKey)) throw new Error('invalid personal conversation key')
       cwd = join(process.env.UTECH_PERSONAL_SPACE_ROOT, 'conversations', personalConversationKey)
       await mkdir(cwd, { recursive: true })
@@ -208,6 +236,7 @@ export class KernelRuntime {
       meta: {
         ...(workspace === undefined && cwd === undefined ? {} : { cwd: workspace?.path ?? resolve(cwd) }),
         agentPreset: composition.presetId,
+        ...(personalConversationKey ? { personalConversationKey } : {}),
         ...lineage.meta,
       },
       ...lineage.options,
@@ -237,6 +266,19 @@ export class KernelRuntime {
     return structuredClone(liveSessionEvents(agent.session))
   }
 
+  deferredInvocationContext(agent) {
+    const key = agent.session.header.personalConversationKey
+    const events = liveSessionEvents(agent.session).map(event =>
+      event.type === 'working-directory/change' && key
+        ? { ...event, data: { ...event.data, cwd: `/job/home/conversations/${key}` } }
+        : event)
+    return {
+      parentSessionId: agent.id,
+      seed: events.length ? buildForkSeed(events, events.at(-1).seq) : [],
+      personalConversationKey: key,
+    }
+  }
+
   async resumeSession(sessionId, cursorFloor = 0) {
     this.#assertStarted()
     if (!Number.isSafeInteger(cursorFloor) || cursorFloor < 0) throw new TypeError('invalid cursor floor')
@@ -246,6 +288,7 @@ export class KernelRuntime {
       return await this.describeSession(live.agent)
     }
     const persisted = await this.#sessionComposer.persistedIdentity(sessionId)
+    if (usesEnterpriseHost(this.modelProfile)) requireEnterprisePreset(persisted.presetId)
     const composition = await this.#sessionComposer.prepare(persisted.presetId, {
       hasWorkspace: Boolean(persisted.cwd),
     })
@@ -386,6 +429,7 @@ export class KernelRuntime {
   refreshModelCredential(credential) {
     if (this.#modelAdapter === undefined) throw new Error('runtime does not use UTECH Model Gateway')
     this.#modelAdapter.updateCredential(credential)
+    this.modelProfile = Object.freeze({ ...this.modelProfile, ...credential })
     this.#skillProvider?.materializer?.updateCredential(credential.accessToken)
     return { refreshed: true }
   }
@@ -393,6 +437,10 @@ export class KernelRuntime {
   refreshToolCredential(credential) {
     if (this.#toolBridge === undefined) throw new Error('runtime does not use UTECH Tool Gateway')
     this.#toolBridge.updateCredential(credential.accessToken)
+    this.modelProfile = Object.freeze({
+      ...this.modelProfile,
+      toolProfile: { ...this.modelProfile.toolProfile, accessToken: credential.accessToken },
+    })
     this.#webSearchProvider?.updateCredential(credential.accessToken)
     return { refreshed: true }
   }
@@ -469,6 +517,11 @@ export class KernelRuntime {
     }
   }
 
+  async callDeferredTool(sessionId, name, args, signal, operation = "tool") {
+    return executePluginInvocation(this.#ctx, this.#requireAgent(sessionId),
+      this.modelProfile?.plugins, name, args, signal, operation)
+  }
+
   async managedSessionCapabilities(sessionId) {
     return await sessionPluginCapabilities(this.#ctx, this.#requireAgent(sessionId))
   }
@@ -486,6 +539,9 @@ export class KernelRuntime {
   }
 
   async dispose() {
+    this.#deferredToolDispose?.()
+    this.#deferredSkillDispose?.()
+    this.#deferredResourceDispose?.()
     for (const [sessionId, handle] of [...this.#handles.entries()]) {
       this.#handles.delete(sessionId)
       handle.agent.cancel({ kind: 'disposed' })
@@ -495,6 +551,7 @@ export class KernelRuntime {
     this.#modelAdapterDispose?.()
     this.#desktopApprovals?.dispose()
     this.#userQuestions?.dispose()
+    this.#isolationAdmissionDispose?.()
     this.#toolBridge?.dispose()
     this.#webSearchDispose?.()
     this.#skillResourceToolDispose?.()

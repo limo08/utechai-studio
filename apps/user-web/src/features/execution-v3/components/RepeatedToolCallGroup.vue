@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { ExecutionItemV3 } from '../domain/model'
-import { groupToolCapability, toolActionLabelKey, toolCallSummary, toolName } from '../domain/repeatedToolCalls'
+import { commandStatusLabelKey, groupToolCapability, toolActionLabelKey, toolCallSummary, toolName } from '../domain/repeatedToolCalls'
 import { t } from '../../../composables/i18n'
 import { localizedInternalToolLabel } from '../domain/internalToolLabels'
 import type { ExecutionStateV3 } from '../domain/model'
@@ -15,9 +15,14 @@ const showsProgress = computed(() => isRunning.value)
 const activeTool = computed(() => [...props.items].reverse().find(item => item.status === 'running'))
 const groupIconCategory = computed(() => groupToolCapability(props.items))
 const localizedToolName = (item: ExecutionItemV3) => localizedInternalToolLabel(item.payload?.name, toolName(item))
-const label = computed(() => activeTool.value
-  ? t('execution.v3.tool_group_running', { name: localizedToolName(activeTool.value) })
-  : showsProgress.value ? t('execution.v3.tool_group_waiting') : t(groupIconCategory.value))
+const label = computed(() => {
+  if (!activeTool.value) return showsProgress.value ? t('execution.v3.tool_group_waiting') : t(groupIconCategory.value)
+  const summary = toolCallSummary(activeTool.value)
+  if (summary && toolActionLabelKey(activeTool.value) === 'execution.v3.activity.run_commands') {
+    return t('execution.v3.command_group_running', { summary })
+  }
+  return t('execution.v3.tool_group_running', { name: localizedToolName(activeTool.value) })
+})
 
 function syncExpanded(event: Event) {
   expanded.value = Boolean((event.currentTarget as HTMLDetailsElement).open)
@@ -34,7 +39,7 @@ function syncExpanded(event: Event) {
     <ol>
       <li v-for="item in items" :key="item.id" :class="`status-${item.status}`">
         <ActivityIcon :category="toolActionLabelKey(item)" kind="tool" />
-        <span class="tool-call-name">{{ localizedToolName(item) }}</span>
+        <span class="tool-call-name">{{ commandStatusLabelKey(item) ? t(commandStatusLabelKey(item)!) : localizedToolName(item) }}</span>
         <span class="tool-call-summary">{{ toolCallSummary(item) || t(item.status === 'running' ? 'execution.v3.processing' : 'execution.v3.tool_call_completed') }}</span>
         <ToolErrorDetails v-if="item.status === 'failed' && item.payload?.error" :error="String(item.payload.error)" />
       </li>
@@ -59,17 +64,14 @@ function syncExpanded(event: Event) {
   animation:repeated-tool-sheen 1.7s linear infinite;
 }
 .repeated-tool-group ol { display:flex; flex-direction:column; gap:2px; margin:3px 0 6px 28px; padding:2px 0 2px 12px; border-left:1px solid #e2e8f0; color:#64748b; font-size:12px; line-height:18px; }
-.repeated-tool-group li { display:grid; grid-template-columns:18px minmax(96px,220px) minmax(0,1fr) 24px; align-items:center; column-gap:7px; min-height:26px; }
+.repeated-tool-group li { display:flex; flex-wrap:wrap; align-items:center; gap:0 7px; min-height:26px; }
 .repeated-tool-label { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.tool-call-name { min-width:0; overflow:hidden; color:#475569; font-weight:500; text-overflow:ellipsis; white-space:nowrap; }
-.tool-call-summary { min-width:0; overflow:hidden; color:#94a3b8; text-overflow:ellipsis; white-space:nowrap; }
-.repeated-tool-group li :deep(.tool-error-details[open]) { grid-column: 2 / -1; width: 100%; }
+.tool-call-name { flex:none; color:#475569; font-weight:500; white-space:nowrap; }
+.tool-call-summary { min-width:0; flex:1 1 auto; overflow:hidden; color:#94a3b8; text-overflow:ellipsis; white-space:nowrap; }
+.repeated-tool-group li :deep(.tool-error-details[open]) { width:100%; margin-left:25px; }
 @keyframes repeated-tool-sheen { from { background-position:100% 0; } to { background-position:-140% 0; } }
 @media (max-width:640px) {
-  .repeated-tool-group li { grid-template-columns:18px minmax(0,1fr) 24px; row-gap:1px; }
-  .tool-call-summary { grid-column:2; }
-  .repeated-tool-group li :deep(.tool-error-details) { grid-column:3; grid-row:1; }
-  .repeated-tool-group li :deep(.tool-error-details[open]) { grid-column:2 / -1; grid-row:auto; }
+  .repeated-tool-group li { gap:1px 7px; }
 }
 @media (prefers-reduced-motion: reduce) { .repeated-tool-chevron { transition:none; } .repeated-tool-group summary.running .repeated-tool-label { color:#2563eb; background:none; animation:none; } }
 </style>

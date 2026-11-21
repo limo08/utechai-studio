@@ -277,6 +277,7 @@ services:
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
     security_opt: ["no-new-privileges:true"]
     tmpfs:
       - /tmp:size=64m
@@ -288,7 +289,9 @@ services:
       UTECH_SANDBOX_SCRIPT_IMAGE: ${UTECH_SANDBOX_SCRIPT_IMAGE:-${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-sandbox-script:${UTECH_VERSION:-latest}}
       UTECH_SANDBOX_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME:-utech}
       UTECH_SANDBOX_MAX_CONCURRENT: ${UTECH_SANDBOX_MAX_CONCURRENT:-2}
+      UTECH_SANDBOX_PLUGIN_IDLE_SECONDS: ${UTECH_SANDBOX_PLUGIN_IDLE_SECONDS:-900}
       UTECH_SANDBOX_MAX_PENDING: ${UTECH_SANDBOX_MAX_PENDING:-8}
+      UTECH_SANDBOX_MAX_TASKS: ${UTECH_SANDBOX_MAX_TASKS:-10}
       UTECH_SANDBOX_RUNTIME_IMAGE: ${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-dsh-runtime-host:${UTECH_VERSION:-latest}
       UTECH_SANDBOX_RUNTIME_VOLUME: ${UTECH_VOLUME_PREFIX:-utech}_dsh-runtime-data
       UTECH_SANDBOX_RUNTIME_ROOT: /runtime-data
@@ -452,11 +455,14 @@ services:
     image: ${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-gateway:${UTECH_VERSION:-latest}
     pull_policy: ${UTECH_PULL_POLICY:-missing}
     restart: unless-stopped
+    environment:
+      UTECH_PLUGIN_UI_PORT: ${UTECH_PLUGIN_UI_PORT:-3100}
+      NGINX_ENVSUBST_FILTER: "^UTECH_PLUGIN_UI_PORT$$"
     ports:
       - "${UTECH_PORT:-${ASKAI_PORT:-3000}}:80"
       - "${UTECH_PLUGIN_UI_PORT:-3100}:81"
     volumes:
-      - ./deploy/docker/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./deploy/docker/nginx.conf:/etc/nginx/templates/default.conf.template:ro
     depends_on:
       chat-api:
         condition: service_healthy

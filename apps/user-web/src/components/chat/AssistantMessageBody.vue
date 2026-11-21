@@ -3,16 +3,17 @@ import { computed } from 'vue'
 import ExecutionViewV3 from '../../features/execution-v3/components/ExecutionViewV3.vue'
 import ArtifactList from '../execution/ArtifactList.vue'
 import AssistantMarkdown from './AssistantMarkdown.vue'
+import AssistantMessageActions from './AssistantMessageActions.vue'
 import CodeTaskChangeCard from '../code/CodeTaskChangeCard.vue'
 import LocalBrowserInterventionPrompt from '../execution/LocalBrowserInterventionPrompt.vue'
 import { ensureMessageExecutionV3 } from '../../features/execution-v3/stores/messageExecution'
 import { visibleAnswerArtifacts } from '../../features/execution-v3/domain/artifactVisibility'
 import { withoutCodeChangeArtifacts } from './codeChangeArtifacts'
-import { normalizeAssistantContent } from '../../utils/assistantMarkdown'
 import type { ArtifactItem } from '../../features/execution-v3/domain/delivery'
 import type { DshCodeSession, DshTaskChangeSet } from '../../platform/types'
 import type { Locale } from '../../locales/messages'
 import type { ChatMessage } from './chatMessage'
+import type { QuotaNotice } from '../../composables/useQuotaNotice'
 import type { BrowserAssistanceHandoff } from '../../composables/browser/useBrowserWorkspace'
 
 const props = defineProps<{
@@ -21,6 +22,7 @@ const props = defineProps<{
   connectionLostAt?: number
   codeSession?: DshCodeSession | null
   locale: Locale
+  quotaNotice?: QuotaNotice
   evidenceVisible: boolean
   evidenceLabel: string
   intervention?: {
@@ -63,12 +65,6 @@ const artifactPaths = computed(() => {
   return references
 })
 
-function isPlainAssistantText(content: string): boolean {
-  const trimmed = content?.trim() || ''
-  if (!trimmed) return true
-  const markers = ['#', '>', '*', '_', '`', '[', ']', '(', ')', '/', '\\']
-  return !markers.some(token => trimmed.includes(token)) && !trimmed.includes('```')
-}
 </script>
 
 <template>
@@ -77,6 +73,7 @@ function isPlainAssistantText(content: string): boolean {
       :store="store"
       :live="live"
       :connection-lost-at="connectionLostAt"
+      :quota-notice="quotaNotice"
       @resolve-permission="(requestId, decision) => emit('resolve-permission', requestId, decision)"
     />
   </div>
@@ -91,14 +88,8 @@ function isPlainAssistantText(content: string): boolean {
     @skip="emit('complete-intervention')"
     @show-browser="emit('show-browser')"
   />
-  <div
-    v-if="message.content && isPlainAssistantText(message.content)"
-    class="assistant-content text-[14px] text-gray-900 leading-6 whitespace-pre-wrap"
-  >
-    {{ normalizeAssistantContent(message.content) }}
-  </div>
   <AssistantMarkdown
-    v-else-if="message.content"
+    v-if="message.content"
     class="assistant-content"
     :content="message.content"
     :artifact-paths="artifactPaths"
@@ -143,4 +134,5 @@ function isPlainAssistantText(content: string): boolean {
       <span>{{ evidenceLabel }}</span>
     </button>
   </div>
+  <AssistantMessageActions :message="message" :locale="locale" :live="live" />
 </template>

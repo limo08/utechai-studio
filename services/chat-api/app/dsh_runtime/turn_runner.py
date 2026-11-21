@@ -122,7 +122,7 @@ class DshTurnRunner:
         )
         try:
             profile = await self._profiles.get(str(binding["profile_version"]))
-            session_plugins = tuple(dict(item) for item in profile.plugins)
+            session_plugins = tuple(dict(item) for item in (*profile.plugins, *profile.deferred_plugins))
             tool_ui = tool_presentations(profile)
             delivery_guard = AuthoritativeDeliveryGuard(
                 store=self._authoritative_deliveries,

@@ -122,7 +122,10 @@ def test_legacy_profile_export_keeps_original_wire_shape() -> None:
     async def run() -> None:
         compiler = ModelProfileCompiler(FakeCatalog())
         current = await compiler.compile(tenant_id="tenant-a")
-        document = current.model_dump(mode="json", exclude={"agent_name", "content_hash", "profile_version", "plugins", "plugin_versions"})
+        document = current.model_dump(mode="json", exclude={
+            "agent_name", "content_hash", "profile_version", "plugins", "plugin_versions", "runtime_placement",
+            "deferred_plugins",
+        })
         old_hash = compiler.content_hash(document)
         legacy = current.model_copy(update={"content_hash": old_hash, "profile_version": f"rp-{old_hash[:24]}"})
         exported = RuntimeProfileBundle.export(legacy)
@@ -388,3 +391,77 @@ def test_model_gateway_redacts_provider_secrets() -> None:
     message = ModelGatewayService._safe_message(RuntimeError("API key=provider-secret-value rejected"))
     assert "provider-secret-value" not in message
     assert "[REDACTED]" in message
+
+
+def test_on_demand_runtime_profile_is_versioned_and_preserves_legacy_wire_shape(monkeypatch) -> None:
+    async def run() -> None:
+        compiler = ModelProfileCompiler(FakeCatalog())
+        on_demand = False
+
+        async def runtime_policy() -> bool:
+            return on_demand
+
+        monkeypatch.setattr("app.dsh_runtime.profile.compiler.uses_on_demand_runtime", runtime_policy)
+        legacy = await compiler.compile(tenant_id="tenant-a", user_id="alice")
+        assert "runtime_placement" not in json.loads(RuntimeProfileBundle.export(legacy))
+        on_demand = True
+        profile = await compiler.compile(tenant_id="tenant-a", user_id="alice")
+        assert profile.profile_version != legacy.profile_version
+        assert profile.runtime_placement == "enterprise-host"
+        assert RuntimeProfileBundle.load(RuntimeProfileBundle.export(profile)) == profile
+        assert profile.execution_payload() == legacy.execution_payload()
+        store = InMemoryRuntimeProfileStore()
+        await store.publish(profile, actor_id="alice")
+        resolver = RuntimeProfileResolver(
+            store, ModelGatewayTokenService("runtime-placement-test-secret"), gateway_url="http://model-gateway",
+        )
+        payload = await resolver.resolve(profile.profile_version, tenant_id="tenant-a")
+        assert payload["subjectUserId"] == "alice"
+        assert payload["runtimePlacement"] == "enterprise-host"
+
+    asyncio.run(run())
+
+
+def test_all_plugin_combinations_are_deferred_without_package_declarations(monkeypatch):
+    class PluginCatalog:
+        plugins = tuple({
+            "installation_id": str(index), "name": name, "version": "1.0.0",
+            "source_scope": "personal", "spec": name + "@1.0.0",
+            "tool_names": ["lookup", "read"] if index == 1 else [],
+            "deferred_tool_contracts": [],
+            "client_modules": [{"id": name, "conversationView": True}],
+            "skills": [{"name": "review"}], "commands": [{"name": "inspect"}],
+        } for index, name in enumerate(("ui", "mixed", "legacy")))
+
+        async def list_enabled(self, tenant_id, user_id):
+            return self.plugins
+
+    enabled = True
+
+    async def policy():
+        return enabled
+
+    async def run():
+        nonlocal enabled
+        monkeypatch.setattr("app.dsh_runtime.profile.compiler.uses_on_demand_runtime", policy)
+        compiler = ModelProfileCompiler(FakeCatalog(), plugin_catalog=PluginCatalog())
+        scope = {"tenant_id": "tenant-a", "user_id": "alice"}
+        lazy = await compiler.compile(**scope, conversation=True)
+        assert lazy.plugins == ()
+        assert len(lazy.deferred_plugins) == 3
+        assert lazy.runtime_placement == "enterprise-host"
+        assert RuntimeProfileBundle.load(RuntimeProfileBundle.export(lazy)) == lazy
+        selected = await compiler.compile(**scope, selected_plugin_id="1")
+        assert len(selected.plugins) == 1
+        assert selected.plugins[0]["name"] == "mixed"
+        assert selected.deferred_plugins == ()
+        assert selected.runtime_placement == "legacy"
+        with pytest.raises(PermissionError):
+            await compiler.compile(**scope, selected_plugin_id="denied")
+        enabled = False
+        forced = await compiler.compile(**scope, conversation=True)
+        assert len(forced.plugins) == 3
+        assert forced.deferred_plugins == ()
+        assert forced.runtime_placement == "legacy"
+
+    asyncio.run(run())

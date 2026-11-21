@@ -1,3 +1,5 @@
+import { codeHistoryMessages } from './codeHistoryMessages'
+import { approvalPromptMessages } from './approvalPromptMessages'
 import { scriptAttemptMessages } from './scriptAttemptMessages'
 import { knowledgeMentionMessages } from './knowledgeMentionMessages'
 import { additionalMessages } from './additionalMessages';
@@ -228,6 +230,10 @@ export const messages = {
   'execution.v3.activity.call_tools': { zh: '调用工具', en: 'Used tools' },
   'execution.v3.tool_call_named': { zh: '调用 {name} 工具', en: 'Called {name} tool' },
   'execution.v3.tool_group_running': { zh: '正在执行 {name}', en: 'Running {name}' },
+  'execution.v3.command_group_running': { zh: '正在执行：{summary}', en: 'Running: {summary}' },
+  'execution.v3.command_running': { zh: '正在运行', en: 'Running' },
+  'execution.v3.command_completed': { zh: '已运行', en: 'Ran' },
+  'execution.v3.command_failed': { zh: '运行失败', en: 'Failed' },
   'execution.v3.tool_group_waiting': { zh: '正在执行工具', en: 'Running tools' },
   'execution.v3.tool_group_completed': { zh: '执行工具', en: 'Tool activity' },
   'execution.v3.skill_selected_personal': { zh: '已选择个人 Skill：{name}', en: 'Selected personal Skill: {name}' },
@@ -240,6 +246,14 @@ export const messages = {
   'execution.v3.blocked': { zh: '等待你的操作', en: 'Waiting for your input' },
   'execution.v3.cancelled': { zh: '已停止', en: 'Stopped' },
   'execution.v3.failed': { zh: '任务未正常完成', en: 'The task did not complete' },
+  'chat.quota.enterprise_title': { zh: '\u4f01\u4e1a\u989d\u5ea6\u5df2\u7528\u5c3d', en: 'Enterprise allocation exhausted' },
+  'chat.quota.enterprise_action': { zh: '\u8bf7\u8054\u7cfb\u4f01\u4e1a\u7ba1\u7406\u5458\u8c03\u6574\u989d\u5ea6\u540e\u53d1\u9001\u3002', en: 'Contact your enterprise administrator to adjust the allocation before sending.' },
+  'chat.quota.enterprise_running': { zh: '\u4f01\u4e1a\u989d\u5ea6\u5df2\u7528\u5c3d\uff0c\u5f53\u524d\u4efb\u52a1\u53ef\u80fd\u65e0\u6cd5\u7ee7\u7eed\u3002\u8bf7\u8054\u7cfb\u4f01\u4e1a\u7ba1\u7406\u5458\u3002', en: 'The enterprise allocation is exhausted. This task may stop. Contact your enterprise administrator.' },
+  'chat.quota.enterprise_interrupted': { zh: '\u672c\u6b21\u4efb\u52a1\u5df2\u505c\u6b62\u3002\u8bf7\u8054\u7cfb\u4f01\u4e1a\u7ba1\u7406\u5458\u8c03\u6574\u989d\u5ea6\u540e\u7ee7\u7eed\u3002', en: 'This task stopped. Contact your enterprise administrator to adjust the allocation before continuing.' },
+  'chat.quota.personal_title': { zh: '\u4e2a\u4eba\u989d\u5ea6\u5df2\u7528\u5c3d', en: 'Personal allocation exhausted' },
+  'chat.quota.personal_action': { zh: '\u8bf7\u5347\u7ea7\u6216\u5207\u6362\u5230\u6709\u53ef\u7528\u989d\u5ea6\u7684\u7a7a\u95f4\u540e\u53d1\u9001\u3002', en: 'Upgrade or switch to a space with available balance before sending.' },
+  'chat.quota.personal_running': { zh: '\u4e2a\u4eba\u989d\u5ea6\u5df2\u7528\u5c3d\uff0c\u5f53\u524d\u4efb\u52a1\u53ef\u80fd\u65e0\u6cd5\u7ee7\u7eed\u3002', en: 'The personal allocation is exhausted. This task may stop.' },
+  'chat.quota.personal_interrupted': { zh: '\u672c\u6b21\u4efb\u52a1\u5df2\u505c\u6b62\u3002\u8bf7\u5347\u7ea7\u6216\u5207\u6362\u5230\u6709\u53ef\u7528\u989d\u5ea6\u7684\u7a7a\u95f4\u540e\u7ee7\u7eed\u3002', en: 'This task stopped. Upgrade or switch to a space with available balance before continuing.' },
   'execution.v3.connection_lost': { zh: '与服务端连接断开，任务状态待确认', en: 'Connection to the server lost. Task status is unconfirmed.' },
   'execution.v3.failed_network': { zh: '无法连接模型服务，请检查企业服务地址或网络连接', en: 'Could not reach the model service. Check the enterprise service address or network connection.' },
   'execution.v3.failed_session_missing': { zh: '历史会话的运行环境数据已丢失，本次任务未完成。历史消息仍可查看；重新发送后会建立新运行环境，模型可能需要你补充先前上下文。', en: 'The runtime data for this conversation is missing, so this task did not complete. Your messages remain available. Sending again starts a new runtime, and you may need to restate earlier context.' },
@@ -1440,6 +1454,8 @@ export const messages = {
   'code.history_read_only.local_detail': { zh: '该会话绑定到创建它的 UTECH Desktop 与本地项目。请在绑定的桌面端继续执行；Web 不会访问本地文件或命令。', en: 'This task is bound to its UTECH Desktop and local project. Continue on the bound desktop; Web never accesses local files or commands.' },
   'code.history_read_only.missing_folder_detail': { zh: '这台电脑没有原项目目录。历史记录可以查看；如需继续开发，请在本机选择目录，开始一个新会话。', en: 'The original project folder is unavailable on this device. You can read the history; choose a local folder to start a new task.' },
   'code.history_read_only.start_local': { zh: '选择本机目录，开始新会话', en: 'Choose a local folder for a new task' },
+  ...codeHistoryMessages,
+  ...approvalPromptMessages,
   ...pluginEnvironmentMessages,
   ...conversationPluginMessages,
 } as const
