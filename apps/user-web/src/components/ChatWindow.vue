@@ -15,6 +15,7 @@ import UserMessageContent from './chat/UserMessageContent.vue'
 import AssistantMessageBody from './chat/AssistantMessageBody.vue'
 import ChatTurnInterruptions from './chat/ChatTurnInterruptions.vue'
 import AssistantImagePreview from './chat/AssistantImagePreview.vue'
+import { imageEditingContext, type ImageEditingContext } from './chat/imageEditingContext'
 import type { DocumentInfo, PendingDocument } from './chat/types'
 import { useDocumentEditors } from './chat/useDocumentEditors'
 import { useChatFilePreview } from './chat/useChatFilePreview'
@@ -40,6 +41,7 @@ import type { AgentPolicySnapshot } from '../api/auth'
 import { useMessageAuthors } from './chat/useMessageAuthors'
 import { useEvidenceViewer } from './chat/useEvidenceViewer'
 import { useStickyChatScroll } from './chat/useStickyChatScroll'
+import ChatTurnNavigation from './chat/ChatTurnNavigation.vue'
 import type { ChatMessage } from './chat/chatMessage'
 import { useChatWindowLifecycle } from './chat/useChatWindowLifecycle'
 import { useChatMessageProjection } from './chat/useChatMessageProjection'
@@ -213,6 +215,7 @@ const { isOwnMessage, authorLabel, sharedAuthorName, sharedAuthorAvatar, foreign
 })
 
 const imagePreviewOpen = ref(false)
+const imagePreviewEditContext = ref<ImageEditingContext>()
 const imagePreviewSrc = ref('')
 const imagePreviewAlt = ref('preview')
 const isLoading = ref(false)
@@ -303,7 +306,7 @@ const {
   showScrollButton, stickyState, stickyAssistantMsgId,
   stickyNeedsInitialAlign, markUserScrollIntent, recomputeStickyTurnMinHeight,
   stickyLog, activateStickyForLatestRunningTurn, setMsgRef, handleScroll,
-  alignStickyAnchorWithRetry, assistantTurnStyle, scrollToBottom,
+  alignStickyAnchorWithRetry, assistantTurnStyle, scrollToBottom, scrollToTurn,
   startLayoutObserver, stopLayoutObserver, resetMessageRefs,
 } = useStickyChatScroll({
   messages, displayMessages, isLoading, messagesContainer, composerContainer,
@@ -360,8 +363,9 @@ const {
   confirmPresentationPreview, openHtmlPreview, openFilePreview: openDocumentPreview,
 })
 
-function openImagePreview(src?: string, alt?: string) {
+function openImagePreview(src?: string, alt?: string, message?: ChatMessage) {
   if (!src) return
+  imagePreviewEditContext.value = imageEditingContext(props.sessionId, message)
   imagePreviewSrc.value = src
   imagePreviewAlt.value = alt || 'preview'
   imagePreviewOpen.value = true
@@ -381,6 +385,8 @@ useChatWindowLifecycle({
   handleShortcutPreferencesUpdated, startLayoutObserver, stopLayoutObserver,
   cancelPromptGuideClose, stickyLog, alignStickyAnchorWithRetry,
   resetBrowserWorkspace, resetMessageRefs, activateStickyForLatestRunningTurn,
+  active: () => props.active !== false,
+  scrollToLatest: () => scrollToBottom('instant'),
 })
 
 
@@ -438,6 +444,7 @@ useChatWindowLifecycle({
       </div>
     </Transition>
     <!-- Messages Area -->
+    <div class="relative flex min-h-0 flex-1">
     <div
       ref="messagesContainer"
       @scroll="handleScroll"
@@ -451,13 +458,15 @@ useChatWindowLifecycle({
 
             <div 
               v-else
-              class="flex flex-col pb-[85vh] text-sm md:text-base space-y-6 p-4 md:p-6 max-w-4xl mx-auto w-full"
+              class="flex flex-col text-sm md:text-base space-y-6 p-4 md:p-6 ps-12 max-w-4xl mx-auto w-full"
+              :class="stickyState === 'LOCKED' ? 'pb-[85vh]' : 'pb-6'"
               @wheel.passive="markUserScrollIntent"
               @touchstart.passive="markUserScrollIntent"
             >
         <div 
           v-for="(msg, idx) in displayMessages" 
           :key="msg._id || idx"
+          :data-chat-turn-index="msg.role === 'user' && !msg.question_answer ? idx : undefined"
         >
           <div
             :ref="(el) => setMsgRef(el, msg._id || '')" 
@@ -476,6 +485,7 @@ useChatWindowLifecycle({
             <AssistantMessageBody
               v-if="msg.role === 'assistant'"
               :message="msg"
+              :session-id="props.sessionId"
               :live="isAssistantGenerating(idx, msg)"
               :connection-lost-at="msg._connectionLostAt"
               :code-session="props.codeSession"
@@ -489,7 +499,7 @@ useChatWindowLifecycle({
               @show-browser="openBrowserForIntervention"
               @download-artifact-path="path => downloadMessageArtifact(msg, path)"
               @open-file="path => emit('open-code-file', path)"
-              @image-preview="({ src, alt }) => openImagePreview(src, alt)"
+              @image-preview="({ src, alt }) => openImagePreview(src, alt, msg)"
               @review-code-changes="(changes, path) => emit('review-code-changes', changes, path)"
               @changes-undone="changes => { msg._codeChanges = changes; emit('code-workspace-change') }"
               @artifact-open="artifact => onArtifactOpen(artifact, msg, idx)"
@@ -509,7 +519,7 @@ useChatWindowLifecycle({
               :author-label="authorLabel(msg)"
               :locale="locale"
               :session-id="props.sessionId"
-              @image-preview="openImagePreview"
+              @image-preview="(src, alt) => openImagePreview(src, alt, msg)"
               @document-preview="openDocumentPreview"
               @schedule="emit('schedule-message', $event)"
             />
@@ -517,6 +527,8 @@ useChatWindowLifecycle({
         </div>
         </div>
       </div>
+    </div>
+    <ChatTurnNavigation :messages="displayMessages" :container="messagesContainer" :session-id="props.sessionId" :user-id="props.userId" :main-id="props.mainId" @jump="scrollToTurn" />
     </div>
 
     <!-- Scroll Down Button -->
@@ -530,7 +542,7 @@ useChatWindowLifecycle({
     >
       <button 
         v-if="showScrollButton"
-        @click="scrollToBottom"
+        @click="scrollToBottom()"
         class="absolute bottom-32 left-1/2 transform -translate-x-1/2 bg-white border border-gray-200 shadow-md rounded-full w-8 h-8 flex items-center justify-center hover:bg-gray-50 z-20 cursor-pointer text-gray-500 hover:text-gray-700 transition-colors"
       >
         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><polyline points="19 12 12 19 5 12"></polyline></svg>
@@ -567,6 +579,7 @@ useChatWindowLifecycle({
       <ChatComposer
         v-else
         ref="composerRef"
+        :session-id="props.sessionId"
         :active="props.active"
         :running="isLoading"
         :blocked="Boolean(props.foreignRun || props.foreignRunFinished || props.serverRunUnattached)"
@@ -694,6 +707,7 @@ useChatWindowLifecycle({
     v-if="imagePreviewOpen"
     :src="imagePreviewSrc"
     :alt="imagePreviewAlt"
+    :edit-context="imagePreviewEditContext"
     @close="closeImagePreview"
   />
 

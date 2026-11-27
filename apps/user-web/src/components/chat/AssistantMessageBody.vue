@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, provide } from 'vue'
+import { imageEditingKey, imageEditingContext } from './imageEditingContext'
 import ExecutionViewV3 from '../../features/execution-v3/components/ExecutionViewV3.vue'
 import ArtifactList from '../execution/ArtifactList.vue'
 import AssistantMarkdown from './AssistantMarkdown.vue'
@@ -9,6 +10,7 @@ import LocalBrowserInterventionPrompt from '../execution/LocalBrowserInterventio
 import { ensureMessageExecutionV3 } from '../../features/execution-v3/stores/messageExecution'
 import { visibleAnswerArtifacts } from '../../features/execution-v3/domain/artifactVisibility'
 import { withoutCodeChangeArtifacts } from './codeChangeArtifacts'
+import { artifactReferences } from './artifactReferences'
 import type { ArtifactItem } from '../../features/execution-v3/domain/delivery'
 import type { DshCodeSession, DshTaskChangeSet } from '../../platform/types'
 import type { Locale } from '../../locales/messages'
@@ -18,6 +20,7 @@ import type { BrowserAssistanceHandoff } from '../../composables/browser/useBrow
 
 const props = defineProps<{
   message: ChatMessage
+  sessionId?: string
   live: boolean
   connectionLostAt?: number
   codeSession?: DshCodeSession | null
@@ -50,19 +53,11 @@ const emit = defineEmits<{
 }>()
 
 const store = computed(() => ensureMessageExecutionV3(props.message))
+provide(imageEditingKey, computed(() => imageEditingContext(props.sessionId, props.message)))
 const artifactPaths = computed(() => {
   const state = store.value.state
   const artifacts = withoutCodeChangeArtifacts(visibleAnswerArtifacts(state.artifacts, state.runStatus), props.codeSession ? props.message._codeChanges : undefined)
-  const references: Record<string, string> = {}
-  const names = new Map<string, string | null>()
-  for (const item of artifacts) {
-    const key = item.object_path || item.id
-    if (!key) continue
-    if (item.object_path) references[item.object_path] = key
-    if (item.filename) names.set(item.filename, names.has(item.filename) ? null : key)
-  }
-  for (const [name, key] of names) if (key) references[name] = key
-  return references
+  return artifactReferences(artifacts)
 })
 
 </script>
@@ -110,6 +105,7 @@ const artifactPaths = computed(() => {
   <div class="mt-3">
     <ArtifactList
       :store="store"
+      :content="message.content"
       :code-changes="codeSession ? message._codeChanges : undefined"
       @open="emit('artifact-open', $event)"
       @edit="emit('artifact-edit', $event)"

@@ -1,5 +1,16 @@
 /** Labels that previously had no catalog entry. */
 export const additionalMessages = {
+  "models.imageEditFormat": { "zh-CN": "\u56fe\u7247\u7f16\u8f91\u8bf7\u6c42\u683c\u5f0f", "en-US": "Image edit request format" },
+  "models.imageEditAuto": { "zh-CN": "\u9ed8\u8ba4\uff08\u6309\u63a5\u53e3\u7c7b\u578b\uff09", "en-US": "Default (by API type)" },
+  "models.imageEditPath": { "zh-CN": "\u56fe\u7247\u7f16\u8f91\u8bf7\u6c42\u8def\u5f84", "en-US": "Image edit request path" },
+  "models.imageEditField": { "zh-CN": "\u7f16\u8f91\u539f\u56fe\u5b57\u6bb5\u540d", "en-US": "Source image field" },
+  'models.contextCapacity': { 'zh-CN': '\u4e0a\u4e0b\u6587\u957f\u5ea6', 'en-US': 'Context length' },
+  'toolOutput.importTitle': { 'zh-CN': '\u4ece JSON \u6837\u4f8b\u5bfc\u5165', 'en-US': 'Import JSON sample' },
+  'toolOutput.sampleLabel': { 'zh-CN': '\u7c98\u8d34\u5b8c\u6574\u7684\u63a5\u53e3\u54cd\u5e94 JSON', 'en-US': 'Paste the full JSON response' },
+  'toolOutput.importFields': { 'zh-CN': '\u751f\u6210\u5b57\u6bb5', 'en-US': 'Generate fields' },
+  'toolOutput.invalidSample': { 'zh-CN': '\u8bf7\u8f93\u5165\u6709\u6548\u7684 JSON \u54cd\u5e94\u6837\u4f8b\u3002', 'en-US': 'Enter a valid JSON response sample.' },
+  'toolOutput.decodeField': { 'zh-CN': 'JSON \u5b57\u7b26\u4e32\u5b57\u6bb5\u8def\u5f84\uff08\u53ef\u9009\uff09', 'en-US': 'JSON string field path (optional)' },
+  'toolOutput.decodeHint': { 'zh-CN': '\u4ec5\u586b\u5199\u5b9e\u9645\u8fd4\u56de JSON \u5b57\u7b26\u4e32\u7684\u5b57\u6bb5\uff0c\u4f8b\u5982 data.payload\u3002\u6d4b\u8bd5\u548c\u8c03\u7528\u65f6\u4f1a\u89e3\u6790\u6b64\u5b57\u6bb5\u3002', 'en-US': 'For a field returned as a JSON string, enter its path, such as data.payload. The field is decoded during tests and calls.' },
   'skills.nodeOutput': { 'zh-CN': '节点输出', 'en-US': 'Node output' },
   'models.sessionExpired': { 'zh-CN': '认证已过期，请重新登录', 'en-US': 'Your session has expired. Please sign in again.' },
   'profile.adminInitial': { 'zh-CN': '管', 'en-US': 'A' },

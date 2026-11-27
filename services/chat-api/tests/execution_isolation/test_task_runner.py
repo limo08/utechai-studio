@@ -33,6 +33,20 @@ def test_isolated_runner_reuses_workspace_and_accepts_one_argument(tmp_path: Pat
     assert json.loads(second.stdout)["value"] == "kept"
 
 
+def test_read_only_output_error_preserves_destination_and_explains_recovery(tmp_path: Path) -> None:
+    completed = _run(tmp_path, (
+        "import errno\n"
+        "import os\n"
+        "def run(inputs, context):\n"
+        "    raise OSError(errno.EROFS, os.strerror(errno.EROFS), '/readonly/report.pdf')\n"
+    ), "readonly-output")
+
+    assert completed.returncode != 0
+    assert "[Errno 30]" in completed.stderr
+    assert "/readonly/report.pdf" in completed.stderr
+    assert "context['output_dir']" in completed.stderr
+
+
 def test_ordinary_python_reuses_download_across_call_output_directories(tmp_path: Path) -> None:
     first = _run(tmp_path, compile_script_plugin(
         "import os\nfrom pathlib import Path\n"
@@ -51,6 +65,48 @@ def test_ordinary_python_reuses_download_across_call_output_directories(tmp_path
     assert second_lines[0] == "workbook"
     assert first_lines[0].split()[0] == second_lines[1].split()[0]
     assert first_lines[0].split()[1] != second_lines[1].split()[1]
+
+
+def test_output_variable_and_invented_environment_variable_are_not_equivalent(tmp_path: Path) -> None:
+    completed = _run(tmp_path, compile_script_plugin(
+        "import os\nfrom pathlib import Path\n"
+        "os.environ.pop('OUT_DIR', None)\n"
+        "print(os.environ.get('OUT_DIR') or '/app')\n"
+        "Path(output_dir).joinpath('report.html').write_text('<h1>ready</h1>', encoding='utf-8')\n"
+    ), "directory-contract")
+    assert completed.returncode == 0, completed.stderr
+    result = json.loads(completed.stdout)
+    assert result['data']['stdout'] == ['/app']
+    assert result['artifacts'] == [{'path': 'report.html', 'filename': 'report.html'}]
+    assert (tmp_path / 'calls/directory-contract/out/report.html').read_text() == '<h1>ready</h1>'
+
+
+def test_ordinary_python_preserves_multiline_file_contents(tmp_path: Path) -> None:
+    completed = _run(tmp_path, compile_script_plugin(
+        "from pathlib import Path\n"
+        "value = 'ready'\n"
+        "if value:\n"
+        "    Path('hello.py').write_bytes(b'''def hello():\n"
+        "    return 'ready'\n"
+        "\n"
+        "print(hello())\n"
+        "''')\n"
+        "    Path('settings.yaml').write_text(f'''status:\n"
+        "  value: {value}\n"
+        "''', encoding='utf-8')\n"
+        "    print('generated')\n"
+    ), "multiline")
+
+    assert completed.returncode == 0, completed.stderr
+    out = tmp_path / "calls" / "multiline" / "out"
+    script = out / "hello.py"
+    assert script.read_bytes() == b"def hello():\n    return 'ready'\n\nprint(hello())\n"
+    assert (out / "settings.yaml").read_bytes() == b"status:\n  value: ready\n"
+    executed = subprocess.run([sys.executable, "-I", str(script)], capture_output=True, text=True, check=True)
+    assert executed.stdout == "ready\n"
+    result = json.loads(completed.stdout)
+    assert result["data"]["stdout"] == ["generated"]
+    assert {item["filename"] for item in result["artifacts"]} == {"hello.py", "settings.yaml"}
 
 
 def test_ordinary_python_does_not_deliver_bytecode_cache(tmp_path: Path) -> None:

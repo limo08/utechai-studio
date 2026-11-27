@@ -13,6 +13,7 @@ from app.dsh_runtime.conversation import ConversationRepository
 from app.execution_isolation.task_audit import cleanup_task_audit, finalize_task_audit
 from app.dsh_runtime.plugin_management.audit import index_plugin_calls
 from app.dsh_runtime.personal_output_delivery import deliver_personal_outputs
+from app.dsh_runtime.projected_documents import projected_documents
 
 
 logger = logging.getLogger(__name__)
@@ -73,18 +74,19 @@ class TurnStateFinalizer:
         if flush is not None:
             await self._step(flush, "persist and flush the terminal event")
         if assistant is not None:
-            delivered = None
-            try:
-                delivered = await deliver_personal_outputs(binding, message_id)
-            except Exception:
-                logger.exception("failed to publish personal workspace outputs")
+            delivered = await self._step(
+                lambda: deliver_personal_outputs(
+                    binding, message_id, include_turn_directory=status == "completed" and clear_conversation,
+                ),
+                "publish workspace outputs",
+            )
             await self._step(
                 lambda: self._conversations.update_assistant_projection(
                     message_id=message_id,
                     tenant_id=str(binding["tenant_id"]),
                     user_id=str(binding["user_id"]),
                     content=assistant.content,
-                    documents=delivered or None,
+                    documents=projected_documents(assistant.execution_events, delivered) or None,
                     execution_events=list(assistant.execution_events),
                     evidence_bundles=(
                         None
