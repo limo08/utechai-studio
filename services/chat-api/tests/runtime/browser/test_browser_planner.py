@@ -116,12 +116,12 @@ def test_guidance_assigns_semantic_history_classification_to_existing_turn() -> 
 def test_singular_action_provider_shape_is_normalized() -> None:
     output = BrowserPlannerOutput.model_validate({
         "kind": "action",
-        "action": {"tool": "browser_navigate", "args": {"url": "https://www.hiutech.com"}},
+        "action": {"tool": "browser_navigate", "args": {"url": "https://example.com"}},
         "summary": "打开首页",
     })
     decision = decision_from_output(output, _observation())
     assert decision.tool == "browser_navigate"
-    assert decision.args == {"url": "https://www.hiutech.com"}
+    assert decision.args == {"url": "https://example.com"}
 
 
 def test_model_cannot_enable_internal_form_commit_recovery() -> None:

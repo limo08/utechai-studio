@@ -177,7 +177,7 @@ class ContainerReleasePlanTests(unittest.TestCase):
                 "BASE_REF": "v0.1.12",
                 "DOCKER_CALL_LOG": str(call_log),
                 "GITHUB_REF_NAME": "v0.1.13",
-                "GITHUB_REPOSITORY": "HiUTECH/UTECH",
+                "GITHUB_REPOSITORY": "Example/UTECH",
                 "GITHUB_SHA": "0123456789abcdef0123456789abcdef01234567",
                 "PATH": f"{temporary_path}:{os.environ['PATH']}",
             }

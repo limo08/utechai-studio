@@ -16,8 +16,8 @@ utech_detect_locale() {
 utech_usage() {
   if [[ "${UTECH_LOCALE}" == "zh" ]]; then
     printf '用法：\n'
-    printf '  ./utech [--lang zh-CN|en] [--mirror cn|global] up  启动 UTECH 并输出初始化地址\n'
-    printf '  ./utech up --build                  从源码构建并启动（不与 --mirror cn 合用）\n'
+    printf '  ./utech [--lang zh-CN|en] [--mirror global] up  启动 UTECH 并输出初始化地址\n'
+    printf '  ./utech up --build                  从源码构建并启动\n'
     printf '  ./utech build                          从源码构建 UTECH 镜像\n'
     printf '  ./utech update                         拉取当前版本镜像并更新服务\n'
     printf '  ./utech fix [--yes]                    备份并修复冲突的会话消息序号\n'
@@ -30,8 +30,8 @@ utech_usage() {
     printf '  ./utech down -v                        停止服务并删除全部 UTECH 数据\n'
   else
     printf 'Usage:\n'
-    printf '  ./utech [--lang zh-CN|en] [--mirror cn|global] up  Start UTECH and print the setup URL\n'
-    printf '  ./utech up --build                       Build and start from source (without --mirror cn)\n'
+    printf '  ./utech [--lang zh-CN|en] [--mirror global] up  Start UTECH and print the setup URL\n'
+    printf '  ./utech up --build                       Build and start from source\n'
     printf '  ./utech build                           Build UTECH images from source\n'
     printf '  ./utech update                          Pull current images and update services\n'
     printf '  ./utech fix [--yes]                     Back up and repair conflicting chat sequences\n'

@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
 
 UTECH_COMPOSE_BUILD=false
-UTECH_DEFAULT_IMAGE_PREFIX=ghcr.io/hiutech/utech
-UTECH_CHINA_IMAGE_PREFIX=registry.cn-beijing.aliyuncs.com/hiutech-cn/utech
+UTECH_DEFAULT_IMAGE_PREFIX=ghcr.io/limo08/utechai-studio
 
 utech_configure_mirror() {
   case "${UTECH_MIRROR:-}" in
-    '') ;;
-    global)
+    ''|global)
       UTECH_IMAGE_PREFIX="${UTECH_DEFAULT_IMAGE_PREFIX}"
       UTECH_MONGO_IMAGE=mongo:6.0.20
       UTECH_REDIS_IMAGE=redis:7.4.2-alpine
@@ -15,15 +13,7 @@ utech_configure_mirror() {
       UTECH_ALPINE_IMAGE=alpine:3.21
       export UTECH_IMAGE_PREFIX UTECH_MONGO_IMAGE UTECH_REDIS_IMAGE UTECH_WEAVIATE_IMAGE UTECH_ALPINE_IMAGE
       ;;
-    cn)
-      UTECH_IMAGE_PREFIX="${UTECH_CHINA_IMAGE_PREFIX}"
-      UTECH_MONGO_IMAGE="registry.cn-beijing.aliyuncs.com/hiutech-cn/utech-mongo:6.0.20"
-      UTECH_REDIS_IMAGE="registry.cn-beijing.aliyuncs.com/hiutech-cn/utech-redis:7.4.2-alpine"
-      UTECH_WEAVIATE_IMAGE="registry.cn-beijing.aliyuncs.com/hiutech-cn/utech-weaviate:1.25.7"
-      UTECH_ALPINE_IMAGE="registry.cn-beijing.aliyuncs.com/hiutech-cn/utech-alpine:3.21"
-      export UTECH_IMAGE_PREFIX UTECH_MONGO_IMAGE UTECH_REDIS_IMAGE UTECH_WEAVIATE_IMAGE UTECH_ALPINE_IMAGE
-      ;;
-    *) printf 'Unknown mirror: %s (expected global or cn)\n' "${UTECH_MIRROR}" >&2; return 2 ;;
+    *) printf 'Unknown mirror: %s (only the default GitHub registry is supported)\n' "${UTECH_MIRROR}" >&2; return 2 ;;
   esac
 }
 

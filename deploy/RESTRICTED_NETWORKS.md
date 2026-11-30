@@ -20,22 +20,21 @@ accessible alternative registry, or offline image import. Changing Compose
 commands does not fix registry connectivity.
 
 For enterprise packages, preserve `UTECH_IMAGE_PREFIX` and `UTECH_VERSION` from the
-supplied package. Do not use `--mirror cn` to work around a dependency download:
-that option selects community application images as well.
+supplied package.
 
 The four infrastructure images can be overridden independently in the deployment
 `.env`, without changing enterprise application images. Replace existing values
-rather than adding duplicate entries. For example, when these public mirrors are
-accessible and approved for the deployment:
+rather than adding duplicate entries. For example, when an approved registry is
+accessible for the deployment:
 
 ```dotenv
-UTECH_ALPINE_IMAGE=registry.cn-beijing.aliyuncs.com/hiutech-cn/utech-alpine:3.21
-UTECH_MONGO_IMAGE=registry.cn-beijing.aliyuncs.com/hiutech-cn/utech-mongo:6.0.20
-UTECH_REDIS_IMAGE=registry.cn-beijing.aliyuncs.com/hiutech-cn/utech-redis:7.4.2-alpine
-UTECH_WEAVIATE_IMAGE=registry.cn-beijing.aliyuncs.com/hiutech-cn/utech-weaviate:1.25.7
+UTECH_ALPINE_IMAGE=registry.example.com/your-team/utech-alpine:3.21
+UTECH_MONGO_IMAGE=registry.example.com/your-team/utech-mongo:6.0.20
+UTECH_REDIS_IMAGE=registry.example.com/your-team/utech-redis:7.4.2-alpine
+UTECH_WEAVIATE_IMAGE=registry.example.com/your-team/utech-weaviate:1.25.7
 ```
 
-These values may also point to a company registry. Confirm it contains the target
+Replace the example registry with one you control. Confirm it contains the target
 architecture and required image versions. If the delivery pins dependencies by
 digest, preserve the supplied references when preparing offline images.
 

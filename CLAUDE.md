@@ -40,7 +40,6 @@ The `./utech` launcher is the operator entry point and uses prebuilt images by d
 ./utech backup /path/on/large/disk
 ./utech down               # stop and keep data
 ./utech down -v            # destructive: delete volumes after confirmation
-./utech --mirror cn up     # use the China ACR mirror for UTECH and infra images
 ```
 
 First-run setup is at `http://localhost:3000/admin/setup`. The gateway is the only published port (`UTECH_PORT`, default 3000) and routes by path: `/` → user-web, `/admin/` → admin-web, `/admin-api/` → admin-api:8100, `/api/` and `/askai-api/` → chat-api:8000.

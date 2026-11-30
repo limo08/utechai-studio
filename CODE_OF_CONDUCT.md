@@ -1,6 +1,6 @@
 # Community Code of Conduct
 
-MOVO contributors and maintainers are expected to keep project spaces
+UTECH contributors and maintainers are expected to keep project spaces
 professional, inclusive and focused on improving the software.
 
 Acceptable participation includes constructive technical feedback, respect for

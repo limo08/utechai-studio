@@ -1,4 +1,4 @@
-# Contributing to MOVO
+# Contributing to UTECH
 
 Contributions should be focused, modular, and covered by tests appropriate to
 the change. Do not commit environment files, credentials, generated build
@@ -9,7 +9,7 @@ user-visible copy in the locale catalogs rather than in components or API
 handlers. Keep Chinese translations and language-specific test fixtures intact.
 
 By intentionally submitting a contribution, you agree to the contribution
-terms in LICENSE, including use of the contribution in MOVO commercial products
+terms in LICENSE, including use of the contribution in UTECH commercial products
 and services. Do not submit code or assets that you do not have the right to
 license under those terms.
 

@@ -15,7 +15,7 @@
 <p align="center">
   <a href="#start-in-5-minutes"><strong>🚀 Quick Start</strong></a> ·
   <a href="https://utech.oss-cn-beijing.aliyuncs.com/5E22C353-55F1-45AB-B606-0ED16CC99833.mp4"><strong>▶ Watch Demo</strong></a> ·
-  <a href="https://www.hiutech.com/en/guide/introduction.html"><strong>📘 Documentation</strong></a> ·
+  <a href="#start-in-5-minutes"><strong>📘 Documentation</strong></a> ·
   <a href="https://github.com/limo08/utechai-studio/releases/latest"><strong>🆕 What's New</strong></a>
 </p>
 
@@ -47,7 +47,7 @@ With Git and Docker Desktop (or Docker Engine with Docker Compose v2) installed:
 ```bash
 git clone https://github.com/limo08/utechai-studio.git
 cd utechai-studio
-chmod +x utechai-studio
+chmod +x utech
 ./utech up
 ```
 
@@ -57,11 +57,11 @@ Then open:
 http://localhost:3000/admin/setup
 ```
 
-The launcher pulls the official prebuilt images, waits for the services to become healthy and prints the setup address. No `.env` file or local image build is required. Windows users should run UTECH inside an Ubuntu WSL 2 distribution; see the [online quick-start guide](https://www.hiutech.com/en/guide/getting-started.html).
+The launcher pulls the project's prebuilt images, waits for the services to become healthy and prints the setup address. No `.env` file or local image build is required. Windows users should run UTECH inside an Ubuntu WSL 2 distribution; see [Quick Start](#start-in-5-minutes).
 
-For users in mainland China, use `./utech --mirror cn up` to pull both UTECH and its MongoDB, Redis, Weaviate and Alpine images from the public Beijing ACR mirror. The default `./utech up` continues to use GHCR and Docker Hub. Mirror selection is explicit rather than inferred from language or IP address; no `.env` changes are required. Use the same flag with `update` when upgrading. The China mirror supports Linux/amd64 and Linux/arm64; Docker selects the matching image for the host. Source builds remain `./utech up --build` without a mirror flag.
+The default `./utech up` pulls the UTECH application images from GHCR (`ghcr.io/limo08/utechai-studio-*`) and the infrastructure images from Docker Hub. Mirror selection is explicit; no regional mirror is configured. Use the same command with `update` when upgrading. Source builds remain `./utech up --build` without a mirror flag.
 
-If `.env` pins `UTECH_VERSION`, the same tag must exist in the selected registry. The China mirror initially publishes `latest` and the immutable `candidate-<commit SHA>` tag; it does not automatically contain every GHCR release tag. Back up your data before switching an existing deployment between registries.
+If `.env` pins `UTECH_VERSION`, the same tag must exist in the selected registry. Back up your data before switching an existing deployment between registries.
 
 > Got UTECH running? Please click **Star** in the upper-right corner. It helps more developers discover the project.
 
@@ -114,7 +114,7 @@ The repository includes the Web user workspace, administration console, conversa
 
 ### Browser Agent and Code Agent
 
-The self-hosted Web workspace supports chat, research, knowledge, files and content generation. To use **Browser Agent** or **Code Agent**, install [UTECH Desktop](https://www.hiutech.com/en/download.html) and connect it to your self-hosted UTECH service.
+The self-hosted Web workspace supports chat, research, knowledge, files and content generation. To use **Browser Agent** or **Code Agent**, install UTECH Desktop from the [releases page](https://github.com/limo08/utechai-studio/releases) and connect it to your self-hosted UTECH service.
 
 UTECH Desktop provides the local browser session, code workspace, project terminal and Git integration required by these capabilities. It is distributed separately as proprietary software; its source code is not included in this repository and is not part of the Community Edition source release.
 
@@ -191,14 +191,14 @@ The default Docker Compose deployment starts 12 services: the gateway, two Web a
 - Docker Desktop, or Docker Engine with Docker Compose v2 or newer (`docker compose` or standalone `docker-compose`)
 - at least 8 GB of available memory
 - at least 20 GB of available disk space for images and application data
-- network access to the selected image registries during the initial image pull (GHCR/Docker Hub by default, or ACR with `--mirror cn`)
+- network access to GHCR and Docker Hub during the initial image pull
 - credentials for at least one compatible model API to complete setup
 
 The quick-start command above works on Linux and macOS. The launcher pulls the selected UTECH and infrastructure images sequentially and keeps retrying network failures until the pull succeeds or the user presses `Ctrl+C`. The first startup downloads several container images and can take some time. Normal users do **not** need to build the images locally.
 
-On Windows, use Docker Desktop with WSL 2 and Ubuntu. Check that Ubuntu exists with `wsl -l -v`, then enter it explicitly with `wsl -d Ubuntu`; do not run UTECH from a prompt beginning with `docker-desktop:`. See the [online setup steps](https://www.hiutech.com/en/guide/getting-started.html#windows-enter-ubuntu-not-docker-desktop).
+On Windows, use Docker Desktop with WSL 2 and Ubuntu. Check that Ubuntu exists with `wsl -l -v`, then enter it explicitly with `wsl -d Ubuntu`; do not run UTECH from a prompt beginning with `docker-desktop:`. See [Quick Start](#start-in-5-minutes) for the Windows setup steps.
 
-You can also start the default GHCR/Docker Hub images directly with `docker compose up -d`, including from Windows PowerShell or Command Prompt. Neither command requires an `.env` file, but native Compose pulls in parallel and does not provide the launcher's continuous retry loop or readiness wait. For the China mirror, use the `./utech --mirror cn up` launcher command. To build and start local images from source instead, use `./utech up --build`.
+You can also start the default GHCR/Docker Hub images directly with `docker compose up -d`, including from Windows PowerShell or Command Prompt. Neither command requires an `.env` file, but native Compose pulls in parallel and does not provide the launcher's continuous retry loop or readiness wait. To build and start local images from source instead, use `./utech up --build`.
 
 Open:
 
@@ -231,7 +231,7 @@ After setup:
 ./utech down -v    # Permanently delete UTECH data after confirmation
 ```
 
-For production, pin a release tag instead of using `latest`, and back up data before upgrades. See the [online deployment guide](https://www.hiutech.com/en/guide/getting-started.html) for setup details.
+For production, pin a release tag instead of using `latest`, and back up data before upgrades. See [Quick Start](#start-in-5-minutes) for setup details.
 
 ### Configuration
 
@@ -245,7 +245,7 @@ cp .env.example .env
 UTECH_PORT=3000
 UTECH_PLUGIN_UI_PORT=3100
 UTECH_VOLUME_PREFIX=utech
-UTECH_IMAGE_PREFIX=ghcr.io/hiutech/utech
+UTECH_IMAGE_PREFIX=ghcr.io/limo08/utechai-studio
 UTECH_VERSION=vX.Y.Z
 PUBLIC_BASE_URL=https://utech.example.com
 ```
@@ -292,7 +292,7 @@ Issues and feature requests are welcome. Clear use cases and reproducible feedba
 - [Contribution guide](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
 - [Community support policy](SUPPORT.md)
-- Security, commercial licensing and support: `support@hiutech.com`
+- Security, commercial licensing and support: [GitHub Issues](https://github.com/limo08/utechai-studio/issues)
 
 Before submitting a change, run the relevant checks described in [CONTRIBUTING.md](CONTRIBUTING.md). At minimum, the repository hygiene check is:
 
@@ -304,4 +304,4 @@ python3 scripts/check_open_source_hygiene.py
 
 UTECH is source-available under the [UTECH Community License](LICENSE), based on Apache License 2.0 with additional conditions. Without written authorization, the license does not permit operating a hosted multi-tenant SaaS offering, removing or modifying the UTECH logo and copyright notices in the included frontends, or selling UTECH or a derivative as an OEM, white-label, or rebranded enterprise Agent platform whose primary product is UTECH itself.
 
-These additional restrictions mean that the UTECH Community License is not the unmodified Apache License 2.0 and should not be represented as an OSI-approved open-source license. For commercial licensing, multi-tenant SaaS authorization, OEM or white-label distribution, or alternative branding rights, contact `support@hiutech.com`.
+These additional restrictions mean that the UTECH Community License is not the unmodified Apache License 2.0 and should not be represented as an OSI-approved open-source license. For commercial licensing, multi-tenant SaaS authorization, OEM or white-label distribution, or alternative branding rights, contact the maintainers through [GitHub Issues](https://github.com/limo08/utechai-studio/issues).

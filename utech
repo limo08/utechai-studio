@@ -179,10 +179,6 @@ command_up() {
   deployment_urls
   utech_prepare_deployment_record
   if utech_has_build_flag "$@"; then
-    if [[ "${UTECH_MIRROR:-global}" == cn ]]; then
-      printf 'Source builds cannot use --mirror cn; run ./utech up --build without the mirror flag.\n' >&2
-      return 2
-    fi
     utech_configure_images true
   else
     utech_configure_images false
@@ -225,10 +221,6 @@ command_up() {
 
 command_build() {
   print_logo
-  if [[ "${UTECH_MIRROR:-global}" == cn ]]; then
-    printf 'Source builds cannot use --mirror cn; run ./utech build without the mirror flag.\n' >&2
-    return 2
-  fi
   require_docker
   utech_sandbox_preflight
   utech_configure_images true

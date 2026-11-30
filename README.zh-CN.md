@@ -15,7 +15,7 @@
 <p align="center">
   <a href="#5-分钟快速启动"><strong>🚀 快速开始</strong></a> ·
   <a href="https://utech.oss-cn-beijing.aliyuncs.com/5E22C353-55F1-45AB-B606-0ED16CC99833.mp4"><strong>▶ 产品演示</strong></a> ·
-  <a href="https://www.hiutech.com/guide/introduction.html"><strong>📘 使用文档</strong></a> ·
+  <a href="#5-分钟快速启动"><strong>📘 使用文档</strong></a> ·
   <a href="https://github.com/limo08/utechai-studio/releases/latest"><strong>🆕 最新更新</strong></a>
 </p>
 
@@ -48,9 +48,9 @@ UTECH 帮助企业将 DSH Agent 从开发验证推进到生产使用。它在 DS
 
 ```bash
 git clone https://github.com/limo08/utechai-studio.git
-cd utech
+cd utechai-studio
 chmod +x utech
-./utech --lang zh-CN --mirror cn up
+./utech --lang zh-CN up
 ```
 
 随后打开：
@@ -59,11 +59,11 @@ chmod +x utech
 http://localhost:3000/admin/setup
 ```
 
-启动器会拉取官方预构建镜像、等待服务健康并输出初始化地址，无需创建 `.env` 文件，也无需在本地构建镜像。Windows 用户应在 Ubuntu WSL 2 发行版中运行 UTECH，完整步骤见[官网快速开始](https://www.hiutech.com/guide/getting-started.html)。
+启动器会拉取本项目预构建镜像、等待服务健康并输出初始化地址，无需创建 `.env` 文件，也无需在本地构建镜像。Windows 用户应在 Ubuntu WSL 2 发行版中运行 UTECH，完整步骤见[5 分钟快速启动](#5-分钟快速启动)。
 
-`--mirror cn` 会从北京 ACR 公共镜像仓库拉取 UTECH、MongoDB、Redis、Weaviate 和 Alpine 镜像；升级时同样执行 `./utech --lang zh-CN --mirror cn update`。不带 `--mirror cn` 的 `./utech up` 仍使用 GHCR 和 Docker Hub。镜像源由命令明确指定，不根据语言或 IP 自动猜测，也不需要修改 `.env`。国内镜像支持 Linux/amd64 和 Linux/arm64，Docker 会按主机架构自动选择镜像。从源码构建仍使用 `./utech up --build`，不要与 `--mirror cn` 合用。
+默认的 `./utech up` 会从 GHCR（`ghcr.io/limo08/utechai-studio-*`）拉取 UTECH 应用镜像，并从 Docker Hub 拉取基础镜像。镜像源由命令明确指定，不根据语言或 IP 自动猜测，当前未配置任何区域镜像源。升级时使用相同的 `update` 命令。从源码构建仍使用 `./utech up --build`。
 
-如果 `.env` 中固定了 `UTECH_VERSION`，所选仓库也必须有相同标签。国内仓库初期提供 `latest` 和不可变的 `candidate-<提交 SHA>` 标签，不保证已有 GHCR 发布版本标签都存在。现有部署切换镜像源前请先备份数据。
+如果 `.env` 中固定了 `UTECH_VERSION`，所选仓库也必须有相同标签。现有部署切换镜像源前请先备份数据。
 
 > 已经成功运行 UTECH？欢迎点击页面右上角的 **Star**，让更多开发者发现这个项目。
 
@@ -116,7 +116,7 @@ http://localhost:3000/admin/setup
 
 ### 浏览器 Agent 与 Code Agent
 
-私有化部署的 Web 工作台支持对话、研究、知识、文件和内容生成。如需使用**浏览器 Agent** 或 **Code Agent**，请下载安装 [UTECH Desktop](https://www.hiutech.com/download.html)，并将它连接到你自行部署的 UTECH 服务。
+私有化部署的 Web 工作台支持对话、研究、知识、文件和内容生成。如需使用**浏览器 Agent** 或 **Code Agent**，请从[发布页面](https://github.com/limo08/utechai-studio/releases)下载安装 UTECH Desktop，并将它连接到你自行部署的 UTECH 服务。
 
 UTECH Desktop 为这些能力提供本地浏览器会话、代码工作区、项目终端和 Git 集成。该桌面客户端是独立分发的专有软件，源码不包含在本仓库中，也不属于社区版源码发布范围。
 
@@ -193,14 +193,14 @@ flowchart LR
 - Docker Desktop，或 Docker Engine 与 Docker Compose v2 及更新版本（支持 `docker compose` 和独立的 `docker-compose`）
 - 至少 8 GB 可用内存
 - 至少 20 GB 可用磁盘空间，用于镜像和应用数据
-- 首次拉取时可以访问所选镜像源（默认 GHCR/Docker Hub，或 `--mirror cn` 对应的 ACR）
+- 首次拉取时可以访问 GHCR 和 Docker Hub
 - 至少一个兼容模型 API 的访问凭证，用于完成初始化
 
 上方快速启动命令适用于 Linux 和 macOS。启动器会串行拉取所选镜像源的 UTECH 及基础镜像；遇到网络失败时会持续重试，直到拉取成功或用户按 `Ctrl+C` 停止。首次启动需要下载多个容器镜像，可能需要一段时间。普通用户**不需要在本地构建镜像**。
 
-Windows 用户推荐使用 Docker Desktop、WSL 2 与 Ubuntu。请先通过 `wsl -l -v` 确认已经安装 Ubuntu，再使用 `wsl -d Ubuntu` 进入；不要在提示符以 `docker-desktop:` 开头的内部发行版中执行 UTECH。完整步骤见[官网安装说明](https://www.hiutech.com/guide/getting-started.html#windows-必须进入-ubuntu-而不是-docker-desktop)。
+Windows 用户推荐使用 Docker Desktop、WSL 2 与 Ubuntu。请先通过 `wsl -l -v` 确认已经安装 Ubuntu，再使用 `wsl -d Ubuntu` 进入；不要在提示符以 `docker-desktop:` 开头的内部发行版中执行 UTECH。完整步骤见[5 分钟快速启动](#5-分钟快速启动)。
 
-也可以直接执行 `docker compose up -d` 启动默认的 GHCR/Docker Hub 镜像，包括在 Windows PowerShell 或命令提示符中使用。这两种方式默认都不需要 `.env` 文件；但原生 Compose 会并发拉取镜像，不包含启动器的持续重试与健康等待。使用国内镜像源时请执行 `./utech --mirror cn up`。如需从源码构建本地镜像并启动，请使用 `./utech up --build`。
+也可以直接执行 `docker compose up -d` 启动默认的 GHCR/Docker Hub 镜像，包括在 Windows PowerShell 或命令提示符中使用。这两种方式默认都不需要 `.env` 文件；但原生 Compose 会并发拉取镜像，不包含启动器的持续重试与健康等待。如需从源码构建本地镜像并启动，请使用 `./utech up --build`。
 
 打开：
 
@@ -233,7 +233,7 @@ http://localhost:3000/admin/setup
 ./utech down -v    # 确认后永久删除 UTECH 数据
 ```
 
-生产部署应固定版本标签，不要直接使用 `latest`，升级前先备份数据。部署步骤见[官网快速开始](https://www.hiutech.com/guide/getting-started.html)。
+生产部署应固定版本标签，不要直接使用 `latest`，升级前先备份数据。部署步骤见[5 分钟快速启动](#5-分钟快速启动)。
 
 ### 配置
 
@@ -247,7 +247,7 @@ cp .env.example .env
 UTECH_PORT=3000
 UTECH_PLUGIN_UI_PORT=3100
 UTECH_VOLUME_PREFIX=utech
-UTECH_IMAGE_PREFIX=ghcr.io/hiutech/utech
+UTECH_IMAGE_PREFIX=ghcr.io/limo08/utechai-studio
 UTECH_VERSION=vX.Y.Z
 PUBLIC_BASE_URL=https://utech.example.com
 ```
@@ -293,7 +293,7 @@ PUBLIC_BASE_URL=https://utech.example.com
 - [贡献指南](CONTRIBUTING.md)
 - [安全策略](SECURITY.md)
 - [社区支持策略](SUPPORT.md)
-- 安全问题、商业授权与支持：`support@hiutech.com`
+- 安全问题、商业授权与支持：[GitHub Issues](https://github.com/limo08/utechai-studio/issues)
 
 ### 加入 UTECH 咨询群
 
@@ -313,4 +313,4 @@ python3 scripts/check_open_source_hygiene.py
 
 UTECH 依据 [UTECH Community License](LICENSE) 提供源码。该许可证以 Apache License 2.0 为基础并附加了额外条件：未经书面授权，不允许将 UTECH 作为托管式多租户 SaaS 服务运营，不允许移除或修改所含前端中的 UTECH Logo 与版权声明，也不得将 UTECH 或其衍生版本作为主要产品，以 OEM、White-label（白标）或重新品牌的企业 Agent 平台向第三方商业销售。
 
-由于存在这些附加限制，UTECH Community License 并非未经修改的 Apache License 2.0，也不应被描述为 OSI 认可的开源许可证。如需商业授权、多租户 SaaS 授权、OEM/白标分发或替换品牌，请联系 `support@hiutech.com`。
+由于存在这些附加限制，UTECH Community License 并非未经修改的 Apache License 2.0，也不应被描述为 OSI 认可的开源许可证。如需商业授权、多租户 SaaS 授权、OEM/白标分发或替换品牌，请通过 [GitHub Issues](https://github.com/limo08/utechai-studio/issues) 联系维护者。

@@ -16,7 +16,7 @@ def test_completed_plan_is_exposed_as_atomic_context_transitions() -> None:
         title="UTECH_百度搜索",
         revision="r2",
         elements=[
-            {"ref": "r1", "role": "link", "href": "https://www.hiutech.com/"},
+            {"ref": "r1", "role": "link", "href": "https://example.com/"},
             {"ref": "r2", "role": "link", "href": "https://example.com/"},
         ],
     )

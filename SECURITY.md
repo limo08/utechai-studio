@@ -2,9 +2,10 @@
 
 Please do not disclose suspected vulnerabilities in public issues. Use GitHub's
 private vulnerability reporting feature for this repository. If that feature is
-not available, email `support@himovo.com` before sharing details. Include the
-affected commit or release, impact, reproduction steps and any suggested
-mitigation, but never include real credentials or customer data.
+not available, contact the repository maintainers through a private channel
+before sharing details. Include the affected commit or release, impact,
+reproduction steps and any suggested mitigation, but never include real
+credentials or customer data.
 
 Self-hosted operators are responsible for TLS termination, network access
 controls, backups, and rotating every credential used by their deployment.

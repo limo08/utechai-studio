@@ -133,7 +133,7 @@ services:
       start_period: 30s
 
   dsh-runtime-host:
-    image: ${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-dsh-runtime-host:${UTECH_VERSION:-latest}
+    image: ${UTECH_IMAGE_PREFIX:-ghcr.io/limo08/utechai-studio}-dsh-runtime-host:${UTECH_VERSION:-latest}
     pull_policy: ${UTECH_PULL_POLICY:-missing}
     restart: unless-stopped
     environment:
@@ -166,7 +166,7 @@ services:
       start_period: 20s
 
   chat-api:
-    image: ${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-chat-api:${UTECH_VERSION:-latest}
+    image: ${UTECH_IMAGE_PREFIX:-ghcr.io/limo08/utechai-studio}-chat-api:${UTECH_VERSION:-latest}
     pull_policy: ${UTECH_PULL_POLICY:-missing}
     restart: unless-stopped
     environment:
@@ -220,7 +220,7 @@ services:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3).read()"]
 
   sandbox-egress:
-    image: ${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-sandbox-egress:${UTECH_VERSION:-latest}
+    image: ${UTECH_IMAGE_PREFIX:-ghcr.io/limo08/utechai-studio}-sandbox-egress:${UTECH_VERSION:-latest}
     profiles: ["sandbox"]
     restart: unless-stopped
     read_only: true
@@ -235,12 +235,12 @@ services:
       retries: 10
 
   sandbox-script:
-    image: ${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-sandbox-script:${UTECH_VERSION:-latest}
+    image: ${UTECH_IMAGE_PREFIX:-ghcr.io/limo08/utechai-studio}-sandbox-script:${UTECH_VERSION:-latest}
     profiles: ["sandbox-image"]
     entrypoint: ["true"]
 
   deployment-observer:
-    image: ${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-sandbox-manager:${UTECH_VERSION:-latest}
+    image: ${UTECH_IMAGE_PREFIX:-ghcr.io/limo08/utechai-studio}-sandbox-manager:${UTECH_VERSION:-latest}
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]
@@ -248,8 +248,8 @@ services:
     command: ["uvicorn", "app.deployment_status_app:app", "--host", "0.0.0.0", "--port", "8400"]
     environment:
       UTECH_SANDBOX_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME:-utech}
-      UTECH_SANDBOX_SCRIPT_IMAGE: ${UTECH_SANDBOX_SCRIPT_IMAGE:-${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-sandbox-script:${UTECH_VERSION:-latest}}
-      UTECH_SANDBOX_RUNTIME_IMAGE: ${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-dsh-runtime-host:${UTECH_VERSION:-latest}
+      UTECH_SANDBOX_SCRIPT_IMAGE: ${UTECH_SANDBOX_SCRIPT_IMAGE:-${UTECH_IMAGE_PREFIX:-ghcr.io/limo08/utechai-studio}-sandbox-script:${UTECH_VERSION:-latest}}
+      UTECH_SANDBOX_RUNTIME_IMAGE: ${UTECH_IMAGE_PREFIX:-ghcr.io/limo08/utechai-studio}-dsh-runtime-host:${UTECH_VERSION:-latest}
       UTECH_SANDBOX_WORKSPACE_ROOT: /workspaces
     volumes:
       - deployment-secrets:/run/askai-secrets:ro
@@ -272,7 +272,7 @@ services:
       retries: 3
 
   sandbox-manager:
-    image: ${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-sandbox-manager:${UTECH_VERSION:-latest}
+    image: ${UTECH_IMAGE_PREFIX:-ghcr.io/limo08/utechai-studio}-sandbox-manager:${UTECH_VERSION:-latest}
     profiles: ["sandbox"]
     restart: unless-stopped
     read_only: true
@@ -286,13 +286,13 @@ services:
       UTECH_SANDBOX_WORKSPACE_VOLUME: ${UTECH_VOLUME_PREFIX:-utech}_sandbox-workspaces
       UTECH_OFFLINE_PACKAGE_ROOT: /offline-packages
       UTECH_OFFLINE_PACKAGE_VOLUME: ${UTECH_VOLUME_PREFIX:-utech}_offline-packages
-      UTECH_SANDBOX_SCRIPT_IMAGE: ${UTECH_SANDBOX_SCRIPT_IMAGE:-${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-sandbox-script:${UTECH_VERSION:-latest}}
+      UTECH_SANDBOX_SCRIPT_IMAGE: ${UTECH_SANDBOX_SCRIPT_IMAGE:-${UTECH_IMAGE_PREFIX:-ghcr.io/limo08/utechai-studio}-sandbox-script:${UTECH_VERSION:-latest}}
       UTECH_SANDBOX_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME:-utech}
       UTECH_SANDBOX_MAX_CONCURRENT: ${UTECH_SANDBOX_MAX_CONCURRENT:-2}
       UTECH_SANDBOX_PLUGIN_IDLE_SECONDS: ${UTECH_SANDBOX_PLUGIN_IDLE_SECONDS:-900}
       UTECH_SANDBOX_MAX_PENDING: ${UTECH_SANDBOX_MAX_PENDING:-8}
       UTECH_SANDBOX_MAX_TASKS: ${UTECH_SANDBOX_MAX_TASKS:-10}
-      UTECH_SANDBOX_RUNTIME_IMAGE: ${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-dsh-runtime-host:${UTECH_VERSION:-latest}
+      UTECH_SANDBOX_RUNTIME_IMAGE: ${UTECH_IMAGE_PREFIX:-ghcr.io/limo08/utechai-studio}-dsh-runtime-host:${UTECH_VERSION:-latest}
       UTECH_SANDBOX_RUNTIME_VOLUME: ${UTECH_VOLUME_PREFIX:-utech}_dsh-runtime-data
       UTECH_SANDBOX_RUNTIME_ROOT: /runtime-data
       UTECH_PIP_INDEX_URL: ${UTECH_PIP_INDEX_URL:-}
@@ -326,7 +326,7 @@ services:
       retries: 10
 
   admin-api:
-    image: ${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-admin-api:${UTECH_VERSION:-latest}
+    image: ${UTECH_IMAGE_PREFIX:-ghcr.io/limo08/utechai-studio}-admin-api:${UTECH_VERSION:-latest}
     pull_policy: ${UTECH_PULL_POLICY:-missing}
     restart: unless-stopped
     environment:
@@ -367,7 +367,7 @@ services:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/health', timeout=3).read()"]
 
   document-api:
-    image: ${UTECH_DOCUMENT_API_IMAGE:-${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-document-parser:${UTECH_VERSION:-latest}}
+    image: ${UTECH_DOCUMENT_API_IMAGE:-${UTECH_IMAGE_PREFIX:-ghcr.io/limo08/utechai-studio}-document-parser:${UTECH_VERSION:-latest}}
     pull_policy: ${UTECH_PULL_POLICY:-missing}
     restart: unless-stopped
     command: ["api"]
@@ -406,7 +406,7 @@ services:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8200/api/health', timeout=3).read()"]
 
   document-worker:
-    image: ${UTECH_DOCUMENT_WORKER_IMAGE:-${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-document-parser:${UTECH_VERSION:-latest}}
+    image: ${UTECH_DOCUMENT_WORKER_IMAGE:-${UTECH_IMAGE_PREFIX:-ghcr.io/limo08/utechai-studio}-document-parser:${UTECH_VERSION:-latest}}
     pull_policy: ${UTECH_PULL_POLICY:-missing}
     restart: unless-stopped
     command: ["worker"]
@@ -428,7 +428,7 @@ services:
       - backend
 
   user-web:
-    image: ${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-user-web:${UTECH_VERSION:-latest}
+    image: ${UTECH_IMAGE_PREFIX:-ghcr.io/limo08/utechai-studio}-user-web:${UTECH_VERSION:-latest}
     pull_policy: ${UTECH_PULL_POLICY:-missing}
     restart: unless-stopped
     networks:
@@ -440,7 +440,7 @@ services:
       retries: 20
 
   admin-web:
-    image: ${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-admin-web:${UTECH_VERSION:-latest}
+    image: ${UTECH_IMAGE_PREFIX:-ghcr.io/limo08/utechai-studio}-admin-web:${UTECH_VERSION:-latest}
     pull_policy: ${UTECH_PULL_POLICY:-missing}
     restart: unless-stopped
     networks:
@@ -452,7 +452,7 @@ services:
       retries: 20
 
   gateway:
-    image: ${UTECH_IMAGE_PREFIX:-ghcr.io/hiutech/utech}-gateway:${UTECH_VERSION:-latest}
+    image: ${UTECH_IMAGE_PREFIX:-ghcr.io/limo08/utechai-studio}-gateway:${UTECH_VERSION:-latest}
     pull_policy: ${UTECH_PULL_POLICY:-missing}
     restart: unless-stopped
     environment:
