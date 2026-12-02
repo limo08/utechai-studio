@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { fileURLToPath } from 'node:url'
 
@@ -6,9 +6,33 @@ const communityProductExtension = fileURLToPath(new URL('./src/product/community
 const configuredProductExtension = process.env.UTECH_PRODUCT_UI_EXTENSION?.trim()
 const developmentService = process.env.UTECH_DEV_SERVICE_URL?.trim().replace(/\/+$/, '')
 
+// The deployed gateway serves the standalone product introduction page at
+// /index.html while the SPA stays at /. Mirror that route in the dev server so
+// `dev.sh` and `dev_dsh.sh` behave like a deployed gateway. The page itself
+// lives in `public/landing/`, so it needs no SPA/i18n integration.
+function landingDevRoute(): Plugin {
+    return {
+        name: 'utech-landing-dev-route',
+        configureServer(server) {
+            server.middlewares.use((req, res, next) => {
+                const [path, query] = (req.url || '').split('?')
+                if (path === '/index.html') {
+                    req.url = query ? `/landing/index.html?${query}` : '/landing/index.html'
+                } else if (path === '/welcome') {
+                    res.statusCode = 302
+                    res.setHeader('Location', '/index.html')
+                    res.end()
+                    return
+                }
+                next()
+            })
+        },
+    }
+}
+
 // https://vitejs.dev/config/
 export default defineConfig({
-    plugins: [vue()],
+    plugins: [vue(), landingDevRoute()],
     resolve: {
         alias: {
             '@utech-product-extension': configuredProductExtension || communityProductExtension,

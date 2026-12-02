@@ -1,0 +1,721 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>UTECH Studio · 企业级 Agent 平台 · 权限与隔离</title>
+    <meta
+      name="description"
+      content="UTECH Studio 是基于 DeepSeek Harness（DSH）构建的可私有化部署企业 Agent 平台。按部门与岗位控制知识库和 Agent 入口，隔离会话、文件与执行环境，支持多用户并发与实时响应。"
+    />
+    <meta name="theme-color" content="#070d1a" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="UTECH Studio · 企业级 Agent 平台" />
+    <meta
+      property="og:description"
+      content="不同部门看不同的知识库，不同岗位看不同的数据。组织权限、数据隔离、实时响应与私有化部署，一套平台落地。"
+    />
+    <link rel="icon" type="image/png" href="/landing/logo.png" />
+    <link rel="stylesheet" href="/landing/styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">跳到主要内容</a>
+
+    <header class="site-header" id="top">
+      <div class="container nav-shell">
+        <a class="brand" href="#top" aria-label="UTECH Studio 产品介绍首页">
+          <img class="brand-mark" src="/landing/logo.png" alt="" width="40" height="40" />
+          <span class="brand-name">UTECH <em>Studio</em></span>
+        </a>
+
+        <button
+          class="nav-toggle"
+          type="button"
+          aria-label="打开导航菜单"
+          aria-controls="nav-links"
+          aria-expanded="false"
+        >
+          <span></span><span></span><span></span>
+        </button>
+
+        <nav class="nav-links" id="nav-links" aria-label="主导航">
+          <a href="#challenges">企业难题</a>
+          <a href="#permissions">权限控制</a>
+          <a href="#isolation">隔离与响应</a>
+          <a href="#roles">角色入口</a>
+          <a href="#architecture">技术底座</a>
+          <a class="nav-link-cta" href="/">我是员工</a>
+          <a class="nav-link-cta nav-link-ghost" href="/admin">我是管理员</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main">
+      <!-- Hero -->
+      <section class="hero">
+        <div class="hero-glow hero-glow-orange" aria-hidden="true"></div>
+        <div class="hero-glow hero-glow-blue" aria-hidden="true"></div>
+        <div class="hero-grid-bg" aria-hidden="true"></div>
+
+        <div class="container hero-inner">
+          <div class="hero-copy">
+            <span class="eyebrow eyebrow-light">
+              <span class="pulse-dot"></span>
+              基于 DeepSeek Harness 构建 · 可私有化部署
+            </span>
+
+            <h1>
+              Agent 进企业，<br />
+              <span class="text-gradient">先把权限做对</span>
+            </h1>
+
+            <p class="hero-lead">
+              不同部门，只看到自己的知识库与 Agent；不同岗位，只拿到该有的数据与能力。UTECH Studio 把组织架构、岗位角色、知识权限、会话隔离与实时执行放进同一套企业控制面，让每个员工都能安全、即开即用地使用 Agent。
+            </p>
+
+            <div class="hero-actions">
+              <a class="btn btn-primary" href="/">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                  <circle cx="12" cy="7" r="4" />
+                </svg>
+                <span class="btn-label">我是员工<small>进入工作台</small></span>
+              </a>
+              <a class="btn btn-ghost" href="/admin">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 3l7 3v5c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6l7-3z" />
+                  <path d="M9.5 12.2l1.8 1.8 3.4-3.6" />
+                </svg>
+                <span class="btn-label">我是管理员<small>进入管理后台</small></span>
+              </a>
+            </div>
+
+            <p class="hero-hint">
+              员工使用组织分配的账号直接进入；管理员首次部署请先完成
+              <a href="/admin/setup">初始化设置</a>。
+            </p>
+
+            <ul class="hero-pills" aria-label="平台特性">
+              <li>部门级知识隔离</li>
+              <li>岗位级能力控制</li>
+              <li>多用户数据隔离</li>
+              <li>实时流式响应</li>
+            </ul>
+          </div>
+
+          <div class="hero-visual reveal" aria-hidden="true">
+            <span class="float-chip chip-1">部门隔离</span>
+            <span class="float-chip chip-2">岗位权限</span>
+            <span class="float-chip chip-3">字段脱敏</span>
+
+            <div class="workspace">
+              <div class="workspace-inner">
+                <div class="wc-bar">
+                  <span class="wc-dots"><i></i><i></i><i></i></span>
+                  <span class="wc-title">UTECH Workspace</span>
+                  <span class="wc-badge">权限已校验</span>
+                </div>
+                <div class="wc-scope">
+                  <span class="wc-scope-item"><b>张三</b> 华东销售部 · 销售岗</span>
+                  <span class="wc-scope-item">知识：销售部知识库</span>
+                  <span class="wc-scope-item">Agent：销售分析</span>
+                </div>
+                <div class="wc-body">
+                  <div class="wc-msg wc-user">
+                    <div class="wc-bubble">
+                      用销售部知识库，整理 Q3 华东区销售复盘，并生成一份汇报 PPT。
+                    </div>
+                    <span class="wc-avatar wc-avatar-user">我</span>
+                  </div>
+
+                  <div class="wc-msg wc-agent">
+                    <span class="wc-avatar wc-avatar-agent">U</span>
+                    <div class="wc-bubble">
+                      <div class="wc-step"><span class="wc-tick">✓</span>校验租户、部门与岗位权限 · 通过</div>
+                      <div class="wc-step"><span class="wc-tick">✓</span>检索「销售部知识库」· 12 个授权文档</div>
+                      <div class="wc-step"><span class="wc-tick">✓</span>订单金额字段按岗位角色自动脱敏</div>
+                      <div class="wc-step"><span class="wc-tick">✓</span>生成 PPTX，仅本人与授权同事可见</div>
+                      <div class="wc-file">
+                        <span class="wc-file-icon">P</span>
+                        <span class="wc-file-meta">
+                          <b>Q3 华东区销售复盘.pptx</b>
+                          <small>12 页 · 已生成 · 未越权访问</small>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="wc-composer">
+                    <span>继续追问，或拖入文件…</span>
+                    <i class="wc-cursor"></i>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="container hero-metrics reveal">
+          <div class="metric"><strong>租户级隔离</strong><span>企业数据边界 · main_id</span></div>
+          <div class="metric"><strong>部门 · 岗位 · 个人</strong><span>三层权限模型</span></div>
+          <div class="metric"><strong>会话 · 文件 · 沙箱</strong><span>按用户独立隔离</span></div>
+          <div class="metric"><strong>实时流式响应</strong><span>执行过程持续可见</span></div>
+        </div>
+      </section>
+
+      <!-- Enterprise pain points -->
+      <section class="section section-challenges" id="challenges">
+        <div class="container">
+          <div class="section-head reveal">
+            <span class="eyebrow">企业落地难题</span>
+            <h2>企业不是不想用 Agent，<br />而是不敢放开用</h2>
+            <p>
+              真正的阻力很少是模型能力，而是四件必须回答的事：谁能看什么、谁能用什么、数据如何隔离、多人同时使用时是否还响应得过来。
+            </p>
+          </div>
+
+          <div class="pain-grid">
+            <article class="pain-card reveal">
+              <span class="pain-index">01 · 知识越权</span>
+              <h3>一份薪酬表，不该被全员检索到</h3>
+              <p>通用知识问答默认全库可见。部门资料、客户名单、合同金额一旦进入同一个检索池，上线当天就可能变成数据事故。</p>
+            </article>
+
+            <article class="pain-card reveal">
+              <span class="pain-index">02 · 权限粗放</span>
+              <h3>不同部门，共用同一套 Agent</h3>
+              <p>销售、研发、财务需要不同的 Agent 入口与能力边界。只靠一个登录页，无法表达组织架构和岗位差异。</p>
+            </article>
+
+            <article class="pain-card reveal">
+              <span class="pain-index">03 · 数据混用</span>
+              <h3>多个用户，共用一个工作目录</h3>
+              <p>会话、上传文件、生成产物互相可见，账号一共享就失去追溯能力。多人协作与个人隐私，必须同时成立。</p>
+            </article>
+
+            <article class="pain-card reveal">
+              <span class="pain-index">04 · 响应失速</span>
+              <h3>并发一高，任务就排不上队</h3>
+              <p>长任务阻塞页面、执行过程没有反馈、多人同时使用就互相挤占。权限做得再好，体验失速也无法推广。</p>
+            </article>
+          </div>
+
+          <div class="pain-answer reveal">
+            <span class="answer-mark" aria-hidden="true">!</span>
+            <p>
+              <b>UTECH 的答案：</b>不是给 Agent 外面加一个登录页，而是把组织权限、数据隔离与执行调度放进同一套企业控制面，让权限成为产品的一部分。
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Permission control -->
+      <section class="section section-permissions" id="permissions">
+        <div class="container">
+          <div class="section-head reveal">
+            <span class="eyebrow">权限控制</span>
+            <h2>权限不是开关，<br />而是一张组织地图</h2>
+            <p>
+              把部门、岗位角色和知识资源放进同一套授权模型：谁能看哪个目录、用哪个 Agent、拿到哪些字段，都有明确答案，并且能在上线前预览。
+            </p>
+          </div>
+
+          <div class="matrix-shell reveal">
+            <div class="matrix-top">
+              <span class="matrix-title">
+                权限矩阵示例
+                <small>同一份资源，不同部门与岗位得到不同结果</small>
+              </span>
+              <span class="matrix-legend" aria-label="权限标记说明">
+                <span class="legend-item"><i class="legend-dot legend-allow"></i>允许访问</span>
+                <span class="legend-item"><i class="legend-dot legend-deny"></i>拒绝访问</span>
+                <span class="legend-item"><i class="legend-dot legend-mask"></i>脱敏可见</span>
+              </span>
+              <span class="matrix-scroll-hint">左右滑动查看完整矩阵</span>
+            </div>
+
+            <div class="matrix-scroll">
+              <table class="access-matrix">
+                <caption class="sr-only">部门与岗位对不同知识库、Agent 与数据的访问权限示例</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">身份</th>
+                    <th scope="col">销售知识库</th>
+                    <th scope="col">技术文档库</th>
+                    <th scope="col">财务数据</th>
+                    <th scope="col">销售分析 Agent</th>
+                    <th scope="col">研发助手</th>
+                    <th scope="col">客户明细</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">销售部 · 销售岗<span>华东区</span></th>
+                    <td><span class="cell cell-allow">允许</span></td>
+                    <td><span class="cell cell-deny">拒绝</span></td>
+                    <td><span class="cell cell-deny">拒绝</span></td>
+                    <td><span class="cell cell-allow">允许</span></td>
+                    <td><span class="cell cell-deny">拒绝</span></td>
+                    <td><span class="cell cell-mask">脱敏</span></td>
+                  </tr>
+                  <tr>
+                    <th scope="row">技术部 · 研发岗<span>平台组</span></th>
+                    <td><span class="cell cell-deny">拒绝</span></td>
+                    <td><span class="cell cell-allow">允许</span></td>
+                    <td><span class="cell cell-deny">拒绝</span></td>
+                    <td><span class="cell cell-deny">拒绝</span></td>
+                    <td><span class="cell cell-allow">允许</span></td>
+                    <td><span class="cell cell-deny">拒绝</span></td>
+                  </tr>
+                  <tr>
+                    <th scope="row">财务部 · 财务岗<span>结算组</span></th>
+                    <td><span class="cell cell-deny">拒绝</span></td>
+                    <td><span class="cell cell-deny">拒绝</span></td>
+                    <td><span class="cell cell-allow">允许</span></td>
+                    <td><span class="cell cell-deny">拒绝</span></td>
+                    <td><span class="cell cell-deny">拒绝</span></td>
+                    <td><span class="cell cell-mask">脱敏</span></td>
+                  </tr>
+                  <tr class="matrix-admin">
+                    <th scope="row">管理层<span>授权范围</span></th>
+                    <td><span class="cell cell-allow">允许</span></td>
+                    <td><span class="cell cell-allow">允许</span></td>
+                    <td><span class="cell cell-allow">允许</span></td>
+                    <td><span class="cell cell-allow">允许</span></td>
+                    <td><span class="cell cell-allow">允许</span></td>
+                    <td><span class="cell cell-mask">脱敏</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="matrix-foot">
+              规则由部门、岗位角色与指定员工组合表达；拒绝优先，目录规则自动继承到子目录与文档。
+              部门级目录/文档 ACL、字段级脱敏、SSO 与访问审批由企业扩展包提供。
+            </div>
+          </div>
+
+          <div class="perm-notes">
+            <article class="perm-note reveal">
+              <h3>部门与目录 ACL</h3>
+              <p>按部门、岗位角色或指定员工授权；目录规则自动作用于所有后代目录与文档，避免逐个文件配置。</p>
+            </article>
+            <article class="perm-note reveal">
+              <h3>拒绝优先与生效预览</h3>
+              <p>同一资源上拒绝规则始终覆盖允许规则。上线前按「资源 + 主体 + 操作」实时预览最终决策和命中规则。</p>
+            </article>
+            <article class="perm-note reveal">
+              <h3>字段级脱敏</h3>
+              <p>订单金额、客户联系方式等敏感字段，只有指定岗位可见原文；检索分块、对话全文与后台详情一致脱敏。</p>
+            </article>
+            <article class="perm-note reveal">
+              <h3>规则变更可审计</h3>
+              <p>授权规则的增删改、访问决策与敏感操作统一留痕。谁在什么时候放开了什么权限，都能回溯。</p>
+            </article>
+          </div>
+
+          <div class="capability-band reveal">
+            <div>
+              <h3>岗位还决定 Agent 能用什么</h3>
+              <p>能力按岗位角色开通，支持临时授权与到期回收。Agent 入口可按部门、岗位或指定员工下发，且不会绕过底层权限。</p>
+            </div>
+            <ul class="capability-tags" aria-label="按岗位控制的能力">
+              <li>内容生成</li>
+              <li>图片生成</li>
+              <li>代码生成</li>
+              <li>浏览器操作</li>
+              <li>内部知识检索</li>
+              <li>Agent 入口</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- Data isolation and responsiveness -->
+      <section class="section section-isolation" id="isolation">
+        <div class="container">
+          <div class="section-head reveal">
+            <span class="eyebrow">数据隔离与并发响应</span>
+            <h2>多用户同时使用，<br />数据不串、响应不断</h2>
+            <p>
+              每个租户、每个用户、每次执行都有独立边界。会话、文件、沙箱与事件流按身份隔离，长任务在后台持续推进，页面实时呈现进展。
+            </p>
+          </div>
+
+          <div class="isolation-grid">
+            <div class="tenant-visual reveal">
+              <div class="tenant-head">
+                <span class="tenant-label">企业租户 · 独立数据边界</span>
+                <span class="tenant-badge">按 main_id 收口</span>
+              </div>
+              <div class="tenant-users">
+                <div class="tenant-user">
+                  <b>张三</b>
+                  <span>销售部 · 销售岗</span>
+                  <ul>
+                    <li>会话：本人与授权同事</li>
+                    <li>文件：个人空间</li>
+                    <li>沙箱：独立执行</li>
+                  </ul>
+                </div>
+                <div class="tenant-user">
+                  <b>李四</b>
+                  <span>技术部 · 研发岗</span>
+                  <ul>
+                    <li>会话：本人与授权同事</li>
+                    <li>文件：个人空间</li>
+                    <li>沙箱：独立执行</li>
+                  </ul>
+                </div>
+                <div class="tenant-user">
+                  <b>王五</b>
+                  <span>财务部 · 财务岗</span>
+                  <ul>
+                    <li>会话：本人与授权同事</li>
+                    <li>文件：个人空间</li>
+                    <li>沙箱：独立执行</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="tenant-foot">
+                所有查询在租户边界内收口 · 会话区分 owner 与分享参与者 · 产物仅对授权对象可见
+              </div>
+            </div>
+
+            <div class="isolation-cards">
+              <article class="iso-card reveal">
+                <span class="iso-icon">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6l7-3z"/><path d="M9.5 12.2l1.8 1.8 3.4-3.6"/></svg>
+                </span>
+                <div>
+                  <h3>租户隔离</h3>
+                  <p>应用、知识、会话与配额全部按企业租户收口，跨租户数据不可见、不可检索。</p>
+                </div>
+              </article>
+
+              <article class="iso-card reveal">
+                <span class="iso-icon">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></svg>
+                </span>
+                <div>
+                  <h3>会话与文件隔离</h3>
+                  <p>会话区分 owner 与分享参与者；上传文件、生成产物与个人空间默认只对本人可见。</p>
+                </div>
+              </article>
+
+              <article class="iso-card reveal">
+                <span class="iso-icon">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 20V9"/><path d="M13 13h4M13 16h2"/></svg>
+                </span>
+                <div>
+                  <h3>执行沙箱隔离</h3>
+                  <p>每次任务在独立工作目录与沙箱中运行，敏感工具调用进入审批，不会污染其他用户的环境。</p>
+                </div>
+              </article>
+
+              <article class="iso-card reveal">
+                <span class="iso-icon">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h6l-1 8 9-12h-6z"/></svg>
+                </span>
+                <div>
+                  <h3>实时响应与任务调度</h3>
+                  <p>执行事件按序流式推送，长任务持续写入、断点可恢复；定时任务由调度器领取，避免互相挤占。</p>
+                </div>
+              </article>
+
+              <ul class="iso-tags" aria-label="配额与治理能力">
+                <li>按成员 / 模型组分配 Token 配额</li>
+                <li>敏感操作审批</li>
+                <li>访问与操作审计</li>
+                <li>调岗 / 离职后权限收口</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Features -->
+      <section class="section" id="features">
+        <div class="container">
+          <div class="section-head reveal">
+            <span class="eyebrow">企业控制面</span>
+            <h2>权限、隔离、调度，一次配好</h2>
+            <p>
+              不是把零散的安全设置堆在 Agent 外面，而是让组织身份进入每一次检索、每一次工具调用、每一个生成产物。
+            </p>
+          </div>
+
+          <div class="feature-grid">
+            <article class="feature-card reveal">
+              <span class="feature-icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              </span>
+              <h3>组织与部门同步</h3>
+              <p>部门树、成员关系与批量导入统一管理。新员工按部门落位，调岗与离职后权限随组织关系收口。</p>
+            </article>
+
+            <article class="feature-card reveal">
+              <span class="feature-icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6l7-3z"/><path d="M9.5 12.2l1.8 1.8 3.4-3.6"/></svg>
+              </span>
+              <h3>岗位角色与能力基线</h3>
+              <p>内容、图片、代码、浏览器与内部知识能力按岗位开通；支持临时授权、到期回收与权限迁移。</p>
+            </article>
+
+            <article class="feature-card reveal">
+              <span class="feature-icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><rect x="10" y="12" width="7" height="5" rx="1"/><path d="M11.5 12v-1.2a2 2 0 0 1 4 0V12"/></svg>
+              </span>
+              <h3>知识库 ACL</h3>
+              <p>部门、岗位角色、指定员工三类主体；目录继承、允许/拒绝规则与租户默认策略，拒绝优先。</p>
+            </article>
+
+            <article class="feature-card reveal">
+              <span class="feature-icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 17.5h7M17.5 14v7"/></svg>
+              </span>
+              <h3>Agent 入口编排</h3>
+              <p>按部门、岗位角色或指定员工下发不同快捷入口；多套方案冲突时按优先级生效，入口不绕过底层权限。</p>
+            </article>
+
+            <article class="feature-card reveal">
+              <span class="feature-icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 4l16 16"/></svg>
+              </span>
+              <h3>敏感字段脱敏</h3>
+              <p>用规则定义订单金额、联系方式等敏感字段；检索分块、对话全文与后台详情统一返回脱敏文本。</p>
+            </article>
+
+            <article class="feature-card reveal">
+              <span class="feature-icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></svg>
+              </span>
+              <h3>会话与文件隔离</h3>
+              <p>会话区分 owner 与分享参与者；个人空间、上传文件、生成产物按授权共享，默认仅本人可见。</p>
+            </article>
+
+            <article class="feature-card reveal">
+              <span class="feature-icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/><path d="M18 3l2 2M6 3L4 5"/></svg>
+              </span>
+              <h3>任务调度与审批</h3>
+              <p>定时任务由调度器领取执行；敏感工具操作进入审批；每次任务在独立沙箱与工作目录中运行。</p>
+            </article>
+
+            <article class="feature-card reveal">
+              <span class="feature-icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l1 3h3a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3z"/><path d="M8.5 12l2 2 4-4"/><path d="M8 17h8"/></svg>
+              </span>
+              <h3>统一审计与合规</h3>
+              <p>规则变更、访问决策、敏感操作与执行过程统一留痕；企业扩展可接入 SSO、访问审批与策略导出。</p>
+            </article>
+          </div>
+
+          <div class="feature-foot reveal">
+            <b>底座能力仍然完整：</b>
+            <ul>
+              <li>DSH 原生 Runtime</li>
+              <li>企业知识与多轮研究</li>
+              <li>文档与多模态理解</li>
+              <li>报告 / PPT / 表格交付</li>
+              <li>Skill · 工具 · MCP</li>
+              <li>私有化模型接入</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- Roles -->
+      <section class="section section-roles" id="roles">
+        <div class="container">
+          <div class="section-head reveal">
+            <span class="eyebrow">角色入口</span>
+            <h2>同一套权限，两种视角</h2>
+            <p>员工进入工作台，只看到被授权的 Agent 与知识；管理员设计一次权限，让它贯穿检索、对话、工具与产物。</p>
+          </div>
+
+          <div class="role-grid">
+            <article class="role-card role-employee reveal">
+              <span class="role-tag">员工</span>
+              <h3>只看到该看到的，直接用起来</h3>
+              <p class="role-desc">登录后按部门与岗位呈现可用 Agent、知识库与快捷入口，不需要理解复杂配置，也不会误入其他部门的数据。</p>
+              <ul class="role-list">
+                <li>按部门 / 岗位呈现 Agent 与快捷入口</li>
+                <li>知识检索严格限制在授权范围内</li>
+                <li>会话、文件与产物默认仅本人可见</li>
+                <li>按需分享给同事，协作过程可追溯</li>
+              </ul>
+              <a class="btn btn-blue btn-block" href="/">
+                进入员工工作台
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              </a>
+              <p class="role-note">使用组织分配的账号登录，无需额外安装。</p>
+            </article>
+
+            <article class="role-card role-admin reveal">
+              <span class="role-tag role-tag-admin">管理员</span>
+              <h3>把权限设计一次，贯穿所有入口</h3>
+              <p class="role-desc">从组织架构到岗位能力，从知识目录到 Agent 入口，用一套控制台完成授权、隔离、配额与审计。</p>
+              <ul class="role-list">
+                <li>组织、部门、岗位角色与成员关系</li>
+                <li>知识目录与文档的部门 / 角色 ACL</li>
+                <li>Agent 入口、能力基线与临时例外</li>
+                <li>模型配额、审批、审计与运行健康</li>
+              </ul>
+              <a class="btn btn-primary btn-block" href="/admin">
+                进入管理后台
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              </a>
+              <p class="role-note">权限变更在下一次请求即生效；首次部署请先完成 <a href="/admin/setup">初始化设置</a>。</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Architecture -->
+      <section class="section section-architecture" id="architecture">
+        <div class="container architecture-grid">
+          <div class="architecture-copy reveal">
+            <span class="eyebrow">技术底座</span>
+            <h2>DSH 负责运行，<br />UTECH 负责安全落地</h2>
+            <p class="section-lead">
+              保持 DSH 原生，不引入割裂的私有运行时。UTECH 在 Agent 执行平面之外，提供企业所需的身份、权限、隔离与治理层。
+            </p>
+            <ul class="check-list">
+              <li>
+                <span class="check-dot"></span>
+                <b>权限在服务端判定</b>：列表、详情、检索、对话引用与工具调用走同一策略，隐藏入口无法绕过。
+              </li>
+              <li>
+                <span class="check-dot"></span>
+                <b>隔离在数据层生效</b>：租户按 main_id 收口，会话与文件按用户隔离，任务在独立沙箱执行。
+              </li>
+              <li>
+                <span class="check-dot"></span>
+                <b>原生兼容且完整</b>：直接使用 DSH Runtime、Skill、工具与 MCP 生态，同时内置工作台、管理后台与文档处理。
+              </li>
+              <li>
+                <span class="check-dot"></span>
+                <b>自主可控</b>：模型、企业数据与运行服务保留在自己的部署环境中。
+              </li>
+            </ul>
+            <blockquote class="quote">
+              “DSH 把 Agent 跑起来，UTECH 让 Agent 在权限边界内进入企业。”
+            </blockquote>
+          </div>
+
+          <figure class="architecture-figure reveal">
+            <div class="figure-frame">
+              <a
+                class="figure-link"
+                href="/landing/dsh-utech-responsibilities-zh-cn.png"
+                target="_blank"
+                rel="noreferrer"
+                aria-label="在新窗口查看 DSH 与 UTECH 分工大图"
+              >
+                <img
+                  src="/landing/dsh-utech-responsibilities-zh-cn.png"
+                  alt="DSH 与 UTECH 的职责分工：DSH 负责 Agent 如何运行，UTECH 负责 Agent 如何进入企业生产环境"
+                  loading="lazy"
+                  width="1666"
+                  height="928"
+                />
+              </a>
+            </div>
+            <figcaption>DSH 执行底座与 UTECH 企业层的职责分工 · 点击查看大图</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <!-- Scenarios -->
+      <section class="section section-scenarios">
+        <div class="container">
+          <div class="section-head reveal">
+            <span class="eyebrow">典型场景</span>
+            <h2>从权限边界到业务交付，覆盖真实工作流</h2>
+            <p>先解决谁能看、谁能用，再承接团队日常的检索、研究、分析与内容生产。</p>
+          </div>
+          <ul class="scenario-tags reveal">
+            <li>部门知识隔离</li>
+            <li>岗位数据可见性</li>
+            <li>客户资料隔离</li>
+            <li>订单金额脱敏</li>
+            <li>跨部门协作共享</li>
+            <li>临时权限与到期回收</li>
+            <li>新员工入职开权</li>
+            <li>调岗与离职收权</li>
+            <li>敏感操作审批</li>
+            <li>访问与规则审计</li>
+            <li>企业知识问答</li>
+            <li>报告与 PPT 生成</li>
+            <li>定时任务与自动化</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- Final CTA -->
+      <section class="cta-band">
+        <div class="cta-glow" aria-hidden="true"></div>
+        <div class="container cta-inner reveal">
+          <span class="eyebrow eyebrow-light">开始使用</span>
+          <h2>让权限先落地，再让 Agent 跑起来</h2>
+          <p>私有化部署，模型与数据自主可控。按部门、岗位与知识边界交付 Agent，从第一位员工开始就可管可追溯。</p>
+          <div class="cta-actions">
+            <a class="btn btn-primary" href="/">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              <span class="btn-label">我是员工<small>进入工作台</small></span>
+            </a>
+            <a class="btn btn-ghost" href="/admin">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6l7-3z"/><path d="M9.5 12.2l1.8 1.8 3.4-3.6"/></svg>
+              <span class="btn-label">我是管理员<small>进入管理后台</small></span>
+            </a>
+          </div>
+          <p class="cta-note">首次部署？前往 <a href="/admin/setup">初始化设置</a> 完成管理员配置。</p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-grid">
+        <div class="footer-brand">
+          <a class="brand" href="#top">
+            <img class="brand-mark" src="/landing/logo.png" alt="" width="36" height="36" />
+            <span class="brand-name">UTECH <em>Studio</em></span>
+          </a>
+          <p>基于 DeepSeek Harness 构建的企业级 Agent 平台，内置组织权限、数据隔离与私有化部署。</p>
+          <span class="footer-badge">Community Edition · 企业扩展可选</span>
+        </div>
+
+        <div class="footer-col">
+          <h4>进入</h4>
+          <a href="/">员工工作台</a>
+          <a href="/admin">管理后台</a>
+          <a href="/admin/setup">初始化设置</a>
+        </div>
+
+        <div class="footer-col">
+          <h4>资源</h4>
+          <a href="https://utech.oss-cn-beijing.aliyuncs.com/5E22C353-55F1-45AB-B606-0ED16CC99833.mp4" target="_blank" rel="noreferrer">产品演示</a>
+          <a href="https://github.com/limo08/utechai-studio" target="_blank" rel="noreferrer">GitHub 仓库</a>
+          <a href="https://github.com/limo08/utechai-studio/releases/latest" target="_blank" rel="noreferrer">最新发布</a>
+        </div>
+
+        <div class="footer-col">
+          <h4>产品</h4>
+          <a href="#permissions">权限控制</a>
+          <a href="#isolation">隔离与响应</a>
+          <a href="#features">企业控制面</a>
+          <a href="#roles">角色入口</a>
+          <a href="#architecture">技术底座</a>
+        </div>
+      </div>
+
+      <div class="container footer-bottom">
+        <span>© <span id="year">2026</span> UTECH Studio · 保留所有权利。</span>
+        <span>让 Agent 在权限边界内进入企业生产。</span>
+      </div>
+    </footer>
+
+    <script src="/landing/landing.js" defer></script>
+  </body>
+</html>

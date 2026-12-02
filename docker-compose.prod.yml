@@ -1,0 +1,36 @@
+# Production overrides for:
+#   - nginx running on the HOST (TLS termination outside Docker)
+#   - bundled MongoDB / Redis / Weaviate (not reused from another stack)
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# Replace studio.utechai.com / plugin.studio.utechai.com with your real domains.
+
+services:
+  gateway:
+    # Host nginx proxies to these loopback ports. Do not expose them publicly.
+    ports: !override
+      - "127.0.0.1:3000:80"
+      - "127.0.0.1:3100:81"
+    # Use the HTTPS-aware gateway template so X-Forwarded-Proto is preserved.
+    volumes: !override
+      - ./deploy/docker/nginx.prod.conf:/etc/nginx/templates/default.conf.template:ro
+
+  # Bundled middleware: internal-only, never published to the host.
+  mongo:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  weaviate:
+    ports: !reset []
+
+  chat-api:
+    environment:
+      # Base compose hardcodes localhost; browsers will send the public origin.
+      ALLOWED_ORIGINS: https://studio.utechai.com,https://plugin.studio.utechai.com
+
+  admin-api:
+    environment:
+      ASKAI_ADMIN_CORS_ORIGINS: '["https://studio.utechai.com","https://plugin.studio.utechai.com"]'
+      ASKAI_ADMIN_USER_PORTAL_BASE_URL: https://studio.utechai.com
