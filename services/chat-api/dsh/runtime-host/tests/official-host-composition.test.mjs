@@ -246,6 +246,10 @@ test('ordinary and code sessions use isolated official preset capability surface
       assert.equal(ordinary.presetId, ASKAI_ENTERPRISE_PRESET_ID)
       assert.ok(ordinary.modelTools.includes('ask_user_question'))
       assert.ok(ordinary.capabilityTools.includes('ask_user_question'))
+      for (const name of ['subagent', 'workflow', 'list_agents', 'send_message', 'wait_agent']) {
+        assert.ok(ordinary.modelTools.includes(name), `enterprise model tool ${name}`)
+        assert.ok(ordinary.capabilityTools.includes(name), `enterprise capability ${name}`)
+      }
 
       const code = await runtime.createSession({
         sessionId: 'code',

@@ -55,6 +55,26 @@ import { NativeCompactionCommand } from './native-compaction-command.mjs'
 import { readContextUsage } from './official-host/context-usage.mjs'
 import { SharedOperation } from './shared-operation.mjs'
 
+const WORKFLOW_MAX_RUNTIME_MS = 30 * 60 * 1000
+const WORKFLOW_MAX_EVENTS = 500
+const WORKFLOW_MAX_TERMINAL_RUNS_PER_SESSION = 20
+
+function jsonSafeValue(value) {
+  try {
+    const encoded = JSON.stringify(value)
+    return encoded === undefined ? null : JSON.parse(encoded)
+  } catch (error) {
+    return {
+      unserializable: true,
+      message: error instanceof Error ? error.message : String(error),
+    }
+  }
+}
+
+function workflowErrorText(error) {
+  return error instanceof Error ? error.message : String(error)
+}
+
 export class KernelRuntime {
   #ctx
   #handles = new Map()
@@ -87,6 +107,8 @@ export class KernelRuntime {
   #skillInvocations
   #nativePluginWeb
   #isolationAdmissionDispose
+  #workflowRuns = new Map()
+  #workflowRunBySession = new Map()
 
   constructor({ runtimeId, isolationKey, profileVersion, storageRoot, modelProfile, invokeDeferredTool }) {
     this.#invokeDeferredTool = invokeDeferredTool
@@ -197,6 +219,27 @@ export class KernelRuntime {
     }, { global: true })
     ctx.on('agent/status', ({ agent, status }) => {
       this.#journal.append(agent.id, 'agent/status', { status })
+    }, { global: true })
+    // Workflow lifecycle events carry no parent session, so the registry is
+    // keyed by the run id captured after startWorkflow(). The start event is
+    // seeded there explicitly; every later event is routed by run id.
+    ctx.on('workflow/start', info => {
+      this.#recordWorkflowEvent(info?.id, 'start', { meta: jsonSafeValue(info?.meta) })
+    }, { global: true })
+    ctx.on('workflow/phase', (info, title) => {
+      this.#recordWorkflowEvent(info?.id, 'phase', { title: String(title ?? '') })
+    }, { global: true })
+    ctx.on('workflow/log', (info, message) => {
+      this.#recordWorkflowEvent(info?.id, 'log', { message: String(message ?? '') })
+    }, { global: true })
+    ctx.on('workflow/agent-start', (info, agent) => {
+      this.#recordWorkflowEvent(info?.id, 'agent-start', this.#workflowAgentData(agent))
+    }, { global: true })
+    ctx.on('workflow/agent-end', (info, agent) => {
+      this.#recordWorkflowEvent(info?.id, 'agent-end', this.#workflowAgentData(agent))
+    }, { global: true })
+    ctx.on('workflow/end', (info, result) => {
+      this.#recordWorkflowEvent(info?.id, 'end', jsonSafeValue(result))
     }, { global: true })
     this.#plugins = new NativePluginRegistry(ctx, {
       composed: specifier => this.#composition.inventory().entries
@@ -411,6 +454,157 @@ export class KernelRuntime {
     return await cancelSessionWork(this.#ctx, agent, cause)
   }
 
+  async startWorkflow({ sessionId, script, meta, args }) {
+    if (typeof script !== 'string' || script.length === 0) throw new TypeError('workflow script is required')
+    if (meta === null || typeof meta !== 'object' || Array.isArray(meta)) throw new TypeError('workflow meta must be an object')
+    const agent = this.#requireAgent(sessionId)
+    if (agent.status !== 'idle') throw new Error('Session must be idle to start a workflow')
+    if (this.#activeWorkflowRun(sessionId) !== undefined) {
+      throw new Error('Session already has an active workflow run')
+    }
+    // A preset may publish the engine inside an isolated service realm, where
+    // neither the Runtime root nor the Agent context can resolve it directly.
+    // The preset registry owns the read path for those realm-private services.
+    const presets = this.#ctx.get('agentPresets')
+    const engine = presets?.serviceFor?.(agent, 'workflowEngine')
+    if (engine === undefined || typeof engine.start !== 'function') {
+      throw new Error('workflow engine is unavailable for this Session preset')
+    }
+    const run = engine.start({ script, meta, args, parent: agent })
+    const runId = String(run.id)
+    const startedAt = Date.now()
+    const entry = {
+      runId,
+      sessionId,
+      status: 'running',
+      cancelRequested: false,
+      meta: jsonSafeValue(run.meta ?? meta),
+      startedAt,
+      endedAt: undefined,
+      error: undefined,
+      result: undefined,
+      agentsStarted: 0,
+      events: [],
+      run,
+      ttlTimer: undefined,
+      settled: false,
+    }
+    this.#workflowRuns.set(runId, entry)
+    let runIds = this.#workflowRunBySession.get(sessionId)
+    if (runIds === undefined) {
+      runIds = new Set()
+      this.#workflowRunBySession.set(sessionId, runIds)
+    }
+    runIds.add(runId)
+    this.#appendWorkflowEvent(entry, 'start', { meta: entry.meta })
+    const configured = Number(process.env.UTECH_WORKFLOW_MAX_RUNTIME_MS)
+    const ttlMs = Number.isFinite(configured) && configured > 0 ? configured : WORKFLOW_MAX_RUNTIME_MS
+    entry.ttlTimer = setTimeout(() => {
+      try {
+        entry.cancelRequested = true
+        run.cancel('workflow runtime limit exceeded')
+      } catch (error) {
+        console.warn('Workflow runtime limit cancellation failed', { runId, error: workflowErrorText(error) })
+      }
+    }, ttlMs)
+    entry.ttlTimer.unref?.()
+    run.result.then(
+      result => this.#settleWorkflowRun(entry, result),
+      error => this.#settleWorkflowRun(entry, {
+        value: null,
+        stopReason: 'error',
+        error: workflowErrorText(error),
+        agentsStarted: 0,
+      }),
+    )
+    return this.#workflowRunSnapshot(entry)
+  }
+
+  async listWorkflowRuns(sessionId) {
+    this.#requireAgent(sessionId)
+    const runIds = this.#workflowRunBySession.get(sessionId)
+    if (runIds === undefined) return { runs: [] }
+    return {
+      runs: [...runIds]
+        .map(runId => this.#workflowRuns.get(runId))
+        .filter(entry => entry !== undefined)
+        .sort((left, right) => right.startedAt - left.startedAt)
+        .map(entry => this.#workflowRunSnapshot(entry)),
+    }
+  }
+
+  workflowRun(sessionId, runId) {
+    this.#requireAgent(sessionId)
+    const entry = this.#workflowRuns.get(String(runId))
+    if (entry === undefined || entry.sessionId !== sessionId) {
+      throw new Error(`workflow run not found: ${runId}`)
+    }
+    return { run: this.#workflowRunSnapshot(entry) }
+  }
+
+  async cancelWorkflowRun(sessionId, runId, reason) {
+    this.#requireAgent(sessionId)
+    const entry = this.#workflowRuns.get(String(runId))
+    if (entry === undefined || entry.sessionId !== sessionId) {
+      throw new Error(`workflow run not found: ${runId}`)
+    }
+    if (entry.status === 'running') {
+      entry.cancelRequested = true
+      entry.run.cancel(reason || 'cancelled')
+    }
+    return { run: this.#workflowRunSnapshot(entry) }
+  }
+
+  async listSubagents(sessionId) {
+    this.#requireAgent(sessionId)
+    const subagents = this.#ctx.get('subagents')
+    if (subagents === undefined) throw new Error('subagent service is unavailable for this Runtime')
+    const rows = await subagents.listDescendants(SessionId(sessionId))
+    return {
+      subagents: rows.filter(row => row.kind === 'child').map(row => this.#subagentRow(row)),
+      diagnostics: rows.filter(row => row.kind === 'diagnostic').map(row => ({
+        id: String(row.id),
+        kind: 'diagnostic',
+        reason: row.reason,
+        parentId: String(row.parentId),
+        depth: row.depth,
+      })),
+    }
+  }
+
+  async promptSubagent(sessionId, childId, request) {
+    this.#requireAgent(sessionId)
+    const subagents = this.#ctx.get('subagents')
+    if (subagents === undefined) throw new Error('subagent service is unavailable for this Runtime')
+    const rows = await subagents.listDescendants(SessionId(sessionId))
+    if (!rows.some(row => row.kind === 'child' && String(row.id) === String(childId))) {
+      throw new Error('target is not a subagent of this Session')
+    }
+    const content = Array.isArray(request?.content) && request.content.length > 0
+      ? request.content
+      : [{ type: 'text', text: String(request?.text ?? '') }]
+    const receipt = await subagents.prompt({
+      requestId: String(request?.requestId ?? ''),
+      childSessionId: SessionId(childId),
+      delivery: request?.delivery === 'steer' ? 'steer' : 'queue',
+      content,
+      ...(request?.clientTimeZone ? { clientTimeZone: String(request.clientTimeZone) } : {}),
+    }, AbortSignal.timeout(120_000))
+    return { messageId: String(receipt.messageId) }
+  }
+
+  async interruptSubagent(sessionId, childId) {
+    this.#requireAgent(sessionId)
+    const subagents = this.#ctx.get('subagents')
+    if (subagents === undefined) throw new Error('subagent service is unavailable for this Runtime')
+    const rows = await subagents.listDescendants(SessionId(sessionId))
+    if (!rows.some(row => row.kind === 'child' && String(row.id) === String(childId))) {
+      throw new Error('target is not a subagent of this Session')
+    }
+    const receipt = subagents.interruptByUser(SessionId(childId))
+    return { accepted: receipt.accepted === true }
+  }
+
   pendingApprovals(sessionId) {
     this.#requireAgent(sessionId)
     return this.#desktopApprovals.list(sessionId)
@@ -508,6 +702,7 @@ export class KernelRuntime {
     const handle = this.#handles.get(sessionId)
     if (handle === undefined) return { disposed: false }
     await this.#compactionCommand.cancel(sessionId)
+    this.#cancelSessionWorkflows(sessionId)
     this.#handles.delete(sessionId)
     this.#temporalContext.remove(sessionId)
     this.#turnContext.remove(sessionId)
@@ -518,6 +713,7 @@ export class KernelRuntime {
     await handle.dispose()
     this.#liveAssistantStream.remove(sessionId)
     this.#journal.remove(sessionId)
+    this.#dropSessionWorkflows(sessionId)
     return { disposed: true }
   }
 
@@ -568,6 +764,14 @@ export class KernelRuntime {
     this.#deferredToolDispose?.()
     this.#deferredSkillDispose?.()
     this.#deferredResourceDispose?.()
+    for (const entry of this.#workflowRuns.values()) {
+      clearTimeout(entry.ttlTimer)
+      if (entry.status === 'running') {
+        try { entry.run.cancel('runtime disposed') } catch { /* disposal is best effort */ }
+      }
+    }
+    this.#workflowRuns.clear()
+    this.#workflowRunBySession.clear()
     for (const [sessionId, handle] of [...this.#handles.entries()]) {
       await this.#compactionCommand.cancel(sessionId)
       this.#handles.delete(sessionId)
@@ -589,6 +793,144 @@ export class KernelRuntime {
     this.#agentIdentityDispose = undefined
     await this.#composition?.dispose()
     this.#ctx = undefined
+  }
+
+  #activeWorkflowRun(sessionId) {
+    const runIds = this.#workflowRunBySession.get(sessionId)
+    if (runIds === undefined) return undefined
+    for (const runId of runIds) {
+      const entry = this.#workflowRuns.get(runId)
+      if (entry?.status === 'running') return entry
+    }
+    return undefined
+  }
+
+  #recordWorkflowEvent(runId, type, data) {
+    if (runId === undefined || runId === null) return
+    const entry = this.#workflowRuns.get(String(runId))
+    if (entry === undefined) return
+    this.#appendWorkflowEvent(entry, type, data)
+  }
+
+  #appendWorkflowEvent(entry, type, data) {
+    entry.events.push({ seq: entry.events.length + 1, type, time: Date.now(), data })
+    if (entry.events.length > WORKFLOW_MAX_EVENTS) {
+      entry.events.splice(0, entry.events.length - WORKFLOW_MAX_EVENTS)
+    }
+  }
+
+  #workflowAgentData(agent) {
+    if (agent === null || typeof agent !== 'object') return jsonSafeValue(agent)
+    return jsonSafeValue({
+      seq: agent.seq,
+      label: agent.label,
+      phase: agent.phase,
+      childId: agent.childId === undefined ? undefined : String(agent.childId),
+      outcome: agent.outcome,
+    })
+  }
+
+  #subagentRow(row) {
+    return {
+      id: String(row.id),
+      kind: 'child',
+      createdAt: row.createdAt ?? null,
+      mode: row.mode,
+      label: row.label ?? null,
+      name: row.name ?? null,
+      parentId: String(row.parentId),
+      depth: row.depth,
+      path: row.path ?? null,
+      activity: row.activity ?? null,
+      hasChildren: row.hasChildren === true,
+    }
+  }
+
+  #workflowRunSnapshot(entry) {
+    return {
+      runId: entry.runId,
+      sessionId: entry.sessionId,
+      status: entry.status,
+      cancelRequested: entry.cancelRequested,
+      meta: entry.meta,
+      startedAt: entry.startedAt,
+      endedAt: entry.endedAt ?? null,
+      error: entry.error ?? null,
+      result: entry.result === undefined ? null : entry.result,
+      agentsStarted: entry.agentsStarted,
+      events: entry.events,
+    }
+  }
+
+  async #settleWorkflowRun(entry, result) {
+    if (entry.settled) return entry
+    entry.settled = true
+    clearTimeout(entry.ttlTimer)
+    const stopReason = result?.stopReason
+    entry.status = stopReason === 'completed'
+      ? 'completed'
+      : stopReason === 'cancelled' ? 'cancelled' : 'failed'
+    entry.result = stopReason === 'completed' ? jsonSafeValue(result?.value) : null
+    entry.error = stopReason === 'completed'
+      ? undefined
+      : String(result?.error ?? 'workflow failed')
+    entry.agentsStarted = Number.isSafeInteger(result?.agentsStarted) && result.agentsStarted >= 0
+      ? result.agentsStarted
+      : entry.agentsStarted
+    entry.endedAt = Date.now()
+    const terminal = {
+      stopReason: result?.stopReason ?? 'error',
+      ...(entry.error === undefined ? {} : { error: entry.error }),
+      agentsStarted: entry.agentsStarted,
+    }
+    if (!entry.events.some(event => event.type === 'end')) {
+      this.#appendWorkflowEvent(entry, 'end', terminal)
+    }
+    entry.run.dispose().catch(error => {
+      console.warn('Workflow run disposal failed', {
+        runId: entry.runId, error: workflowErrorText(error),
+      })
+    })
+    this.#pruneWorkflowRuns(entry.sessionId)
+    return entry
+  }
+
+  #pruneWorkflowRuns(sessionId) {
+    const runIds = this.#workflowRunBySession.get(sessionId)
+    if (runIds === undefined) return
+    const terminal = [...runIds]
+      .map(runId => this.#workflowRuns.get(runId))
+      .filter(entry => entry !== undefined && entry.status !== 'running')
+      .sort((left, right) => (right.endedAt ?? right.startedAt) - (left.endedAt ?? left.startedAt))
+    for (const entry of terminal.slice(WORKFLOW_MAX_TERMINAL_RUNS_PER_SESSION)) {
+      runIds.delete(entry.runId)
+      this.#workflowRuns.delete(entry.runId)
+    }
+    if (runIds.size === 0) this.#workflowRunBySession.delete(sessionId)
+  }
+
+  #cancelSessionWorkflows(sessionId) {
+    const runIds = this.#workflowRunBySession.get(sessionId)
+    if (runIds === undefined) return
+    for (const runId of runIds) {
+      const entry = this.#workflowRuns.get(runId)
+      if (entry === undefined) continue
+      clearTimeout(entry.ttlTimer)
+      if (entry.status === 'running') {
+        try { entry.run.cancel('session disposed') } catch { /* disposal is best effort */ }
+      }
+    }
+  }
+
+  #dropSessionWorkflows(sessionId) {
+    const runIds = this.#workflowRunBySession.get(sessionId)
+    if (runIds === undefined) return
+    for (const runId of runIds) {
+      const entry = this.#workflowRuns.get(runId)
+      if (entry !== undefined) clearTimeout(entry.ttlTimer)
+      this.#workflowRuns.delete(runId)
+    }
+    this.#workflowRunBySession.delete(sessionId)
   }
 
   #assertStarted() {

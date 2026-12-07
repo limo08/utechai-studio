@@ -125,6 +125,15 @@ class Settings(BaseSettings):
     DSH_RUNTIME_HOST_TOKEN: str = ""
     DSH_MODEL_GATEWAY_URL: str = "http://127.0.0.1:8000/internal/dsh/model/generate"
     DSH_RUNTIME_HTTP_TIMEOUT_SECONDS: float = 5.0
+    DSH_WORKFLOW_MAX_RUNTIME_SECONDS: int = 1800
+    DSH_WORKFLOW_MAX_ACTIVE_PER_TENANT: int = 3
+    DSH_WORKFLOW_POLL_INTERVAL_SECONDS: float = 1.0
+    DSH_WORKFLOW_MAX_SCRIPT_CHARS: int = 100_000
+    DSH_WORKFLOW_MAX_RESULT_CHARS: int = 262_144
+    DSH_SUBAGENT_MAX_PROMPT_CHARS: int = 20_000
+    # Isolated DAG workflow runtime. Separate from DSH_WORKFLOW_* on purpose.
+    DAG_WORKFLOW_DEFAULT_RUNTIME_SECONDS: int = 300
+    DAG_WORKFLOW_MAX_RUNTIME_SECONDS: int = 1800
 
     # SkillHub is a server-owned distribution source. Model-supplied URLs are
     # never fetched; only validated slugs are sent to this configured API.

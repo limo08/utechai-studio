@@ -99,9 +99,29 @@ http://localhost:3000/admin/setup
 | 内容与文件生成 | 生成报告、文章、PPTX 演示文稿、电子表格、PDF 和 Markdown 等交付成果。 |
 | Skill、工具与 MCP | 复用工作流，通过 HTTP 或 MCP 服务连接企业业务系统。 |
 | 自动化与治理 | 创建定时任务，对敏感工具操作进行审批，追踪执行过程并留存产物。 |
+| DAG 流程编排 | 通过可视化画布编排流程，测试草稿后发布为租户内可供模型调用的工具。 |
 | 企业管理后台 | 管理组织、用户、角色、模型、知识、Skill、工具、审计记录和运行状态。 |
 
 典型场景包括企业知识问答、制度与项目资料检索、多源研究、竞品分析、报告和 PPT 生成、表格处理、翻译、模板填充，以及受控的业务系统集成。
+
+## DAG 流程编排
+
+管理后台内置可视化 DAG 编辑器，可将重复性的业务流程沉淀为受控流程：先定义、用样例输入测试，再发布。发布后，流程会作为租户内的模型工具暴露给 Agent，在对话中按需调用。
+
+- **可视化画布。** 使用 `开始`、`结束`、`大模型`、`能力工具`、`条件分支`、`变量` 和 `并行分支` 节点自由编排，通过默认、成立或不成立端口连线，并在右侧面板配置提示词、能力调用、条件、变量、输入和输出。保存前会校验流程图：必须有且仅有一个开始节点、至少一个结束节点，不能存在循环、不可达节点或非法分支连线。编辑器还提供撤销/重做、多选、复制粘贴、自动整理、缩略图和缩放。
+- **受控生命周期。** 新建流程默认为草稿；测试运行只执行当前草稿，不会暴露给模型。发布后生成不可变版本并对外生效；后续修改先保存为草稿，再次发布后才更新工具。非发布状态的流程可以停用、重新启用或删除。
+- **模型工具。** 每个已发布流程会生成 `dagflow_<slug>` 工具，工具名称、描述、“何时使用”说明以及输入/输出结构均由流程图推导。发布、停用或修改会在下一轮对话时生效。
+- **确定性执行。** 运行按拓扑顺序执行；条件节点只会激活一个分支，多条分支汇入同一节点时该节点只执行一次（OR 合并）。每次运行都会记录节点状态、耗时、输出和错误，长时间运行可以取消。
+- **租户隔离。** 流程定义、版本和运行记录均按租户隔离；管理端通过内部服务令牌转发请求，控制平面运行在 chat-api 内，无需额外部署服务。
+
+在 chat-api 服务中配置运行超时：
+
+```env
+DAG_WORKFLOW_DEFAULT_RUNTIME_SECONDS=300
+DAG_WORKFLOW_MAX_RUNTIME_SECONDS=1800
+```
+
+在管理后台打开 **流程编排** 即可创建和测试流程。DAG 流程编排与 DSH Workflow Studio 相互独立：前者是可供模型调用的显式流程，后者用于编排 DSH 原生多代理自动化。
 
 ## 社区版说明
 
@@ -184,6 +204,8 @@ flowchart LR
 ```
 
 默认 Docker Compose 部署会启动 12 个服务：统一网关、两个 Web 应用、三个应用 API、DSH Runtime Host、文档 Worker、MongoDB、Redis、Weaviate，以及一次性的密钥初始化服务。
+
+DAG 流程编排属于 chat-api（`app/dag_runtime`），不需要额外部署服务或端口。
 
 ## 部署与运维
 
@@ -277,9 +299,12 @@ PUBLIC_BASE_URL=https://utech.example.com
 | --- | --- |
 | `apps/user-web/` | Vue 3 用户工作台 |
 | `apps/admin-web/` | Vue 3 初始化与管理后台 |
+| `apps/admin-web/src/views/dag-workflows/` | 可视化 DAG 流程列表与编辑器 |
 | `services/chat-api/` | FastAPI 对话、任务、Agent、Skill 和 DSH 网关 |
+| `services/chat-api/app/dag_runtime/` | DAG 流程校验、版本管理、执行器和模型工具目录 |
 | `services/chat-api/dsh/runtime-host/` | Node.js DSH Runtime Host |
 | `services/admin-api/` | FastAPI 组织、用户、模型和平台管理 API |
+| `services/admin-api/app/api/routes/dag_runtime.py` | 面向租户的 DAG 流程管理代理 |
 | `services/document-parser/` | 文档解析、预览、检索 API 和 Worker |
 | `extensions/` | 企业扩展包；`knowledge_acl/` 同时包含知识权限后端模块与管理端 UI |
 | `deploy/` | 初始化与统一网关配置 |

@@ -147,10 +147,38 @@ class TokenUsageService:
         return match
 
     async def _load_visible_session_ids(self, *, user_id: str, main_id: str | None) -> list[str]:
+        """Return every session id under which this user's usage may be logged.
+
+        Legacy LLM calls record the ``chat_sessions._id`` directly. DSH turns
+        call the model gateway with the kernel session id instead, so the
+        visible conversation ids must be mapped through their kernel bindings;
+        otherwise ``token_usage_logs`` never matches and the usage list is
+        empty even though usage exists.
+        """
         db = get_db()
-        match = add_main_scope({"user_id": str(user_id or "").strip()}, resolve_main_id(main_id))
+        scoped_main_id = resolve_main_id(main_id)
+        match = add_main_scope({"user_id": str(user_id or "").strip()}, scoped_main_id)
         rows = await db.chat_sessions.find(match, {"_id": 1}).to_list(length=5000)
-        return [str(row.get("_id") or "") for row in rows if str(row.get("_id") or "").strip()]
+        conversation_ids = [
+            str(row.get("_id") or "")
+            for row in rows
+            if str(row.get("_id") or "").strip()
+        ]
+        if not conversation_ids:
+            return []
+        visible = set(conversation_ids)
+        bindings = await db.agent_kernel_bindings.find(
+            {
+                "tenant_id": scoped_main_id,
+                "conversation_id": {"$in": conversation_ids},
+            },
+            {"kernel_session_id": 1},
+        ).to_list(length=5000)
+        for binding in bindings:
+            kernel_session_id = str(binding.get("kernel_session_id") or "").strip()
+            if kernel_session_id:
+                visible.add(kernel_session_id)
+        return list(visible)
 
     async def _load_request_texts(self, rows: list[Dict[str, Any]], *, main_id: str | None) -> Dict[str, str]:
         ids = [

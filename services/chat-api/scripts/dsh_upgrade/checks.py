@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import tempfile
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote, urlparse
 
 from .models import CommandResult
 from .process import run_command
@@ -106,6 +108,39 @@ def verify_declared_release_train(root: Path, expected: str) -> tuple[CommandRes
     ), dependencies
 
 
+def stable_module_name(module: str, root: Path) -> str:
+    """Keep Host module identities independent of the checkout location.
+
+    Package names and node_modules paths are already stable. Local plugin files
+    are mounted by absolute path, so two copies of the same Host would otherwise
+    look like different modules when the baseline and candidate live in separate
+    directories.
+    """
+    if not isinstance(module, str):
+        return module
+    candidate = module
+    if candidate.startswith("file:"):
+        parsed = urlparse(candidate)
+        if parsed.scheme != "file":
+            return module
+        candidate = unquote(parsed.path)
+        if re.match(r"^/[A-Za-z]:/", candidate):
+            candidate = candidate[1:]
+    try:
+        relative = Path(candidate).resolve().relative_to(root.resolve())
+    except (OSError, ValueError):
+        return module
+    return relative.as_posix()
+
+
+def normalize_inventory_modules(payload: dict[str, Any], root: Path) -> dict[str, Any]:
+    modules = payload.get("enabledModules")
+    if not isinstance(modules, list):
+        return payload
+    normalized = sorted({stable_module_name(module, root) for module in modules})
+    return {**payload, "enabledModules": normalized}
+
+
 def inventory(name: str, root: Path, node: str) -> tuple[CommandResult, dict[str, Any]]:
     result = run_command(
         name, [node, str(root / "scripts" / "runtime-inventory-probe.mjs")],
@@ -114,7 +149,7 @@ def inventory(name: str, root: Path, node: str) -> tuple[CommandResult, dict[str
     if not result.passed:
         return result, {}
     try:
-        return result, last_json(result.stdout)
+        return result, normalize_inventory_modules(last_json(result.stdout), root)
     except ValueError as error:
         return CommandResult(
             name=result.name, command=result.command, returncode=2,

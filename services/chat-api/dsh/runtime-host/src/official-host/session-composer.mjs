@@ -18,6 +18,12 @@ function selectedPreset(meta, events) {
   return value
 }
 
+// Native DSH delegation tools mounted by the enterprise preset. The Runtime
+// Profile allowlist is the final gate: mounting alone leaves these hidden.
+const NATIVE_DELEGATION_TOOLS = Object.freeze([
+  'list_agents', 'send_message', 'subagent', 'wait_agent', 'workflow',
+])
+
 export function enterpriseToolNames(modelProfile) {
   const profile = modelProfile?.toolProfile
   const pluginTools = [
@@ -29,13 +35,17 @@ export function enterpriseToolNames(modelProfile) {
   if (modelProfile?.deferredPlugins?.some(plugin => plugin.skills?.length)) skillTools.push(PLUGIN_SKILL_RESOURCE_TOOL)
   if (skills.length > 0 || modelProfile?.deferredPlugins?.some(plugin => plugin.skills?.length)) skillTools.push('skill')
   if (skills.some(skill => Boolean(skill.bundle_archive_base64 || skill.bundle_archive_id))) skillTools.push(SKILL_RESOURCE_READ_TOOL)
-  if (profile === undefined) return [...new Set([...pluginTools, ...skillTools, 'ask_user_question'])].sort()
+  if (profile === undefined) {
+    return [...new Set([
+      ...pluginTools, ...skillTools, 'ask_user_question', ...NATIVE_DELEGATION_TOOLS,
+    ])].sort()
+  }
   const replaced = new Set(profile.nativeReplacements ?? [])
   const names = profile.tools
     .map(tool => tool.name)
     .filter(name => typeof name === 'string' && name && !replaced.has(name))
   if (replaced.has('external_search')) names.push('web_search')
-  names.push(...skillTools, ...pluginTools, 'ask_user_question')
+  names.push(...skillTools, ...pluginTools, 'ask_user_question', ...NATIVE_DELEGATION_TOOLS)
   return [...new Set(names)].sort()
 }
 

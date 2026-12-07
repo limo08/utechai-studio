@@ -1,0 +1,4452 @@
+<template>
+  <div class="dag-editor">
+    <header class="editor-head">
+      <div class="head-left">
+        <button class="back-button" type="button" :title="t('dagWorkflows.back')" @click="goBack">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+        </button>
+        <span class="flow-avatar" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <circle cx="6" cy="6" r="2.4" />
+            <circle cx="18" cy="12" r="2.4" />
+            <circle cx="6" cy="18" r="2.4" />
+            <path d="M8.2 7.2 15.6 11M8.2 16.8 15.6 13" />
+          </svg>
+        </span>
+        <div class="head-title">
+          <div class="title-row">
+            <span class="title">{{ form.name || t('dagWorkflows.title') }}</span>
+            <span class="status-pill" :class="`status-${workflow?.status || 'draft'}`">
+              <i class="status-dot" />{{ statusLabel() }}
+            </span>
+            <span v-if="workflow?.hasDraft" class="soft-tag warning">{{ t('dagWorkflows.hasDraft') }}</span>
+            <span v-if="dirty" class="soft-tag info">{{ t('dagWorkflows.unsaved') }}</span>
+          </div>
+          <div class="subtitle">
+            <span>{{ graph.nodes.length }} {{ t('dagWorkflows.nodes') }}</span>
+            <span class="subtitle-sep">·</span>
+            <span>{{ graph.edges.length }} {{ t('dagWorkflows.edges') }}</span>
+            <span class="subtitle-sep">·</span>
+            <code class="tool-name">{{ workflow?.toolName || '—' }}</code>
+          </div>
+        </div>
+      </div>
+      <n-space :size="8" class="head-actions">
+        <n-button type="success" secondary strong :loading="running" :disabled="!workflow" @click="openTestPanel">
+          <template #icon>
+            <span class="button-icon"><svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" /></svg></span>
+          </template>
+          {{ t('dagWorkflows.testRun') }}
+        </n-button>
+        <n-button secondary :loading="saving" :disabled="!workflow" @click="save">{{ t('dagWorkflows.save') }}</n-button>
+        <n-button type="primary" strong :loading="publishing" :disabled="!workflow" @click="publish">{{ t('dagWorkflows.publish') }}</n-button>
+      </n-space>
+    </header>
+
+    <n-alert v-if="workflow?.status === 'published' && workflow?.hasDraft" type="warning" :bordered="false" class="draft-alert">
+      {{ t('dagWorkflows.draftNotice') }}
+    </n-alert>
+
+    <div class="workspace">
+      <aside v-if="paletteOpen" class="node-palette" @pointerdown.stop>
+        <div class="palette-head">
+          <span class="palette-title">{{ t('dagWorkflows.nodeLibrary') }}</span>
+          <button class="palette-close" type="button" :title="t('dagWorkflows.closePalette')" @click="paletteOpen = false">×</button>
+        </div>
+        <div class="palette-search">
+          <n-input v-model:value="paletteKeyword" size="small" clearable :placeholder="t('dagWorkflows.searchNodes')" />
+        </div>
+        <div class="palette-body">
+          <div v-for="group in filteredPaletteGroups" :key="group.key" class="palette-group">
+            <div class="palette-group-title">{{ group.label }}</div>
+            <button
+              v-for="item in group.items"
+              :key="item.type"
+              class="palette-item"
+              type="button"
+              draggable="true"
+              :title="`${item.desc} · ${t('dagWorkflows.dragNodeHint')}`"
+              @dragstart="onPaletteDragStart($event, item.type)"
+              @dragend="onPaletteDragEnd"
+              @click="addNodeFromPalette(item.type)"
+            >
+              <span class="palette-item-icon" :class="`node-${item.type}`">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="nodeIcon(item.type)" /></svg>
+              </span>
+              <span class="palette-item-title">{{ item.label }}</span>
+              <span class="palette-item-add">+</span>
+            </button>
+          </div>
+          <div v-if="!filteredPaletteGroups.length" class="palette-empty">{{ t('dagWorkflows.noMatchingNodes') }}</div>
+        </div>
+        <div class="palette-foot">{{ t('dagWorkflows.dragNodeHint') }}</div>
+      </aside>
+
+      <div class="canvas-area">
+        <div
+          ref="viewportRef"
+          class="canvas-viewport"
+          :class="{ panning, connecting, 'node-dragging': nodeDragging, 'pan-mode': panMode, 'space-pan': spacePressed, marquee: Boolean(marquee) }"
+          :style="viewportStyle"
+          @pointerdown="onViewportPointerDown"
+          @pointermove="onCanvasPointerMove"
+          @wheel.prevent="onWheel"
+          @dragover.prevent
+          @drop.prevent="onPaletteDrop"
+        >
+        <div class="canvas-stage" :style="stageStyle">
+          <svg class="edges" :width="stageWidth" :height="stageHeight">
+            <defs>
+              <marker
+                v-for="marker in edgeMarkers"
+                :id="marker.id"
+                :key="marker.id"
+                viewBox="0 0 10 10"
+                refX="9"
+                refY="5"
+                markerWidth="7"
+                markerHeight="7"
+                orient="auto-start-reverse"
+              >
+                <path d="M 0 0 L 10 5 L 0 10 z" :fill="marker.color" />
+              </marker>
+            </defs>
+
+            <g
+              v-for="(edge, index) in graph.edges"
+              :key="edgeKey(edge, index)"
+              class="edge-group"
+              :class="{ selected: selectedEdge === edge, hovered: hoveredEdge === edgeKey(edge, index), dragging: edgeDragIndex === index }"
+              @mouseenter="hoveredEdge = edgeKey(edge, index)"
+              @mouseleave="hoveredEdge = ''"
+              @pointerdown.stop="onEdgePointerDown($event, edge, index)"
+              @click.stop="selectEdge(edge)"
+            >
+              <path :d="edgePath(edge)" class="edge-hit" />
+              <path
+                :d="edgePath(edge)"
+                class="edge-path"
+                :class="edge.sourcePort"
+                :marker-end="`url(#dag-arrow-${edge.sourcePort === 'true' ? 'true' : edge.sourcePort === 'false' ? 'false' : 'default'})`"
+              />
+              <g v-if="edge.sourcePort !== 'default'" class="edge-chip" :class="edge.sourcePort">
+                <rect
+                  :x="edgeLabel(edge).x - 14"
+                  :y="edgeLabel(edge).y - 24"
+                  width="28"
+                  height="17"
+                  rx="8.5"
+                />
+                <text :x="edgeLabel(edge).x" :y="edgeLabel(edge).y - 12">
+                  {{ edge.sourcePort === 'true' ? t('dagWorkflows.portTrueShort') : t('dagWorkflows.portFalseShort') }}
+                </text>
+              </g>
+              <template v-if="selectedEdge === edge">
+                <g
+                  v-for="handle in edgeHandles(edge)"
+                  :key="`${handle.end}-${handle.x}`"
+                  class="edge-endpoint"
+                  :class="[handle.end, edge.sourcePort]"
+                  @pointerdown.stop="onEdgePointerDown($event, edge, index, handle.end)"
+                  @click.stop="selectEdge(edge)"
+                >
+                  <circle class="edge-endpoint-hit" :cx="handle.x" :cy="handle.y" r="13" />
+                  <circle class="edge-endpoint-dot" :cx="handle.x" :cy="handle.y" r="5" />
+                </g>
+              </template>
+              <g
+                v-if="showLineAdd(edge, index)"
+                class="edge-add"
+                :transform="`translate(${edgeLabel(edge).x}, ${edgeLabel(edge).y})`"
+                @pointerdown.stop
+                @click.stop="openLineAddMenu(edge)"
+              >
+                <circle r="12" />
+                <path d="M-5 0H5M0 -5V5" />
+              </g>
+              <g
+                v-if="hoveredEdge === edgeKey(edge, index) || selectedEdge === edge"
+                class="edge-delete"
+                :transform="`translate(${edgeLabel(edge).x}, ${edgeLabel(edge).y + lineDeleteOffset(edge, index)})`"
+                @pointerdown.stop
+                @click.stop="removeEdge(index)"
+              >
+                <circle r="13.5" />
+                <path d="M-4.5 -4.5L4.5 4.5M4.5 -4.5L-4.5 4.5" />
+              </g>
+            </g>
+
+            <path v-if="connecting" :d="tempEdgePath" class="edge-temp" :class="{ invalid: connectInvalidId }" />
+          </svg>
+
+          <div
+            v-for="node in graph.nodes"
+            :key="node.id"
+            class="node-card"
+            :class="[`node-${node.type}`, { active: isNodeSelected(node.id), 'connect-target': connectTargetId === node.id, 'connect-invalid': connectInvalidId === node.id }]"
+            :style="nodeStyle(node)"
+            :data-node-id="node.id"
+            @pointerdown="onNodePointerDown($event, node)"
+          >
+            <span v-if="nodeRunStatus[node.id]" class="node-run-bar" :class="`run-${nodeRunStatus[node.id]}`" />
+            <div class="node-top">
+              <span class="node-icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="nodeIcon(node.type)" /></svg>
+              </span>
+              <div class="node-copy">
+                <div class="node-title">{{ node.title || node.id }}</div>
+                <div class="node-type-label">{{ nodeTypeLabel(node.type) }}</div>
+              </div>
+              <button v-if="node.type !== 'start'" class="node-duplicate" type="button" :title="t('dagWorkflows.duplicateNode')" @pointerdown.stop @click.stop="duplicateNode(node)">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="9" y="9" width="10" height="11" rx="2" />
+                  <path d="M15 9V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" />
+                </svg>
+              </button>
+              <button v-if="node.type !== 'start'" class="node-remove" type="button" @pointerdown.stop @click.stop="removeNode(node)">×</button>
+            </div>
+            <div class="node-subtitle">{{ nodeSummary(node) }}</div>
+
+            <span v-if="node.type !== 'start'" class="port port-in" :class="{ linked: hasIncoming(node.id) }" :title="t('dagWorkflows.nodeInput')" />
+            <template v-if="node.type !== 'end'">
+              <button
+                v-for="port in outputPorts(node)"
+                :key="port.key"
+                class="port port-out"
+                :class="[port.key, { linked: hasOutgoing(node.id, port.key) }]"
+                :style="{ top: port.top }"
+                :title="port.label"
+                type="button"
+                @pointerdown.stop.prevent="startConnect($event, node, port.key)"
+                @click.stop
+              />
+              <n-dropdown
+                v-for="port in outputPorts(node)"
+                :key="`add-${port.key}`"
+                trigger="click"
+                :options="addNodeOptions"
+                @select="(type: string) => addNodeFromPort(type, node.id, port.key)"
+              >
+                <button
+                  class="port-add"
+                  :class="port.key"
+                  :style="{ top: port.top }"
+                  type="button"
+                  :title="t('dagWorkflows.addNode')"
+                  @pointerdown.stop
+                  @click.stop
+                >+</button>
+              </n-dropdown>
+            </template>
+          </div>
+
+          <div v-if="selectionBoxStyle" class="selection-box" :style="selectionBoxStyle" />
+          <svg
+            v-if="snapGuides.vertical.length || snapGuides.horizontal.length"
+            class="guide-layer"
+            :width="stageWidth"
+            :height="stageHeight"
+          >
+            <line v-for="x in snapGuides.vertical" :key="`snap-v-${x}`" :x1="x" y1="0" :x2="x" :y2="stageHeight" />
+            <line v-for="y in snapGuides.horizontal" :key="`snap-h-${y}`" x1="0" :y1="y" :x2="stageWidth" :y2="y" />
+          </svg>
+        </div>
+      </div>
+
+      <div v-if="lineAddMenuEdge && lineAddMenuStyle" class="line-add-menu" :style="lineAddMenuStyle" @pointerdown.stop>
+        <div class="line-add-title">{{ t('dagWorkflows.insertNodeOnLine') }}</div>
+        <button
+          v-for="option in lineInsertOptions"
+          :key="option.key"
+          type="button"
+          class="line-add-option"
+          @click="insertNodeOnLine(option.key as DagNodeType)"
+        >{{ option.label }}</button>
+      </div>
+
+      <div v-if="connectAddMenu && connectAddMenuStyle" class="line-add-menu" :style="connectAddMenuStyle" @pointerdown.stop>
+        <div class="line-add-title">{{ t('dagWorkflows.addNodeAfterConnection') }}</div>
+        <button
+          v-for="option in connectAddOptions"
+          :key="option.key"
+          type="button"
+          class="line-add-option"
+          @click="insertNodeOnConnect(option.key as DagNodeType)"
+        >{{ option.label }}</button>
+      </div>
+
+      <div v-if="stickyConnect" class="canvas-hint connect-hint" :class="{ 'with-panel': panelOpen }">
+        {{ t('dagWorkflows.clickTargetToConnect') }}
+      </div>
+      <div v-else-if="selectedNodeIds.length > 1" class="canvas-hint" :class="{ 'with-panel': panelOpen }">{{ t('dagWorkflows.selectedNodes', { count: selectedNodeIds.length }) }}</div>
+      <div v-else class="canvas-hint" :class="{ 'with-panel': panelOpen }">{{ t('dagWorkflows.canvasHint') }}</div>
+
+      <div class="canvas-toolbar" :class="{ 'with-panel': panelOpen }" @pointerdown.stop>
+        <div class="toolbar-pill">
+          <button class="tb-btn" type="button" :title="t('dagWorkflows.undo')" :disabled="!canUndo" @click="undo">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 0 12h-3" /></svg>
+          </button>
+          <button class="tb-btn" type="button" :title="t('dagWorkflows.redo')" :disabled="!canRedo" @click="redo">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5" /><path d="M20 9H10a6 6 0 0 0 0 12h3" /></svg>
+          </button>
+          <span class="tb-divider" />
+          <button class="tb-btn" type="button" :title="t('dagWorkflows.zoomOut')" @click="zoomBy(0.9)">−</button>
+          <n-dropdown trigger="click" placement="top" :options="zoomMenuOptions" @select="onZoomMenuSelect">
+            <button class="tb-zoom" type="button" :title="t('dagWorkflows.resetZoom')">{{ zoomPercent }}%</button>
+          </n-dropdown>
+          <button class="tb-btn" type="button" :title="t('dagWorkflows.zoomIn')" @click="zoomBy(1.1)">+</button>
+          <button class="tb-btn" type="button" :title="t('dagWorkflows.fitView')" @click="fitView">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+          </button>
+          <span class="tb-divider" />
+          <button class="tb-btn" type="button" :title="t('dagWorkflows.autoLayout')" @click="autoArrange">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="3" width="7" height="7" rx="1.5" />
+              <rect x="14" y="3" width="7" height="7" rx="1.5" />
+              <rect x="8.5" y="14" width="7" height="7" rx="1.5" />
+            </svg>
+          </button>
+          <button class="tb-btn" type="button" :class="{ active: minimapOpen }" :title="t('dagWorkflows.toggleMinimap')" @click="minimapOpen = !minimapOpen">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="m7 15 3-3 2.5 2.5L16 11l1.5 1.5" /></svg>
+          </button>
+          <button class="tb-btn" type="button" :class="{ active: panMode }" :title="t('dagWorkflows.panMode')" @click="panMode = !panMode">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" /></svg>
+          </button>
+          <button class="tb-btn" type="button" :title="t('dagWorkflows.workflowInfo')" @click="showWorkflowInfo">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
+          </button>
+        </div>
+        <div class="toolbar-pill toolbar-actions">
+          <button class="tb-primary" type="button" @click="togglePalette">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            {{ t('dagWorkflows.addNode') }}
+          </button>
+          <button class="tb-run" type="button" :disabled="!workflow" @click="openTestPanel">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg>
+            {{ t('dagWorkflows.testRun') }}
+          </button>
+        </div>
+      </div>
+
+      <div v-if="minimapOpen" class="minimap" @pointerdown.stop>
+        <div class="minimap-head">
+          <span>{{ t('dagWorkflows.minimap') }}</span>
+          <button class="minimap-close" type="button" @click="minimapOpen = false">×</button>
+        </div>
+        <svg class="minimap-svg" :viewBox="`0 0 ${MINIMAP_WIDTH} ${MINIMAP_HEIGHT}`" @pointerdown.stop.prevent="onMinimapPointerDown">
+          <path
+            v-for="(edge, index) in minimapView.edges"
+            :key="`mm-edge-${index}`"
+            :d="edge.path"
+            class="minimap-edge"
+            :class="edge.port"
+          />
+          <rect
+            v-for="node in minimapView.nodes"
+            :key="`mm-node-${node.id}`"
+            :x="node.x"
+            :y="node.y"
+            :width="node.w"
+            :height="node.h"
+            rx="1.6"
+            class="minimap-node"
+            :class="node.cls"
+          />
+          <rect
+            :x="minimapView.viewport.x"
+            :y="minimapView.viewport.y"
+            :width="minimapView.viewport.w"
+            :height="minimapView.viewport.h"
+            rx="2"
+            class="minimap-viewport"
+          />
+        </svg>
+      </div>
+
+      <div v-if="loading" class="canvas-loading">
+        <n-spin size="small" />
+      </div>
+    </div>
+
+    <aside v-if="panelOpen" class="side-panel">
+        <div class="side-panel-head">
+          <div class="panel-heading">
+            <span
+              class="panel-head-icon"
+              :class="selectedNode ? `node-${selectedNode.type}` : panelTab === 'test' ? 'node-start' : panelTab === 'versions' ? 'node-variable' : 'node-llm'"
+            >
+              <svg v-if="selectedNode" viewBox="0 0 24 24" aria-hidden="true"><path :d="nodeIcon(selectedNode.type)" /></svg>
+              <svg v-else-if="panelTab === 'test'" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg>
+              <svg v-else-if="panelTab === 'versions'" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v4l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" /></svg>
+              <svg v-else viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
+            </span>
+            <div class="panel-head-copy">
+              <div class="panel-title">{{ panelTitle }}</div>
+              <div class="panel-subtitle">{{ panelSubtitle }}</div>
+            </div>
+          </div>
+          <button class="panel-close" type="button" :title="t('dagWorkflows.closePanel')" @click="panelOpen = false">×</button>
+        </div>
+
+        <div class="panel-tabs">
+          <button type="button" :class="{ active: panelTab === 'config' }" @click="panelTab = 'config'">{{ t('dagWorkflows.config') }}</button>
+          <button type="button" :class="{ active: panelTab === 'test' }" @click="panelTab = 'test'">{{ t('dagWorkflows.testRun') }}</button>
+          <button type="button" :class="{ active: panelTab === 'versions' }" @click="panelTab = 'versions'">{{ t('dagWorkflows.versions') }}</button>
+        </div>
+
+        <div class="side-panel-body">
+          <template v-if="panelTab === 'config'">
+            <template v-if="selectedNode">
+              <n-form class="panel-form" label-placement="top" size="small">
+                <n-form-item :label="t('dagWorkflows.nodeTitle')">
+                  <n-input v-model:value="selectedNode.title" />
+                </n-form-item>
+
+                <template v-if="selectedNode.type === 'start'">
+                  <div class="section-title">{{ t('dagWorkflows.inputName') }}</div>
+                  <div v-for="(input, index) in startInputs" :key="`in-${index}`" class="config-block">
+                    <n-input v-model:value="input.name" :placeholder="t('dagWorkflows.inputName')" />
+                    <div class="inline-row">
+                      <n-select v-model:value="input.type" :options="inputTypeOptions" class="flex-1" />
+                      <n-checkbox v-model:checked="input.required">{{ t('dagWorkflows.inputRequired') }}</n-checkbox>
+                      <n-button size="tiny" quaternary type="error" @click="startInputs.splice(index, 1)">×</n-button>
+                    </div>
+                    <n-input v-model:value="input.description" :placeholder="t('dagWorkflows.inputDescription')" />
+                  </div>
+                  <n-button size="tiny" secondary @click="addStartInput">{{ t('dagWorkflows.addInput') }}</n-button>
+                </template>
+
+                <template v-else-if="selectedNode.type === 'end'">
+                  <div class="section-title">{{ t('dagWorkflows.outputName') }}</div>
+                  <div v-for="(output, index) in endOutputs" :key="`out-${index}`" class="config-block">
+                    <n-input v-model:value="output.name" :placeholder="t('dagWorkflows.outputName')" />
+                    <div class="inline-row">
+                      <n-input v-model:value="output.value" :placeholder="t('dagWorkflows.outputValue')" class="flex-1" />
+                      <n-button size="tiny" quaternary type="error" @click="endOutputs.splice(index, 1)">×</n-button>
+                    </div>
+                  </div>
+                  <n-button size="tiny" secondary @click="addEndOutput">{{ t('dagWorkflows.addOutput') }}</n-button>
+                </template>
+
+                <template v-else-if="selectedNode.type === 'llm'">
+                  <n-form-item :label="t('dagWorkflows.model')">
+                    <n-input v-model:value="selectedNode.config.modelInstanceId" placeholder="model instance id" />
+                  </n-form-item>
+                  <n-form-item :label="t('dagWorkflows.systemPrompt')">
+                    <n-input v-model:value="selectedNode.config.systemPrompt" type="textarea" :autosize="{ minRows: 2, maxRows: 5 }" />
+                  </n-form-item>
+                  <n-form-item :label="t('dagWorkflows.prompt')">
+                    <n-input v-model:value="selectedNode.config.prompt" type="textarea" :autosize="{ minRows: 3, maxRows: 8 }" placeholder="{{start.query}}" />
+                  </n-form-item>
+                  <div class="inline-row">
+                    <n-form-item :label="t('dagWorkflows.outputKey')" class="flex-1">
+                      <n-input v-model:value="selectedNode.config.outputKey" />
+                    </n-form-item>
+                    <n-form-item :label="t('dagWorkflows.temperature')" class="flex-1">
+                      <n-input-number v-model:value="selectedNode.config.temperature" :min="0" :max="2" :step="0.1" class="full" />
+                    </n-form-item>
+                  </div>
+                  <div class="inline-row">
+                    <n-form-item :label="t('dagWorkflows.maxTokens')" class="flex-1">
+                      <n-input-number v-model:value="selectedNode.config.maxTokens" :min="16" :max="32000" :step="100" class="full" />
+                    </n-form-item>
+                    <n-form-item label="JSON" class="flex-1">
+                      <n-switch v-model:value="selectedNode.config.parseJson" />
+                    </n-form-item>
+                  </div>
+                </template>
+
+                <template v-else-if="selectedNode.type === 'tool'">
+                  <n-form-item :label="t('dagWorkflows.capabilityRef')">
+                    <n-input v-model:value="selectedNode.config.capabilityRef" placeholder="knowledge.search@v1" />
+                  </n-form-item>
+                  <n-form-item :label="t('dagWorkflows.argumentsJson')">
+                    <n-input v-model:value="argumentsText" type="textarea" :autosize="{ minRows: 5, maxRows: 12 }" @blur="commitArguments" />
+                  </n-form-item>
+                </template>
+
+                <template v-else-if="selectedNode.type === 'condition'">
+                  <n-form-item :label="t('dagWorkflows.left')">
+                    <n-input v-model:value="selectedNode.config.left" placeholder="{{llm_1.text}}" />
+                  </n-form-item>
+                  <n-form-item :label="t('dagWorkflows.operator')">
+                    <n-select v-model:value="selectedNode.config.operator" :options="operatorOptions" />
+                  </n-form-item>
+                  <n-form-item :label="t('dagWorkflows.right')">
+                    <n-input v-model:value="selectedNode.config.right" />
+                  </n-form-item>
+                </template>
+
+                <template v-else-if="selectedNode.type === 'variable'">
+                  <n-form-item :label="t('dagWorkflows.variableName')">
+                    <n-input v-model:value="selectedNode.config.name" />
+                  </n-form-item>
+                  <n-form-item :label="t('dagWorkflows.variableValue')">
+                    <n-input v-model:value="selectedNode.config.value" placeholder="{{start.query}}" />
+                  </n-form-item>
+                </template>
+
+                <template v-else-if="selectedNode.type === 'parallel'">
+                  <n-alert type="info" :bordered="false">{{ t('dagWorkflows.nodeParallel') }}</n-alert>
+                </template>
+              </n-form>
+
+              <div class="panel-actions">
+                <n-button v-if="selectedNode.type !== 'start'" type="error" secondary size="small" block @click="removeNode(selectedNode)">
+                  {{ t('dagWorkflows.deleteNode') }}
+                </n-button>
+              </div>
+            </template>
+
+            <template v-else>
+              <n-form class="panel-form" label-placement="top" size="small">
+                <n-form-item :label="t('dagWorkflows.name')" required>
+                  <n-input v-model:value="form.name" maxlength="120" />
+                </n-form-item>
+                <n-form-item :label="t('dagWorkflows.description')">
+                  <n-input v-model:value="form.description" type="textarea" :autosize="{ minRows: 2, maxRows: 4 }" />
+                </n-form-item>
+                <n-form-item :label="t('dagWorkflows.whenToUse')">
+                  <n-input v-model:value="form.whenToUse" type="textarea" :autosize="{ minRows: 2, maxRows: 4 }" />
+                </n-form-item>
+                <n-form-item :label="t('dagWorkflows.timeout')">
+                  <n-input-number v-model:value="form.timeoutMs" :min="1000" :max="1800000" :step="30000" class="full" />
+                </n-form-item>
+              </n-form>
+
+              <div class="info-stats">
+                <div class="info-stat"><span>{{ graph.nodes.length }}</span><em>{{ t('dagWorkflows.nodes') }}</em></div>
+                <div class="info-stat"><span>{{ graph.edges.length }}</span><em>{{ t('dagWorkflows.edges') }}</em></div>
+                <div class="info-stat"><span>v{{ workflow?.version || 0 }}</span><em>{{ t('dagWorkflows.version') }}</em></div>
+              </div>
+              <div class="panel-hint">{{ t('dagWorkflows.toolHint', { tool: workflow?.toolName || '—' }) }}</div>
+            </template>
+          </template>
+
+          <template v-else-if="panelTab === 'test'">
+            <div class="test-field">
+              <span class="test-label">{{ t('dagWorkflows.testModel') }}</span>
+              <n-input v-model:value="testModelInstanceId" size="small" :placeholder="t('dagWorkflows.testModelPlaceholder')" />
+            </div>
+
+            <div v-for="input in startInputs" :key="`test-${input.name}`" class="test-field">
+              <span class="test-label">{{ input.name }}{{ input.required ? ' *' : '' }}</span>
+              <n-input
+                v-if="input.type === 'string'"
+                v-model:value="testValues[input.name]"
+                size="small"
+                :placeholder="input.description || input.type"
+              />
+              <n-input-number v-else-if="input.type === 'number' || input.type === 'integer'" v-model:value="testValues[input.name]" size="small" class="full" />
+              <n-switch v-else-if="input.type === 'boolean'" v-model:value="testValues[input.name]" />
+              <n-input v-else v-model:value="testValues[input.name]" type="textarea" :autosize="{ minRows: 2, maxRows: 5 }" size="small" placeholder="JSON" />
+            </div>
+
+            <div v-if="runResult" class="result-box">
+              <div class="section-title">{{ t('dagWorkflows.result') }}</div>
+              <pre class="result-json">{{ pretty(runResult.outputs ?? runResult) }}</pre>
+              <template v-if="runResult.nodeResults?.length">
+                <div class="section-title">{{ t('dagWorkflows.nodeResults') }}</div>
+                <div v-for="node in runResult.nodeResults" :key="node.nodeId" class="node-result">
+                  <n-tag size="tiny" :type="node.status === 'completed' ? 'success' : 'error'">{{ node.status }}</n-tag>
+                  <span class="node-result-title">{{ node.title }}</span>
+                  <span class="node-result-duration">{{ node.durationMs }}ms</span>
+                </div>
+              </template>
+            </div>
+          </template>
+
+          <template v-else>
+            <div v-if="versions.length === 0" class="empty-panel">{{ t('dagWorkflows.noVersions') }}</div>
+            <div v-for="version in versions" :key="version.version" class="version-row">
+              <n-tag size="small" round>v{{ version.version }}</n-tag>
+              <span class="version-name">{{ version.name }}</span>
+              <span class="version-time">{{ dateText(version.publishedAt) }}</span>
+            </div>
+          </template>
+        </div>
+
+        <div v-if="panelTab === 'test'" class="panel-footer">
+          <n-button type="success" strong class="full" size="large" :loading="running" :disabled="!workflow" @click="runTest">
+            <template #icon>
+              <span class="button-icon"><svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" /></svg></span>
+            </template>
+            {{ running ? t('dagWorkflows.running') : t('dagWorkflows.run') }}
+          </n-button>
+        </div>
+      </aside>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
+import { useMessage } from 'naive-ui'
+import { t } from '@/composables/i18n'
+import {
+  getDagWorkflow,
+  listDagWorkflowVersions,
+  publishDagWorkflow,
+  testRunDagWorkflow,
+  updateDagWorkflow,
+  type DagEdge,
+  type DagGraph,
+  type DagNode,
+  type DagNodeType,
+  type DagWorkflow,
+  type DagWorkflowVersion,
+} from '@/api/dag-workflows'
+
+interface Point { x: number; y: number }
+type PortKey = 'default' | 'true' | 'false'
+type PanelTab = 'config' | 'test' | 'versions'
+
+const NODE_WIDTH = 260
+const NODE_HEIGHT = 84
+const COLUMN_WIDTH = 340
+const ROW_HEIGHT = 124
+const MIN_ZOOM = 0.2
+const MAX_ZOOM = 2
+const MINIMAP_WIDTH = 184
+const MINIMAP_HEIGHT = 112
+
+const route = useRoute()
+const router = useRouter()
+const message = useMessage()
+
+const loading = ref(false)
+const saving = ref(false)
+const publishing = ref(false)
+const running = ref(false)
+const workflow = ref<DagWorkflow | null>(null)
+const graph = ref<DagGraph>(defaultGraph())
+const versions = ref<DagWorkflowVersion[]>([])
+const selectedId = ref('')
+const selectedNodeIds = ref<string[]>([])
+const savedSnapshot = ref('')
+const argumentsText = ref('{}')
+const runResult = ref<any>(null)
+const testModelInstanceId = ref('')
+const testValues = reactive<Record<string, any>>({})
+const form = reactive({ name: '', description: '', whenToUse: '', timeoutMs: 300000 })
+
+const viewportRef = ref<HTMLElement | null>(null)
+const positions = ref<Record<string, Point>>({})
+const pan = reactive<Point>({ x: 0, y: 0 })
+const zoom = ref(1)
+const panning = ref(false)
+const nodeDragging = ref(false)
+const panelOpen = ref(false)
+const panelTab = ref<PanelTab>('config')
+const connecting = ref<{ sourceId: string; sourcePort: PortKey; reverseTargetId?: string } | null>(null)
+const connectPointer = ref<Point>({ x: 0, y: 0 })
+const connectTargetId = ref('')
+const stickyConnect = ref(false)
+const hoveredEdge = ref('')
+const nodeRunStatus = ref<Record<string, string>>({})
+const paletteOpen = ref(false)
+const paletteKeyword = ref('')
+const paletteDragging = ref(false)
+const selectedEdge = ref<DagEdge | null>(null)
+const minimapOpen = ref(window.innerWidth >= 1280)
+const viewportWidth = ref(0)
+const viewportHeight = ref(0)
+const undoStack = ref<string[]>([])
+const redoStack = ref<string[]>([])
+const panMode = ref(false)
+const spacePressed = ref(false)
+const connectInvalidId = ref('')
+const lineAddMenuEdge = ref<DagEdge | null>(null)
+const connectAddMenu = ref<{ sourceId: string; sourcePort: PortKey; x: number; y: number } | null>(null)
+const snapGuides = ref<{ vertical: number[]; horizontal: number[] }>({ vertical: [], horizontal: [] })
+const marquee = ref<MarqueeState | null>(null)
+
+type SnapGuides = { vertical: number[]; horizontal: number[] }
+type NodeDragState = {
+  id: string
+  pointerId: number
+  origin: Point
+  originStage: Point
+  startClient: Point
+  moved: boolean
+  ids: string[]
+  origins: Record<string, Point>
+  collapseOnClick: boolean
+}
+type MarqueeState = {
+  pointerId: number
+  start: Point
+  current: Point
+  startClient: Point
+  additive: boolean
+  base: string[]
+  moved: boolean
+}
+type MinimapDragState = {
+  pointerId: number
+  element: SVGElement
+}
+type ClipboardNode = {
+  type: DagNodeType
+  title: string
+  config: Record<string, any>
+  x: number
+  y: number
+}
+type ClipboardEdge = {
+  source: number
+  target: number
+  sourcePort: PortKey
+}
+type ClipboardPayload = {
+  nodes: ClipboardNode[]
+  edges: ClipboardEdge[]
+  originX: number
+  originY: number
+}
+type EdgeDragState = {
+  edge: DagEdge
+  index: number
+  pointerId: number
+  startClient: Point
+  started: boolean
+  end: EdgeEnd
+}
+type PanDragState = {
+  pointerId: number
+  startX: number
+  startY: number
+  originX: number
+  originY: number
+  moved: boolean
+}
+
+let nodeDrag: NodeDragState | null = null
+let edgeDrag: EdgeDragState | null = null
+let panDrag: PanDragState | null = null
+let minimapDrag: MinimapDragState | null = null
+let connectPointerId = -1
+let connectStartClient: Point | null = null
+let connectMoved = false
+const edgeDragIndex = ref(-1)
+let lastClientPoint: Point | null = null
+let hoverClient: Point | null = null
+let autoPanFrame: number | undefined
+let suppressHistory = false
+let historyTimer: number | undefined
+let resizeObserver: ResizeObserver | null = null
+let nodeClipboard: string | null = null
+let pasteCount = 0
+
+const DRAG_THRESHOLD = 3
+const AUTOPAN_MARGIN = 64
+const AUTOPAN_SPEED = 18
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value))
+}
+
+function defaultGraph(): DagGraph {
+  return {
+    version: 1,
+    nodes: [
+      { id: 'start', type: 'start', title: '开始', config: { inputs: [{ name: 'input', type: 'string', required: false, description: '用户传入的内容', default: '' }] } },
+      { id: 'end', type: 'end', title: '结束', config: { outputs: [{ name: 'result', value: '{{start.input}}' }] } },
+    ],
+    edges: [{ source: 'start', target: 'end', sourcePort: 'default' }],
+  }
+}
+
+function nodeTypeKey(type: DagNodeType): string {
+  return ({ start: 'nodeStart', end: 'nodeEnd', llm: 'nodeLlm', tool: 'nodeTool', condition: 'nodeCondition', variable: 'nodeVariable', parallel: 'nodeParallel' } as Record<string, string>)[type]
+}
+
+function nodeTypeLabel(type: DagNodeType): string {
+  return t(`dagWorkflows.${nodeTypeKey(type)}`)
+}
+
+const NODE_ICONS: Record<DagNodeType, string> = {
+  start: 'M8 5l11 7-11 7z',
+  end: 'M6 4v16M6 5h12l-2 4 2 4H6',
+  llm: 'M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8L12 3z',
+  tool: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4L15.4 11l-2-2 1.3-2.7z',
+  condition: 'M5 5v5a4 4 0 0 0 4 4h10M15 10l4 4-4 4',
+  variable: 'M8 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2M16 4h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-2M9 12h6',
+  parallel: 'M6 4v16M12 4v16M18 4v16',
+}
+
+function nodeIcon(type: DagNodeType): string {
+  return NODE_ICONS[type]
+}
+
+function statusLabel(): string {
+  const status = workflow.value?.status || 'draft'
+  return t(status === 'published' ? 'dagWorkflows.statusPublished' : status === 'disabled' ? 'dagWorkflows.statusDisabled' : 'dagWorkflows.statusDraft')
+}
+
+const selectedNode = computed(() => graph.value.nodes.find((node) => node.id === selectedId.value) || null)
+const selectedNodes = computed(() => graph.value.nodes.filter((node) => selectedNodeIds.value.includes(node.id)))
+
+function isNodeSelected(id: string): boolean {
+  return selectedNodeIds.value.includes(id)
+}
+
+function selectOnlyNode(id: string): void {
+  selectedId.value = id
+  selectedNodeIds.value = id ? [id] : []
+  selectedEdge.value = null
+}
+
+function setNodeSelection(ids: string[], primary?: string): void {
+  const unique = [...new Set(ids.filter((id) => graph.value.nodes.some((node) => node.id === id)))]
+  selectedNodeIds.value = unique
+  selectedId.value = primary && unique.includes(primary) ? primary : (unique[unique.length - 1] || '')
+  selectedEdge.value = null
+}
+
+function toggleNodeSelection(id: string): void {
+  if (selectedNodeIds.value.includes(id)) {
+    const next = selectedNodeIds.value.filter((item) => item !== id)
+    setNodeSelection(next, selectedId.value === id ? next[next.length - 1] : selectedId.value)
+  } else {
+    setNodeSelection([...selectedNodeIds.value, id], id)
+  }
+}
+
+function selectAllNodes(): void {
+  const ids = graph.value.nodes.map((node) => node.id)
+  setNodeSelection(ids, ids[ids.length - 1])
+  if (panelOpen.value) panelTab.value = 'config'
+}
+
+const panelTitle = computed(() => {
+  if (panelTab.value === 'test') return t('dagWorkflows.testRun')
+  if (panelTab.value === 'versions') return t('dagWorkflows.versions')
+  return selectedNode.value ? (selectedNode.value.title || selectedNode.value.id) : t('dagWorkflows.workflowInfo')
+})
+
+const panelSubtitle = computed(() => {
+  if (panelTab.value === 'test') return t('dagWorkflows.testHint')
+  if (panelTab.value === 'versions') return t('dagWorkflows.versionsHint')
+  return selectedNode.value
+    ? `${nodeTypeLabel(selectedNode.value.type)} · ${t('dagWorkflows.nodeId')} ${selectedNode.value.id}`
+    : t('dagWorkflows.infoHint')
+})
+const startInputs = computed<any[]>(() => {
+  const start = graph.value.nodes.find((node) => node.type === 'start')
+  if (!start) return []
+  if (!Array.isArray(start.config.inputs)) start.config.inputs = []
+  return start.config.inputs
+})
+const endOutputs = computed<any[]>(() => {
+  const node = selectedNode.value
+  if (!node || node.type !== 'end') return []
+  if (!Array.isArray(node.config.outputs)) node.config.outputs = []
+  return node.config.outputs
+})
+
+const inputTypeOptions = ['string', 'number', 'integer', 'boolean', 'object', 'array'].map((value) => ({ label: value, value }))
+const operatorOptions = ['equals', 'not_equals', 'contains', 'not_contains', 'is_empty', 'is_not_empty', 'gt', 'gte', 'lt', 'lte']
+  .map((value) => ({ label: value, value }))
+const addNodeOptions = computed(() => [
+  { label: t('dagWorkflows.nodeLlm'), key: 'llm' },
+  { label: t('dagWorkflows.nodeTool'), key: 'tool' },
+  { label: t('dagWorkflows.nodeCondition'), key: 'condition' },
+  { label: t('dagWorkflows.nodeVariable'), key: 'variable' },
+  { label: t('dagWorkflows.nodeParallel'), key: 'parallel' },
+  { label: t('dagWorkflows.nodeEnd'), key: 'end' },
+])
+
+const PALETTE_DESCRIPTIONS: Record<string, string> = {
+  llm: 'dagWorkflows.nodeLlmDesc',
+  tool: 'dagWorkflows.nodeToolDesc',
+  end: 'dagWorkflows.nodeEndDesc',
+  condition: 'dagWorkflows.nodeConditionDesc',
+  variable: 'dagWorkflows.nodeVariableDesc',
+  parallel: 'dagWorkflows.nodeParallelDesc',
+}
+
+const paletteGroups = computed(() => {
+  const make = (type: DagNodeType) => ({
+    type,
+    label: nodeTypeLabel(type),
+    desc: t(PALETTE_DESCRIPTIONS[type] || 'dagWorkflows.nodeUnset'),
+  })
+  return [
+    { key: 'basic', label: t('dagWorkflows.paletteBasic'), items: (['llm', 'tool', 'end'] as DagNodeType[]).map(make) },
+    { key: 'logic', label: t('dagWorkflows.paletteLogic'), items: (['condition', 'variable', 'parallel'] as DagNodeType[]).map(make) },
+  ]
+})
+
+const filteredPaletteGroups = computed(() => {
+  const keyword = paletteKeyword.value.trim().toLowerCase()
+  if (!keyword) return paletteGroups.value
+  return paletteGroups.value
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => `${item.label} ${item.desc} ${item.type}`.toLowerCase().includes(keyword)),
+    }))
+    .filter((group) => group.items.length > 0)
+})
+
+const canUndo = computed(() => undoStack.value.length > 1)
+const canRedo = computed(() => redoStack.value.length > 0)
+
+function stateSnapshot(): string {
+  return JSON.stringify({ graph: graph.value, positions: positions.value })
+}
+
+function pushHistory() {
+  if (suppressHistory || !workflow.value) return
+  const snapshotValue = stateSnapshot()
+  if (undoStack.value[undoStack.value.length - 1] === snapshotValue) return
+  undoStack.value.push(snapshotValue)
+  if (undoStack.value.length > 80) undoStack.value.shift()
+  redoStack.value = []
+}
+
+function scheduleHistoryPush() {
+  if (suppressHistory) return
+  if (historyTimer) window.clearTimeout(historyTimer)
+  historyTimer = window.setTimeout(() => {
+    historyTimer = undefined
+    pushHistory()
+  }, 250)
+}
+
+function applySnapshot(value: string) {
+  let parsed: { graph?: DagGraph; positions?: Record<string, Point> } | null = null
+  try {
+    parsed = JSON.parse(value)
+  } catch {
+    return
+  }
+  if (!parsed?.graph) return
+  suppressHistory = true
+  graph.value = normalizeLoaded(parsed.graph)
+  positions.value = { ...(parsed.positions || {}) }
+  clearSelection()
+  lineAddMenuEdge.value = null
+  snapGuides.value = { vertical: [], horizontal: [] }
+  nodeRunStatus.value = {}
+  ensurePositions()
+  window.setTimeout(() => {
+    suppressHistory = false
+  }, 400)
+}
+
+function undo() {
+  if (!canUndo.value) return
+  redoStack.value.push(stateSnapshot())
+  undoStack.value.pop()
+  applySnapshot(undoStack.value[undoStack.value.length - 1])
+}
+
+function redo() {
+  if (!canRedo.value) return
+  const value = redoStack.value.pop() as string
+  undoStack.value.push(value)
+  applySnapshot(value)
+}
+
+function onPaletteDragStart(event: DragEvent, type: DagNodeType) {
+  paletteDragging.value = true
+  if (!event.dataTransfer) return
+  event.dataTransfer.setData('application/x-dag-node-type', type)
+  event.dataTransfer.effectAllowed = 'copy'
+}
+
+function onPaletteDragEnd() {
+  window.setTimeout(() => {
+    paletteDragging.value = false
+  }, 50)
+}
+
+function onPaletteDrop(event: DragEvent) {
+  const type = event.dataTransfer?.getData('application/x-dag-node-type') as DagNodeType | ''
+  if (!type) return
+  const point = stagePoint(event.clientX, event.clientY)
+  addNode(type, undefined, undefined, point)
+  paletteOpen.value = false
+}
+
+function togglePalette() {
+  paletteOpen.value = !paletteOpen.value
+}
+
+function addNodeFromPalette(type: DagNodeType) {
+  if (paletteDragging.value) return
+  addNode(type)
+  paletteOpen.value = false
+}
+
+function selectEdge(edge: DagEdge) {
+  selectedEdge.value = edge
+  selectedId.value = ''
+  selectedNodeIds.value = []
+  lineAddMenuEdge.value = null
+}
+
+function clearSelection() {
+  selectedId.value = ''
+  selectedNodeIds.value = []
+  selectedEdge.value = null
+}
+
+function removeSelectedEdge() {
+  if (!selectedEdge.value) return
+  const index = graph.value.edges.indexOf(selectedEdge.value)
+  if (index >= 0) removeEdge(index)
+}
+
+const edgeMarkers = [
+  { id: 'dag-arrow-default', color: '#4d53e8' },
+  { id: 'dag-arrow-true', color: '#0f9964' },
+  { id: 'dag-arrow-false', color: '#d9860a' },
+]
+
+function outputPorts(node: DagNode): Array<{ key: PortKey; top: string; label: string }> {
+  if (node.type === 'condition') {
+    return [
+      { key: 'true', top: '35%', label: t('dagWorkflows.portTrue') },
+      { key: 'false', top: '72%', label: t('dagWorkflows.portFalse') },
+    ]
+  }
+  return [{ key: 'default', top: '50%', label: t('dagWorkflows.portDefault') }]
+}
+
+function nodeSummary(node: DagNode): string {
+  const config = node.config || {}
+  if (node.type === 'start') return t('dagWorkflows.nodeSummaryInputs', { count: (config.inputs || []).length })
+  if (node.type === 'end') return t('dagWorkflows.nodeSummaryOutputs', { count: (config.outputs || []).length })
+  if (node.type === 'llm') {
+    const model = config.modelInstanceId || t('dagWorkflows.defaultModel')
+    return config.outputKey ? `${config.outputKey} · ${model}` : model
+  }
+  if (node.type === 'tool') return config.capabilityRef || t('dagWorkflows.nodeUnset')
+  if (node.type === 'condition') return `${config.left || '—'} ${config.operator || ''} ${config.right || ''}`.trim()
+  if (node.type === 'variable') return config.name || t('dagWorkflows.nodeUnset')
+  if (node.type === 'parallel') return t('dagWorkflows.nodeParallel')
+  return node.id
+}
+
+function nodeStyle(node: DagNode) {
+  const pos = positions.value[node.id] || { x: 80, y: 80 }
+  return { transform: `translate3d(${pos.x}px, ${pos.y}px, 0)` }
+}
+
+const stageWidth = computed(() => Math.max(1800, ...Object.values(positions.value).map((pos) => pos.x + NODE_WIDTH + 500)))
+const stageHeight = computed(() => Math.max(1200, ...Object.values(positions.value).map((pos) => pos.y + NODE_HEIGHT + 400)))
+const stageStyle = computed(() => ({
+  width: `${stageWidth.value}px`,
+  height: `${stageHeight.value}px`,
+  transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom.value})`,
+}))
+const viewportStyle = computed(() => {
+  const size = 18 * zoom.value
+  return {
+    backgroundSize: `${size}px ${size}px`,
+    backgroundPosition: `${pan.x}px ${pan.y}px`,
+  }
+})
+const selectionBoxStyle = computed(() => {
+  const state = marquee.value
+  if (!state || !state.moved) return null
+  const left = Math.min(state.start.x, state.current.x)
+  const top = Math.min(state.start.y, state.current.y)
+  return {
+    left: `${left}px`,
+    top: `${top}px`,
+    width: `${Math.abs(state.current.x - state.start.x)}px`,
+    height: `${Math.abs(state.current.y - state.start.y)}px`,
+  }
+})
+const zoomPercent = computed(() => Math.round(zoom.value * 100))
+const zoomMenuOptions = computed(() => [
+  { label: '50%', key: '50' },
+  { label: '75%', key: '75' },
+  { label: '100%', key: '100' },
+  { label: '125%', key: '125' },
+  { label: '150%', key: '150' },
+  { label: '200%', key: '200' },
+  { type: 'divider' as const, key: 'zoom-divider' },
+  { label: t('dagWorkflows.fitView'), key: 'fit' },
+])
+
+function onZoomMenuSelect(key: string | number) {
+  if (key === 'fit') {
+    fitView()
+    return
+  }
+  const percent = Number(key)
+  const el = viewportRef.value
+  if (!percent || !el) return
+  applyZoom(percent / 100, el.clientWidth / 2, el.clientHeight / 2)
+}
+
+const minimapView = computed(() => {
+  const values = graph.value.nodes
+    .map((node) => positions.value[node.id])
+    .filter((pos): pos is Point => Boolean(pos))
+  if (!values.length) {
+    return {
+      scale: 1,
+      minX: 0,
+      minY: 0,
+      offsetX: 0,
+      offsetY: 0,
+      nodes: [] as Array<{ id: string; x: number; y: number; w: number; h: number; cls: string }>,
+      edges: [] as Array<{ path: string; port: string }>,
+      viewport: { x: 0, y: 0, w: 0, h: 0 },
+    }
+  }
+  const pad = 36
+  const minX = Math.min(...values.map((pos) => pos.x)) - pad
+  const minY = Math.min(...values.map((pos) => pos.y)) - pad
+  const maxX = Math.max(...values.map((pos) => pos.x + NODE_WIDTH)) + pad
+  const maxY = Math.max(...values.map((pos) => pos.y + NODE_HEIGHT)) + pad
+  const spanX = Math.max(1, maxX - minX)
+  const spanY = Math.max(1, maxY - minY)
+  const scale = Math.min(MINIMAP_WIDTH / spanX, MINIMAP_HEIGHT / spanY)
+  const offsetX = (MINIMAP_WIDTH - spanX * scale) / 2
+  const offsetY = (MINIMAP_HEIGHT - spanY * scale) / 2
+  const map = (point: Point): Point => ({
+    x: (point.x - minX) * scale + offsetX,
+    y: (point.y - minY) * scale + offsetY,
+  })
+
+  const nodes: Array<{ id: string; x: number; y: number; w: number; h: number; cls: string }> = []
+  for (const node of graph.value.nodes) {
+    const pos = positions.value[node.id]
+    if (!pos) continue
+    const point = map(pos)
+    nodes.push({
+      id: node.id,
+      x: point.x,
+      y: point.y,
+      w: NODE_WIDTH * scale,
+      h: NODE_HEIGHT * scale,
+      cls: `mm-${node.type}`,
+    })
+  }
+
+  const edges: Array<{ path: string; port: string }> = []
+  for (const edge of graph.value.edges) {
+    const from = outputPoint(edge.source, edge.sourcePort)
+    const to = inputPoint(edge.target)
+    if (!from || !to) continue
+    edges.push({ path: bezierPath(map(from), map(to)), port: edge.sourcePort })
+  }
+
+  const viewW = viewportWidth.value || 0
+  const viewH = viewportHeight.value || 0
+  const viewport = {
+    x: (-pan.x / zoom.value - minX) * scale + offsetX,
+    y: (-pan.y / zoom.value - minY) * scale + offsetY,
+    w: (viewW / zoom.value) * scale,
+    h: (viewH / zoom.value) * scale,
+  }
+
+  return { scale, minX, minY, offsetX, offsetY, nodes, edges, viewport }
+})
+
+function centerPanFromMinimap(event: PointerEvent): void {
+  if (!minimapDrag) return
+  const rect = minimapDrag.element.getBoundingClientRect()
+  if (!rect.width || !rect.height) return
+  const mx = ((event.clientX - rect.left) / rect.width) * MINIMAP_WIDTH
+  const my = ((event.clientY - rect.top) / rect.height) * MINIMAP_HEIGHT
+  const view = minimapView.value
+  const stageX = (mx - view.offsetX) / view.scale + view.minX
+  const stageY = (my - view.offsetY) / view.scale + view.minY
+  pan.x = viewportWidth.value / 2 - stageX * zoom.value
+  pan.y = viewportHeight.value / 2 - stageY * zoom.value
+}
+
+function onMinimapPointerDown(event: PointerEvent) {
+  if (event.button !== 0) return
+  const element = event.currentTarget as SVGElement | null
+  if (!element) return
+  event.preventDefault()
+  event.stopPropagation()
+  minimapDrag = { pointerId: event.pointerId, element }
+  try {
+    element.setPointerCapture(event.pointerId)
+  } catch {
+    /* pointer capture is a progressive enhancement */
+  }
+  centerPanFromMinimap(event)
+  window.addEventListener('pointermove', onMinimapMove)
+  window.addEventListener('pointerup', onMinimapUp)
+  window.addEventListener('pointercancel', onMinimapUp)
+}
+
+function onMinimapMove(event: PointerEvent) {
+  if (!minimapDrag || event.pointerId !== minimapDrag.pointerId) return
+  if (event.buttons === 0) {
+    onMinimapUp(event)
+    return
+  }
+  centerPanFromMinimap(event)
+}
+
+function onMinimapUp(event?: PointerEvent) {
+  if (event && minimapDrag && event.pointerId !== minimapDrag.pointerId) return
+  minimapDrag = null
+  window.removeEventListener('pointermove', onMinimapMove)
+  window.removeEventListener('pointerup', onMinimapUp)
+  window.removeEventListener('pointercancel', onMinimapUp)
+}
+
+function computeAutoLayout(): Record<string, Point> {
+  const nodes = graph.value.nodes
+  if (!nodes.length) return {}
+  const indegree = new Map<string, number>(nodes.map((node) => [node.id, 0]))
+  const outgoing = new Map<string, string[]>(nodes.map((node) => [node.id, []]))
+  for (const edge of graph.value.edges) {
+    if (!indegree.has(edge.source) || !indegree.has(edge.target)) continue
+    indegree.set(edge.target, (indegree.get(edge.target) || 0) + 1)
+    outgoing.get(edge.source)?.push(edge.target)
+  }
+  const levels = new Map<string, number>()
+  const queue = nodes.filter((node) => (indegree.get(node.id) || 0) === 0).map((node) => node.id)
+  for (const id of queue) levels.set(id, 0)
+  while (queue.length) {
+    const id = queue.shift() as string
+    for (const target of outgoing.get(id) || []) {
+      levels.set(target, Math.max(levels.get(target) || 0, (levels.get(id) || 0) + 1))
+      indegree.set(target, (indegree.get(target) || 0) - 1)
+      if ((indegree.get(target) || 0) === 0) queue.push(target)
+    }
+  }
+  const groups = new Map<number, string[]>()
+  for (const node of nodes) {
+    const level = levels.get(node.id) || 0
+    if (!groups.has(level)) groups.set(level, [])
+    groups.get(level)?.push(node.id)
+  }
+  const result: Record<string, Point> = {}
+  for (const [level, ids] of [...groups.entries()].sort((a, b) => a[0] - b[0])) {
+    ids.forEach((id, index) => {
+      result[id] = { x: 80 + level * COLUMN_WIDTH, y: 80 + index * ROW_HEIGHT }
+    })
+  }
+  return result
+}
+
+function ensurePositions() {
+  const auto = computeAutoLayout()
+  const merged: Record<string, Point> = {}
+  for (const node of graph.value.nodes) {
+    merged[node.id] = positions.value[node.id] || auto[node.id] || { x: 80, y: 80 }
+  }
+  positions.value = merged
+}
+
+function positionKey(id: string): string {
+  return `utech:dagflow:positions:${id}`
+}
+
+function loadSavedPositions(id: string): Record<string, Point> {
+  try {
+    const raw = window.localStorage.getItem(positionKey(id))
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object') return {}
+    const result: Record<string, Point> = {}
+    for (const [nodeId, value] of Object.entries(parsed as Record<string, any>)) {
+      if (value && typeof value === 'object' && Number.isFinite(value.x) && Number.isFinite(value.y)) {
+        result[nodeId] = { x: Number(value.x), y: Number(value.y) }
+      }
+    }
+    return result
+  } catch {
+    return {}
+  }
+}
+
+function savePositions() {
+  if (!workflow.value) return
+  try {
+    window.localStorage.setItem(positionKey(workflow.value.id), JSON.stringify(positions.value))
+  } catch {
+    /* layout persistence is best effort */
+  }
+}
+
+function freePosition(x: number, y: number): Point {
+  const candidate = { x, y }
+  let guard = 0
+  while (guard < 60 && Object.values(positions.value).some((pos) => (
+    Math.abs(pos.x - candidate.x) < NODE_WIDTH * 0.9 && Math.abs(pos.y - candidate.y) < NODE_HEIGHT * 0.9
+  ))) {
+    candidate.y += ROW_HEIGHT
+    guard += 1
+  }
+  return candidate
+}
+
+function outputPoint(nodeId: string, port: PortKey): Point | null {
+  const pos = positions.value[nodeId]
+  if (!pos) return null
+  const ratio = port === 'true' ? 0.35 : port === 'false' ? 0.72 : 0.5
+  return { x: pos.x + NODE_WIDTH, y: pos.y + NODE_HEIGHT * ratio }
+}
+
+function inputPoint(nodeId: string): Point | null {
+  const pos = positions.value[nodeId]
+  if (!pos) return null
+  return { x: pos.x, y: pos.y + NODE_HEIGHT / 2 }
+}
+
+function bezierPath(from: Point, to: Point): string {
+  const dx = Math.max(60, Math.abs(to.x - from.x) * 0.5)
+  return `M ${from.x} ${from.y} C ${from.x + dx} ${from.y}, ${to.x - dx} ${to.y}, ${to.x} ${to.y}`
+}
+
+function edgePath(edge: DagEdge): string {
+  const from = outputPoint(edge.source, edge.sourcePort)
+  const to = inputPoint(edge.target)
+  if (!from || !to) return ''
+  return bezierPath(from, to)
+}
+
+function edgeLabel(edge: DagEdge): Point {
+  const from = outputPoint(edge.source, edge.sourcePort)
+  const to = inputPoint(edge.target)
+  if (!from || !to) return { x: 0, y: 0 }
+  return { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }
+}
+
+type EdgeEnd = 'source' | 'target'
+
+function edgeHandles(edge: DagEdge): Array<{ end: EdgeEnd; x: number; y: number }> {
+  const from = outputPoint(edge.source, edge.sourcePort)
+  const to = inputPoint(edge.target)
+  const handles: Array<{ end: EdgeEnd; x: number; y: number }> = []
+  // Keep the source grip clear of the node's edge (+ button sits up to 26px out).
+  if (from) handles.push({ end: 'source', x: from.x + 34, y: from.y })
+  if (to) handles.push({ end: 'target', x: to.x - 12, y: to.y })
+  return handles
+}
+
+const tempEdgePath = computed(() => {
+  const state = connecting.value
+  if (!state) return ''
+  if (state.reverseTargetId) {
+    const to = inputPoint(state.reverseTargetId)
+    if (!to) return ''
+    let from = connectPointer.value
+    if (connectTargetId.value) {
+      const targetPos = positions.value[connectTargetId.value]
+      if (targetPos) {
+        const ratio = state.sourcePort === 'true' ? 0.35 : state.sourcePort === 'false' ? 0.72 : 0.5
+        from = { x: targetPos.x + NODE_WIDTH, y: targetPos.y + NODE_HEIGHT * ratio }
+      }
+    }
+    return bezierPath(from, to)
+  }
+  const from = outputPoint(state.sourceId, state.sourcePort)
+  if (!from) return ''
+  let to = connectPointer.value
+  if (connectTargetId.value) {
+    const targetPos = positions.value[connectTargetId.value]
+    if (targetPos) to = { x: targetPos.x, y: targetPos.y + NODE_HEIGHT / 2 }
+  }
+  return bezierPath(from, to)
+})
+
+function edgeKey(edge: DagEdge, index: number): string {
+  return `${edge.source}|${edge.target}|${edge.sourcePort}|${index}`
+}
+
+const lineInsertOptions = computed(() => addNodeOptions.value.filter((option) => option.key !== 'end'))
+const connectAddOptions = computed(() => addNodeOptions.value.filter((option) => option.key !== 'start'))
+
+function showLineAdd(edge: DagEdge, index: number): boolean {
+  return hoveredEdge.value === edgeKey(edge, index) && selectedEdge.value !== edge && edgeDragIndex.value < 0
+}
+
+function lineDeleteOffset(edge: DagEdge, index: number): number {
+  return showLineAdd(edge, index) ? 31 : 16
+}
+
+const lineAddMenuStyle = computed(() => {
+  const edge = lineAddMenuEdge.value
+  if (!edge || !graph.value.edges.includes(edge)) return null
+  const mid = edgeLabel(edge)
+  return {
+    left: `${mid.x * zoom.value + pan.x}px`,
+    top: `${mid.y * zoom.value + pan.y + 22}px`,
+  }
+})
+
+function openLineAddMenu(edge: DagEdge): void {
+  connectAddMenu.value = null
+  lineAddMenuEdge.value = edge
+}
+
+const connectAddMenuStyle = computed(() => {
+  const menu = connectAddMenu.value
+  if (!menu) return null
+  return {
+    left: `${menu.x * zoom.value + pan.x}px`,
+    top: `${menu.y * zoom.value + pan.y + 16}px`,
+  }
+})
+
+function openConnectAddMenu(sourceId: string, sourcePort: PortKey, clientX: number, clientY: number): void {
+  const point = stagePoint(clientX, clientY)
+  lineAddMenuEdge.value = null
+  connectAddMenu.value = { sourceId, sourcePort, x: point.x, y: point.y }
+}
+
+function insertNodeOnConnect(type: DagNodeType): void {
+  const menu = connectAddMenu.value
+  if (!menu) return
+  connectAddMenu.value = null
+  if (!graph.value.nodes.some((node) => node.id === menu.sourceId)) return
+  addNode(type, menu.sourceId, menu.sourcePort, { x: menu.x, y: menu.y })
+  pushHistory()
+}
+
+function insertNodeOnLine(type: DagNodeType): void {
+  const edge = lineAddMenuEdge.value
+  const index = edge ? graph.value.edges.indexOf(edge) : -1
+  if (!edge || index < 0) {
+    lineAddMenuEdge.value = null
+    return
+  }
+  const mid = edgeLabel(edge)
+  const sourceId = edge.source
+  const sourcePort = edge.sourcePort
+  const targetId = edge.target
+  const sourcePos = positions.value[sourceId]
+  const targetPos = positions.value[targetId]
+  let position: Point
+  if (sourcePos && targetPos && targetPos.x >= sourcePos.x + NODE_WIDTH) {
+    // Make room for the new card in the column gap and shift the downstream
+    // subtree, so the inserted node sits on the line instead of covering the
+    // source or target.
+    const gap = targetPos.x - (sourcePos.x + NODE_WIDTH)
+    const needed = NODE_WIDTH + 160
+    if (gap < needed) {
+      const shift = needed - gap
+      const subtree = collectDescendants(targetId)
+      const next = { ...positions.value }
+      for (const id of subtree) {
+        const point = next[id]
+        if (point) next[id] = { x: point.x + shift, y: point.y }
+      }
+      positions.value = next
+    }
+    position = { x: sourcePos.x + NODE_WIDTH + 80, y: mid.y - NODE_HEIGHT / 2 }
+  } else {
+    position = freePosition(mid.x - NODE_WIDTH / 2, mid.y - NODE_HEIGHT / 2)
+  }
+  graph.value.edges.splice(index, 1)
+  const id = uniqueNodeId(type)
+  graph.value.nodes.push({ id, type, title: nodeTypeLabel(type), config: defaultNodeConfig(type) })
+  positions.value = { ...positions.value, [id]: position }
+  graph.value.edges.push({ source: sourceId, target: id, sourcePort })
+  graph.value.edges.push({ source: id, target: targetId, sourcePort: type === 'condition' ? 'true' : 'default' })
+  lineAddMenuEdge.value = null
+  selectOnlyNode(id)
+  panelTab.value = 'config'
+  panelOpen.value = true
+  savePositions()
+  pushHistory()
+}
+
+function hasIncoming(nodeId: string): boolean {
+  return graph.value.edges.some((edge) => edge.target === nodeId)
+}
+
+function hasOutgoing(nodeId: string, port: PortKey): boolean {
+  return graph.value.edges.some((edge) => (
+    edge.source === nodeId && (edge.sourcePort || 'default') === port
+  ))
+}
+
+function stagePoint(clientX: number, clientY: number): Point {
+  const el = viewportRef.value
+  if (!el) return { x: 0, y: 0 }
+  const rect = el.getBoundingClientRect()
+  return {
+    x: (clientX - rect.left - pan.x) / zoom.value,
+    y: (clientY - rect.top - pan.y) / zoom.value,
+  }
+}
+
+function setPointerCaptureSafe(event: PointerEvent): void {
+  const element = event.currentTarget as Element | null
+  try {
+    element?.setPointerCapture(event.pointerId)
+  } catch {
+    /* pointer capture is a progressive enhancement */
+  }
+}
+
+function pointInViewport(clientX: number, clientY: number): boolean {
+  const el = viewportRef.value
+  if (!el) return false
+  const rect = el.getBoundingClientRect()
+  return clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom
+}
+
+function autoPanSpeed(distance: number): number {
+  return Math.min(AUTOPAN_SPEED, 3 + distance * 0.35)
+}
+
+function stopAutoPan(): void {
+  if (autoPanFrame !== undefined) window.cancelAnimationFrame(autoPanFrame)
+  autoPanFrame = undefined
+  lastClientPoint = null
+}
+
+function requestAutoPan(): void {
+  if (autoPanFrame !== undefined) return
+  autoPanFrame = window.requestAnimationFrame(runAutoPan)
+}
+
+function runAutoPan(): void {
+  autoPanFrame = undefined
+  const el = viewportRef.value
+  const point = lastClientPoint
+  if (!el || !point || (!nodeDrag && !connecting.value && !marquee.value)) return
+  if (!pointInViewport(point.x, point.y)) return
+  const rect = el.getBoundingClientRect()
+  const margin = Math.min(AUTOPAN_MARGIN, rect.width / 3, rect.height / 3)
+  let dx = 0
+  let dy = 0
+  if (point.x < rect.left + margin) dx = -autoPanSpeed(rect.left + margin - point.x)
+  else if (point.x > rect.right - margin) dx = autoPanSpeed(point.x - (rect.right - margin))
+  if (point.y < rect.top + margin) dy = -autoPanSpeed(rect.top + margin - point.y)
+  else if (point.y > rect.bottom - margin) dy = autoPanSpeed(point.y - (rect.bottom - margin))
+  if (!dx && !dy) return
+  pan.x += dx
+  pan.y += dy
+  if (nodeDrag) updateNodeDragPosition(point.x, point.y)
+  if (marquee.value) updateMarqueeFromClient(point.x, point.y)
+  if (connecting.value) {
+    connectPointer.value = stagePoint(point.x, point.y)
+    updateConnectTarget(point.x, point.y)
+  }
+  autoPanFrame = window.requestAnimationFrame(runAutoPan)
+}
+
+function onCanvasPointerMove(event: PointerEvent) {
+  hoverClient = { x: event.clientX, y: event.clientY }
+}
+
+function startPanning(event: PointerEvent): void {
+  panDrag = {
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    originX: pan.x,
+    originY: pan.y,
+    moved: false,
+  }
+  panning.value = true
+  window.addEventListener('pointermove', onPanMove)
+  window.addEventListener('pointerup', onPanUp)
+  window.addEventListener('pointercancel', onPanUp)
+}
+
+function beginMarquee(event: PointerEvent): void {
+  const start = stagePoint(event.clientX, event.clientY)
+  const additive = event.shiftKey || event.metaKey || event.ctrlKey
+  marquee.value = {
+    pointerId: event.pointerId,
+    start,
+    current: start,
+    startClient: { x: event.clientX, y: event.clientY },
+    additive,
+    base: [...selectedNodeIds.value],
+    moved: false,
+  }
+  if (!additive) clearSelection()
+  window.addEventListener('pointermove', onMarqueeMove)
+  window.addEventListener('pointerup', onMarqueeUp)
+  window.addEventListener('pointercancel', onMarqueeUp)
+}
+
+function updateMarqueeSelection(): void {
+  const state = marquee.value
+  if (!state) return
+  const left = Math.min(state.start.x, state.current.x)
+  const right = Math.max(state.start.x, state.current.x)
+  const top = Math.min(state.start.y, state.current.y)
+  const bottom = Math.max(state.start.y, state.current.y)
+  const hits = graph.value.nodes
+    .filter((node) => {
+      const pos = positions.value[node.id]
+      if (!pos) return false
+      return pos.x < right && pos.x + NODE_WIDTH > left && pos.y < bottom && pos.y + NODE_HEIGHT > top
+    })
+    .map((node) => node.id)
+  const ids = state.additive ? [...new Set([...state.base, ...hits])] : hits
+  selectedNodeIds.value = ids
+  selectedEdge.value = null
+  selectedId.value = ids.length === 1 ? ids[0] : ''
+}
+
+function updateMarqueeFromClient(clientX: number, clientY: number): void {
+  const state = marquee.value
+  if (!state) return
+  state.current = stagePoint(clientX, clientY)
+  updateMarqueeSelection()
+}
+
+function onMarqueeMove(event: PointerEvent) {
+  const state = marquee.value
+  if (!state || event.pointerId !== state.pointerId) return
+  if (event.buttons === 0) {
+    onMarqueeUp(event)
+    return
+  }
+  if (!state.moved) {
+    const distance = Math.hypot(event.clientX - state.startClient.x, event.clientY - state.startClient.y)
+    if (distance < DRAG_THRESHOLD) return
+    state.moved = true
+  }
+  lastClientPoint = { x: event.clientX, y: event.clientY }
+  updateMarqueeFromClient(event.clientX, event.clientY)
+  requestAutoPan()
+}
+
+function onMarqueeUp(event?: PointerEvent) {
+  const state = marquee.value
+  if (event && state && event.pointerId !== state.pointerId) return
+  marquee.value = null
+  window.removeEventListener('pointermove', onMarqueeMove)
+  window.removeEventListener('pointerup', onMarqueeUp)
+  window.removeEventListener('pointercancel', onMarqueeUp)
+  if (!nodeDrag && !connecting.value) stopAutoPan()
+  if (state?.moved) {
+    if (selectedNodeIds.value.length && panelOpen.value) panelTab.value = 'config'
+    return
+  }
+  if (!state?.additive) clearSelection()
+}
+
+function onViewportPointerDown(event: PointerEvent) {
+  if (event.button !== 0 && event.button !== 1) return
+  const target = event.target as Element | null
+  if (target?.closest('.node-card, .canvas-toolbar, .minimap, .side-panel, .edge-delete, .edge-add, .edge-group, .node-palette, .line-add-menu')) return
+  if (lineAddMenuEdge.value) lineAddMenuEdge.value = null
+  if (connectAddMenu.value) connectAddMenu.value = null
+  if (stickyConnect.value) {
+    cancelStickyConnect()
+    return
+  }
+  if (paletteOpen.value) paletteOpen.value = false
+  event.preventDefault()
+  setPointerCaptureSafe(event)
+  if (event.button === 1 || spacePressed.value || panMode.value) {
+    startPanning(event)
+    return
+  }
+  beginMarquee(event)
+}
+
+function onPanMove(event: PointerEvent) {
+  if (!panDrag || event.pointerId !== panDrag.pointerId) return
+  if (event.buttons === 0) {
+    onPanUp(event)
+    return
+  }
+  const dx = event.clientX - panDrag.startX
+  const dy = event.clientY - panDrag.startY
+  if (Math.abs(dx) + Math.abs(dy) > 4) panDrag.moved = true
+  pan.x = panDrag.originX + dx
+  pan.y = panDrag.originY + dy
+}
+
+function onPanUp(event?: PointerEvent) {
+  if (event && panDrag && event.pointerId !== panDrag.pointerId) return
+  panDrag = null
+  panning.value = false
+  window.removeEventListener('pointermove', onPanMove)
+  window.removeEventListener('pointerup', onPanUp)
+  window.removeEventListener('pointercancel', onPanUp)
+}
+
+const SNAP_DISTANCE = 6
+
+function snapPosition(pos: Point, movingIds: string[]): { dx: number; dy: number; guides: SnapGuides } {
+  const moving = new Set(movingIds)
+  const targets = graph.value.nodes
+    .filter((node) => !moving.has(node.id))
+    .map((node) => positions.value[node.id])
+    .filter((item): item is Point => Boolean(item))
+  const guides: SnapGuides = { vertical: [], horizontal: [] }
+  if (!targets.length) return { dx: 0, dy: 0, guides }
+  const threshold = SNAP_DISTANCE / zoom.value
+  let bestX = Infinity
+  let dx = 0
+  let bestY = Infinity
+  let dy = 0
+  const xEdges = [pos.x, pos.x + NODE_WIDTH / 2, pos.x + NODE_WIDTH]
+  const yEdges = [pos.y, pos.y + NODE_HEIGHT / 2, pos.y + NODE_HEIGHT]
+  for (const target of targets) {
+    const targetXs = [target.x, target.x + NODE_WIDTH / 2, target.x + NODE_WIDTH]
+    const targetYs = [target.y, target.y + NODE_HEIGHT / 2, target.y + NODE_HEIGHT]
+    for (const edge of xEdges) {
+      for (const targetEdge of targetXs) {
+        const distance = Math.abs(targetEdge - edge)
+        if (distance <= threshold && distance < bestX) {
+          bestX = distance
+          dx = targetEdge - edge
+          guides.vertical = [targetEdge]
+        }
+      }
+    }
+    for (const edge of yEdges) {
+      for (const targetEdge of targetYs) {
+        const distance = Math.abs(targetEdge - edge)
+        if (distance <= threshold && distance < bestY) {
+          bestY = distance
+          dy = targetEdge - edge
+          guides.horizontal = [targetEdge]
+        }
+      }
+    }
+  }
+  return { dx: Number.isFinite(bestX) ? dx : 0, dy: Number.isFinite(bestY) ? dy : 0, guides }
+}
+
+function updateNodeDragPosition(clientX: number, clientY: number): void {
+  if (!nodeDrag) return
+  const stage = stagePoint(clientX, clientY)
+  const rawDx = stage.x - nodeDrag.originStage.x
+  const rawDy = stage.y - nodeDrag.originStage.y
+  const snap = snapPosition({ x: nodeDrag.origin.x + rawDx, y: nodeDrag.origin.y + rawDy }, nodeDrag.ids)
+  const dx = rawDx + snap.dx
+  const dy = rawDy + snap.dy
+  const next = { ...positions.value }
+  for (const id of nodeDrag.ids) {
+    const origin = nodeDrag.origins[id]
+    if (origin) next[id] = { x: origin.x + dx, y: origin.y + dy }
+  }
+  positions.value = next
+  snapGuides.value = snap.guides
+}
+
+function detachNodeDrag(): void {
+  window.removeEventListener('pointermove', onNodeDragMove)
+  window.removeEventListener('pointerup', onNodeDragUp)
+  window.removeEventListener('pointercancel', onNodeDragUp)
+}
+
+function onNodePointerDown(event: PointerEvent, node: DagNode) {
+  if (event.button !== 0) return
+  if (lineAddMenuEdge.value) lineAddMenuEdge.value = null
+  if (connectAddMenu.value) connectAddMenu.value = null
+  if (stickyConnect.value && connecting.value) {
+    event.preventDefault()
+    event.stopPropagation()
+    if (node.id !== connecting.value.sourceId) finishStickyConnect(node.id)
+    else cancelStickyConnect()
+    return
+  }
+  const target = event.target as Element | null
+  if (target?.closest('.port, .port-add, .node-remove, .node-duplicate')) return
+  event.preventDefault()
+  event.stopPropagation()
+  if (event.shiftKey || event.metaKey || event.ctrlKey) {
+    toggleNodeSelection(node.id)
+    return
+  }
+  const collapseOnClick = selectedNodeIds.value.length > 1 && isNodeSelected(node.id)
+  if (!isNodeSelected(node.id)) selectOnlyNode(node.id)
+  else {
+    selectedId.value = node.id
+    selectedEdge.value = null
+  }
+  const ids = [...selectedNodeIds.value]
+  if (!ids.length) ids.push(node.id)
+  const origins: Record<string, Point> = {}
+  for (const id of ids) {
+    const position = positions.value[id] || { x: 80, y: 80 }
+    origins[id] = { x: position.x, y: position.y }
+  }
+  const pos = origins[node.id] || { x: 80, y: 80 }
+  nodeDrag = {
+    id: node.id,
+    pointerId: event.pointerId,
+    origin: { x: pos.x, y: pos.y },
+    originStage: stagePoint(event.clientX, event.clientY),
+    startClient: { x: event.clientX, y: event.clientY },
+    moved: false,
+    ids,
+    origins,
+    collapseOnClick,
+  }
+  nodeDragging.value = true
+  lastClientPoint = { x: event.clientX, y: event.clientY }
+  setPointerCaptureSafe(event)
+  if (panelOpen.value) panelTab.value = 'config'
+  window.addEventListener('pointermove', onNodeDragMove)
+  window.addEventListener('pointerup', onNodeDragUp)
+  window.addEventListener('pointercancel', onNodeDragUp)
+}
+
+function onNodeDragMove(event: PointerEvent) {
+  if (!nodeDrag || event.pointerId !== nodeDrag.pointerId) return
+  if (event.buttons === 0) {
+    onNodeDragUp(event)
+    return
+  }
+  if (!nodeDrag.moved) {
+    const distance = Math.hypot(event.clientX - nodeDrag.startClient.x, event.clientY - nodeDrag.startClient.y)
+    if (distance < DRAG_THRESHOLD) return
+    nodeDrag.moved = true
+  }
+  lastClientPoint = { x: event.clientX, y: event.clientY }
+  updateNodeDragPosition(event.clientX, event.clientY)
+  requestAutoPan()
+}
+
+function onNodeDragUp(event?: PointerEvent) {
+  if (event && nodeDrag && event.pointerId !== nodeDrag.pointerId) return
+  const drag = nodeDrag
+  nodeDrag = null
+  nodeDragging.value = false
+  snapGuides.value = { vertical: [], horizontal: [] }
+  detachNodeDrag()
+  if (!connecting.value) stopAutoPan()
+  if (drag?.moved) {
+    savePositions()
+    pushHistory()
+  } else if (drag) {
+    if (drag.collapseOnClick) selectOnlyNode(drag.id)
+    panelTab.value = 'config'
+    panelOpen.value = true
+  }
+}
+
+function isConnectCandidate(node: DagNode): boolean {
+  const state = connecting.value
+  if (!state) return false
+  if (state.reverseTargetId) {
+    // Reconnecting the head: the fixed tail cannot be the new source, and an
+    // end node has no output port.
+    return node.id !== state.reverseTargetId && node.type !== 'end'
+  }
+  return node.id !== state.sourceId && node.type !== 'start'
+}
+
+function connectNodeAt(clientX: number, clientY: number): DagNode | null {
+  const stack = typeof document.elementsFromPoint === 'function'
+    ? document.elementsFromPoint(clientX, clientY)
+    : [document.elementFromPoint(clientX, clientY)]
+  for (const element of stack) {
+    const nodeElement = element?.closest?.('[data-node-id]') as HTMLElement | null
+    if (nodeElement) {
+      const id = nodeElement.getAttribute('data-node-id') || ''
+      return graph.value.nodes.find((item) => item.id === id) || null
+    }
+  }
+  return null
+}
+
+function nearestConnectTarget(clientX: number, clientY: number): string {
+  if (!pointInViewport(clientX, clientY)) return ''
+  const stage = stagePoint(clientX, clientY)
+  const pad = 34 / zoom.value
+  let best = ''
+  let bestDistance = Infinity
+  for (const node of graph.value.nodes) {
+    if (!isConnectCandidate(node)) continue
+    const pos = positions.value[node.id]
+    if (!pos) continue
+    const dx = Math.max(pos.x - stage.x, 0, stage.x - (pos.x + NODE_WIDTH))
+    const dy = Math.max(pos.y - stage.y, 0, stage.y - (pos.y + NODE_HEIGHT))
+    const distance = Math.hypot(dx, dy)
+    if (distance <= pad && distance < bestDistance) {
+      best = node.id
+      bestDistance = distance
+    }
+  }
+  return best
+}
+
+function updateConnectTarget(clientX: number, clientY: number): void {
+  const state = connecting.value
+  if (!state) {
+    connectTargetId.value = ''
+    connectInvalidId.value = ''
+    return
+  }
+  const hovered = connectNodeAt(clientX, clientY)
+  let target = ''
+  let invalid = ''
+  if (hovered) {
+    if (isConnectCandidate(hovered)) target = hovered.id
+    else invalid = hovered.id
+  } else {
+    target = nearestConnectTarget(clientX, clientY)
+  }
+  connectTargetId.value = target
+  connectInvalidId.value = invalid
+  if (!state.reverseTargetId) return
+  const node = target ? graph.value.nodes.find((item) => item.id === target) : null
+  if (node?.type === 'condition') {
+    const pos = positions.value[node.id]
+    const stage = stagePoint(clientX, clientY)
+    state.sourcePort = pos && stage.y > pos.y + NODE_HEIGHT / 2 ? 'false' : 'true'
+  } else {
+    state.sourcePort = 'default'
+  }
+}
+
+function cancelStickyConnect(): void {
+  stickyConnect.value = false
+  window.removeEventListener('pointermove', onStickyConnectMove)
+  connecting.value = null
+  connectTargetId.value = ''
+  connectInvalidId.value = ''
+  connectPointerId = -1
+  connectStartClient = null
+  connectMoved = false
+  if (!nodeDrag) stopAutoPan()
+}
+
+function finishStickyConnect(targetId: string): void {
+  if (!connecting.value) return
+  connectTo(targetId)
+  cancelStickyConnect()
+}
+
+function onStickyConnectMove(event: PointerEvent) {
+  if (!stickyConnect.value || !connecting.value) return
+  connectPointer.value = stagePoint(event.clientX, event.clientY)
+  updateConnectTarget(event.clientX, event.clientY)
+}
+
+function startConnect(event: PointerEvent, node: DagNode, port: PortKey) {
+  if (event.button !== 0) return
+  if (stickyConnect.value) cancelStickyConnect()
+  connectAddMenu.value = null
+  const from = outputPoint(node.id, port)
+  connectPointer.value = from || { x: 0, y: 0 }
+  connecting.value = { sourceId: node.id, sourcePort: port }
+  connectTargetId.value = ''
+  connectInvalidId.value = ''
+  connectPointerId = event.pointerId
+  connectStartClient = { x: event.clientX, y: event.clientY }
+  connectMoved = false
+  lastClientPoint = { x: event.clientX, y: event.clientY }
+  setPointerCaptureSafe(event)
+  window.addEventListener('pointermove', onConnectMove)
+  window.addEventListener('pointerup', onConnectUp)
+  window.addEventListener('pointercancel', onConnectUp)
+}
+
+function updateConnectingPointer(clientX: number, clientY: number) {
+  lastClientPoint = { x: clientX, y: clientY }
+  connectPointer.value = stagePoint(clientX, clientY)
+  updateConnectTarget(clientX, clientY)
+  requestAutoPan()
+}
+
+function onConnectMove(event: PointerEvent) {
+  if (!connecting.value || event.pointerId !== connectPointerId) return
+  if (event.buttons === 0) {
+    onConnectUp(event)
+    return
+  }
+  if (!connectMoved && connectStartClient) {
+    const distance = Math.hypot(event.clientX - connectStartClient.x, event.clientY - connectStartClient.y)
+    if (distance >= DRAG_THRESHOLD) connectMoved = true
+  }
+  updateConnectingPointer(event.clientX, event.clientY)
+}
+
+function detachConnectDrag(): void {
+  window.removeEventListener('pointermove', onConnectMove)
+  window.removeEventListener('pointerup', onConnectUp)
+  window.removeEventListener('pointercancel', onConnectUp)
+}
+
+function onConnectUp(event?: PointerEvent) {
+  if (event && event.pointerId !== connectPointerId) return
+  const cancelled = event?.type === 'pointercancel'
+  if (connecting.value && event && !cancelled) updateConnectTarget(event.clientX, event.clientY)
+  const targetId = connectTargetId.value
+  if (connecting.value && targetId && !cancelled) {
+    connectTo(targetId)
+  } else if (connecting.value && !cancelled && !connectMoved && !stickyConnect.value) {
+    // A simple click on a port switches to click-to-connect mode: the next
+    // node click completes the link. This is more forgiving than dragging on
+    // small ports or trackpads.
+    detachConnectDrag()
+    stickyConnect.value = true
+    connectPointerId = -1
+    connectStartClient = null
+    connectMoved = false
+    window.addEventListener('pointermove', onStickyConnectMove)
+    return
+  } else if (
+    connecting.value && !cancelled && connectMoved && !stickyConnect.value
+    && connecting.value.sourceId && !connecting.value.reverseTargetId
+    && !connectInvalidId.value
+  ) {
+    // Like Coze: dropping a fresh line on empty canvas opens the node panel so
+    // the user can create the destination node and connect it in one gesture.
+    const point = event ? { x: event.clientX, y: event.clientY } : lastClientPoint
+    const rect = viewportRef.value?.getBoundingClientRect()
+    if (point && rect && point.x >= rect.left && point.x <= rect.right && point.y >= rect.top && point.y <= rect.bottom) {
+      openConnectAddMenu(connecting.value.sourceId, connecting.value.sourcePort, point.x, point.y)
+    }
+  }
+  connecting.value = null
+  connectTargetId.value = ''
+  connectInvalidId.value = ''
+  connectPointerId = -1
+  connectStartClient = null
+  connectMoved = false
+  detachConnectDrag()
+  if (!nodeDrag) stopAutoPan()
+}
+
+function detachEdgeDrag(): void {
+  window.removeEventListener('pointermove', onEdgeDragMove)
+  window.removeEventListener('pointerup', onEdgeDragUp)
+  window.removeEventListener('pointercancel', onEdgeDragUp)
+}
+
+function beginEdgeRelink(event: PointerEvent): void {
+  if (!edgeDrag) return
+  edgeDrag.started = true
+  edgeDragIndex.value = edgeDrag.index
+  if (edgeDrag.end === 'source') {
+    // Grab the line head: the tail stays anchored on its target node.
+    connecting.value = {
+      sourceId: '',
+      sourcePort: edgeDrag.edge.sourcePort,
+      reverseTargetId: edgeDrag.edge.target,
+    }
+  } else {
+    // Grab the line tail: the head stays anchored on its source node.
+    connecting.value = {
+      sourceId: edgeDrag.edge.source,
+      sourcePort: edgeDrag.edge.sourcePort,
+    }
+  }
+  connectPointer.value = stagePoint(event.clientX, event.clientY)
+  connectTargetId.value = ''
+  connectInvalidId.value = ''
+  connectPointerId = edgeDrag.pointerId
+  selectedEdge.value = edgeDrag.edge
+  selectedId.value = ''
+  selectedNodeIds.value = []
+  lineAddMenuEdge.value = null
+  updateConnectTarget(event.clientX, event.clientY)
+}
+
+function nearestEdgeEnd(edge: DagEdge, clientX: number, clientY: number): EdgeEnd {
+  const point = stagePoint(clientX, clientY)
+  const from = outputPoint(edge.source, edge.sourcePort)
+  const to = inputPoint(edge.target)
+  if (!from) return 'target'
+  if (!to) return 'source'
+  const distanceTo = Math.hypot(point.x - to.x, point.y - to.y)
+  const distanceFrom = Math.hypot(point.x - from.x, point.y - from.y)
+  // Like Coze's resetLine: grabbing near the tail reconnects the tail,
+  // grabbing near the head reconnects the head.
+  return distanceTo <= distanceFrom ? 'target' : 'source'
+}
+
+function onEdgePointerDown(event: PointerEvent, edge: DagEdge, index: number, end?: EdgeEnd) {
+  if (event.button !== 0) return
+  if (connectAddMenu.value) connectAddMenu.value = null
+  if (stickyConnect.value) {
+    event.preventDefault()
+    event.stopPropagation()
+    cancelStickyConnect()
+    return
+  }
+  const target = event.target as Element | null
+  if (target?.closest('.edge-delete')) return
+  event.preventDefault()
+  event.stopPropagation()
+  edgeDrag = {
+    edge,
+    index,
+    pointerId: event.pointerId,
+    startClient: { x: event.clientX, y: event.clientY },
+    started: false,
+    end: end || nearestEdgeEnd(edge, event.clientX, event.clientY),
+  }
+  setPointerCaptureSafe(event)
+  window.addEventListener('pointermove', onEdgeDragMove)
+  window.addEventListener('pointerup', onEdgeDragUp)
+  window.addEventListener('pointercancel', onEdgeDragUp)
+}
+
+function onEdgeDragMove(event: PointerEvent) {
+  if (!edgeDrag || event.pointerId !== edgeDrag.pointerId) return
+  if (event.buttons === 0) {
+    onEdgeDragUp(event)
+    return
+  }
+  if (!edgeDrag.started) {
+    const distance = Math.hypot(event.clientX - edgeDrag.startClient.x, event.clientY - edgeDrag.startClient.y)
+    if (distance < DRAG_THRESHOLD) return
+    beginEdgeRelink(event)
+  }
+  updateConnectingPointer(event.clientX, event.clientY)
+}
+
+function rewireEdge(edge: DagEdge, targetId: string): void {
+  const sourceNode = graph.value.nodes.find((node) => node.id === edge.source)
+  const targetNode = graph.value.nodes.find((node) => node.id === targetId)
+  if (!sourceNode || !targetNode || sourceNode.type === 'end' || edge.target === targetId) return
+  if (targetNode.type === 'start') {
+    message.warning(t('dagWorkflows.connectToStart'))
+    return
+  }
+  if (targetId === edge.source) return
+  const duplicated = graph.value.edges.some((item) => (
+    item !== edge
+    && item.source === edge.source
+    && item.target === targetId
+    && item.sourcePort === edge.sourcePort
+  ))
+  if (duplicated) return
+  if (createsCycle(edge.source, targetId, edge)) {
+    message.warning(t('dagWorkflows.connectCycle'))
+    return
+  }
+  edge.target = targetId
+  pushHistory()
+}
+
+function rewireEdgeSource(edge: DagEdge, sourceId: string, sourcePort: PortKey): void {
+  const sourceNode = graph.value.nodes.find((node) => node.id === sourceId)
+  if (!sourceNode || sourceNode.type === 'end' || sourceId === edge.target) return
+  const port: PortKey = sourceNode.type === 'condition'
+    ? (sourcePort === 'false' ? 'false' : 'true')
+    : 'default'
+  if (edge.source === sourceId && edge.sourcePort === port) return
+  const duplicated = graph.value.edges.some((item) => (
+    item !== edge
+    && item.source === sourceId
+    && item.target === edge.target
+    && item.sourcePort === port
+  ))
+  if (duplicated) return
+  if (createsCycle(sourceId, edge.target, edge)) {
+    message.warning(t('dagWorkflows.connectCycle'))
+    return
+  }
+  edge.source = sourceId
+  edge.sourcePort = port
+  pushHistory()
+}
+
+function onEdgeDragUp(event?: PointerEvent) {
+  if (event && edgeDrag && event.pointerId !== edgeDrag.pointerId) return
+  const drag = edgeDrag
+  edgeDrag = null
+  edgeDragIndex.value = -1
+  detachEdgeDrag()
+  if (!drag) return
+  if (!drag.started) {
+    selectEdge(drag.edge)
+    return
+  }
+  const cancelled = event?.type === 'pointercancel'
+  if (event && !cancelled) updateConnectTarget(event.clientX, event.clientY)
+  const targetId = connectTargetId.value
+  const state = connecting.value
+  connecting.value = null
+  connectTargetId.value = ''
+  connectInvalidId.value = ''
+  connectPointerId = -1
+  if (!nodeDrag) stopAutoPan()
+  if (cancelled || !targetId) return
+  if (state?.reverseTargetId) {
+    rewireEdgeSource(drag.edge, targetId, state.sourcePort)
+  } else {
+    rewireEdge(drag.edge, targetId)
+  }
+}
+
+function collectDescendants(startId: string): Set<string> {
+  const result = new Set<string>()
+  const stack = [startId]
+  while (stack.length) {
+    const id = stack.pop() as string
+    if (result.has(id)) continue
+    result.add(id)
+    for (const edge of graph.value.edges) {
+      if (edge.source === id) stack.push(edge.target)
+    }
+  }
+  return result
+}
+
+function createsCycle(sourceId: string, targetId: string, ignore?: DagEdge): boolean {
+  const adjacency = new Map<string, string[]>()
+  for (const edge of graph.value.edges) {
+    if (edge === ignore) continue
+    if (!adjacency.has(edge.source)) adjacency.set(edge.source, [])
+    adjacency.get(edge.source)?.push(edge.target)
+  }
+  const stack = [targetId]
+  const seen = new Set<string>()
+  while (stack.length) {
+    const id = stack.pop() as string
+    if (id === sourceId) return true
+    if (seen.has(id)) continue
+    seen.add(id)
+    stack.push(...(adjacency.get(id) || []))
+  }
+  return false
+}
+
+function connectTo(targetId: string) {
+  const state = connecting.value
+  if (!state) return
+  const sourceNode = graph.value.nodes.find((node) => node.id === state.sourceId)
+  const targetNode = graph.value.nodes.find((node) => node.id === targetId)
+  if (!sourceNode || !targetNode || sourceNode.type === 'end' || targetId === state.sourceId) return
+  if (targetNode.type === 'start') {
+    message.warning(t('dagWorkflows.connectToStart'))
+    return
+  }
+  if (createsCycle(state.sourceId, targetId)) {
+    message.warning(t('dagWorkflows.connectCycle'))
+    return
+  }
+  const port: PortKey = sourceNode.type === 'condition'
+    ? (state.sourcePort === 'false' ? 'false' : 'true')
+    : 'default'
+  const exists = graph.value.edges.some((edge) => (
+    edge.source === state.sourceId && edge.target === targetId && edge.sourcePort === port
+  ))
+  if (!exists) graph.value.edges.push({ source: state.sourceId, target: targetId, sourcePort: port })
+}
+
+function removeEdge(index: number) {
+  const edge = graph.value.edges[index]
+  if (selectedEdge.value === edge) selectedEdge.value = null
+  if (lineAddMenuEdge.value === edge) lineAddMenuEdge.value = null
+  graph.value.edges.splice(index, 1)
+  hoveredEdge.value = ''
+}
+
+function onWheel(event: WheelEvent) {
+  const el = viewportRef.value
+  if (!el) return
+  const rect = el.getBoundingClientRect()
+  applyZoom(zoom.value * (event.deltaY > 0 ? 0.9 : 1.1), event.clientX - rect.left, event.clientY - rect.top)
+}
+
+function applyZoom(next: number, centerX: number, centerY: number) {
+  const value = clamp(next, MIN_ZOOM, MAX_ZOOM)
+  const ratio = value / zoom.value
+  pan.x = centerX - (centerX - pan.x) * ratio
+  pan.y = centerY - (centerY - pan.y) * ratio
+  zoom.value = value
+}
+
+function zoomBy(factor: number) {
+  const el = viewportRef.value
+  if (!el) return
+  applyZoom(zoom.value * factor, el.clientWidth / 2, el.clientHeight / 2)
+}
+
+function resetZoom() {
+  const el = viewportRef.value
+  if (!el) return
+  applyZoom(1, el.clientWidth / 2, el.clientHeight / 2)
+}
+
+function fitView() {
+  const el = viewportRef.value
+  const values = Object.values(positions.value)
+  if (!el || !values.length) return
+  const minX = Math.min(...values.map((pos) => pos.x))
+  const minY = Math.min(...values.map((pos) => pos.y))
+  const maxX = Math.max(...values.map((pos) => pos.x + NODE_WIDTH))
+  const maxY = Math.max(...values.map((pos) => pos.y + NODE_HEIGHT))
+  const width = Math.max(1, maxX - minX)
+  const height = Math.max(1, maxY - minY)
+  const padding = 90
+  const scale = clamp(
+    Math.min((el.clientWidth - padding * 2) / width, (el.clientHeight - padding * 2) / height),
+    MIN_ZOOM,
+    1.15,
+  )
+  zoom.value = scale
+  pan.x = (el.clientWidth - width * scale) / 2 - minX * scale
+  pan.y = (el.clientHeight - height * scale) / 2 - minY * scale
+}
+
+function autoArrange() {
+  positions.value = computeAutoLayout()
+  savePositions()
+  pushHistory()
+  nextTick(() => fitView())
+}
+
+function uniqueNodeId(type: DagNodeType): string {
+  let index = 1
+  const ids = new Set(graph.value.nodes.map((node) => node.id))
+  let id = `${type}_${index}`
+  while (ids.has(id)) {
+    index += 1
+    id = `${type}_${index}`
+  }
+  return id
+}
+
+function defaultNodeConfig(type: DagNodeType): Record<string, any> {
+  if (type === 'start') return { inputs: [] }
+  if (type === 'end') return { outputs: [{ name: 'result', value: '' }] }
+  if (type === 'llm') return { modelInstanceId: '', systemPrompt: '', prompt: '', outputKey: 'text', temperature: 0.7, maxTokens: 2000, parseJson: false }
+  if (type === 'tool') return { capabilityRef: 'knowledge.search@v1', arguments: { query: '{{start.input}}' } }
+  if (type === 'condition') return { left: '{{start.input}}', operator: 'contains', right: '' }
+  if (type === 'variable') return { name: 'value', value: '' }
+  return {}
+}
+
+function addNode(type: DagNodeType, sourceId?: string, sourcePort?: PortKey, dropPoint?: Point) {
+  const id = uniqueNodeId(type)
+  const title = nodeTypeLabel(type)
+  const config = defaultNodeConfig(type)
+  graph.value.nodes.push({ id, type, title, config })
+
+  const startId = graph.value.nodes.find((node) => node.type === 'start')?.id || ''
+  let source = sourceId || selectedId.value || startId
+  if (graph.value.nodes.find((node) => node.id === source)?.type === 'end') source = startId
+  const sourceNode = graph.value.nodes.find((node) => node.id === source)
+  if (sourceNode && sourceNode.type !== 'end') {
+    const port: PortKey = sourceNode.type === 'condition'
+      ? (sourcePort === 'false' ? 'false' : 'true')
+      : 'default'
+    const exists = graph.value.edges.some((edge) => (
+      edge.source === source && edge.target === id && edge.sourcePort === port
+    ))
+    if (!exists) graph.value.edges.push({ source, target: id, sourcePort: port })
+  }
+
+  let position: Point
+  if (dropPoint) {
+    position = freePosition(
+      dropPoint.x - NODE_WIDTH / 2,
+      dropPoint.y - NODE_HEIGHT / 2,
+    )
+  } else {
+    const base = source ? positions.value[source] : undefined
+    const proposed = base ? { x: base.x + COLUMN_WIDTH, y: base.y } : { x: 200, y: 200 }
+    position = freePosition(proposed.x, proposed.y)
+  }
+  positions.value = { ...positions.value, [id]: position }
+
+  selectOnlyNode(id)
+  panelTab.value = 'config'
+  panelOpen.value = true
+  savePositions()
+}
+
+function addNodeFromPort(type: string, sourceId: string, port: PortKey) {
+  addNode(type as DagNodeType, sourceId, port)
+}
+
+function duplicateNode(node: DagNode): void {
+  if (node.type === 'start') return
+  const id = uniqueNodeId(node.type)
+  const base = positions.value[node.id] || { x: 80, y: 80 }
+  const position = freePosition(base.x + 40, base.y + 40)
+  graph.value.nodes.push({
+    id,
+    type: node.type,
+    title: node.title,
+    config: JSON.parse(JSON.stringify(node.config || {})),
+  })
+  positions.value = { ...positions.value, [id]: position }
+  selectOnlyNode(id)
+  panelTab.value = 'config'
+  panelOpen.value = true
+  savePositions()
+  pushHistory()
+}
+
+function copySelectedNode() {
+  const selection = selectedNodes.value.length ? selectedNodes.value : (selectedNode.value ? [selectedNode.value] : [])
+  const nodes = selection.filter((node) => node.type !== 'start')
+  if (!nodes.length) return
+  const minX = Math.min(...nodes.map((node) => positions.value[node.id]?.x ?? 0))
+  const minY = Math.min(...nodes.map((node) => positions.value[node.id]?.y ?? 0))
+  const indexById = new Map(nodes.map((node, index) => [node.id, index]))
+  const nodeSet = new Set(nodes.map((node) => node.id))
+  const edges: ClipboardEdge[] = graph.value.edges
+    .filter((edge) => nodeSet.has(edge.source) && nodeSet.has(edge.target))
+    .map((edge) => ({
+      source: indexById.get(edge.source) as number,
+      target: indexById.get(edge.target) as number,
+      sourcePort: edge.sourcePort || 'default',
+    }))
+  const payload: ClipboardPayload = {
+    nodes: nodes.map((node) => ({
+      type: node.type,
+      title: node.title,
+      config: JSON.parse(JSON.stringify(node.config || {})),
+      x: (positions.value[node.id]?.x ?? 0) - minX,
+      y: (positions.value[node.id]?.y ?? 0) - minY,
+    })),
+    edges,
+    originX: minX,
+    originY: minY,
+  }
+  nodeClipboard = JSON.stringify(payload)
+  pasteCount = 0
+}
+
+function ensureNodesVisible(ids: string[]): void {
+  const el = viewportRef.value
+  const points = ids.map((id) => positions.value[id]).filter((point): point is Point => Boolean(point))
+  if (!el || !points.length) return
+  const minX = Math.min(...points.map((point) => point.x))
+  const minY = Math.min(...points.map((point) => point.y))
+  const maxX = Math.max(...points.map((point) => point.x + NODE_WIDTH))
+  const maxY = Math.max(...points.map((point) => point.y + NODE_HEIGHT))
+  const padding = 64
+  const left = pan.x + minX * zoom.value
+  const top = pan.y + minY * zoom.value
+  const right = pan.x + maxX * zoom.value
+  const bottom = pan.y + maxY * zoom.value
+  let dx = 0
+  let dy = 0
+  if (left < padding) dx = padding - left
+  else if (right > el.clientWidth - padding) dx = el.clientWidth - padding - right
+  if (top < padding) dy = padding - top
+  else if (bottom > el.clientHeight - padding) dy = el.clientHeight - padding - bottom
+  pan.x += dx
+  pan.y += dy
+}
+
+function pasteNode() {
+  if (!nodeClipboard) return
+  let payload: ClipboardPayload | null = null
+  try {
+    payload = JSON.parse(nodeClipboard)
+  } catch {
+    return
+  }
+  if (!payload?.nodes?.length) return
+  pasteCount += 1
+  const nodes = payload.nodes
+  const minX = Math.min(...nodes.map((node) => node.x))
+  const minY = Math.min(...nodes.map((node) => node.y))
+  const maxX = Math.max(...nodes.map((node) => node.x + NODE_WIDTH))
+  const maxY = Math.max(...nodes.map((node) => node.y + NODE_HEIGHT))
+  const pointer = hoverClient && pointInViewport(hoverClient.x, hoverClient.y)
+    ? stagePoint(hoverClient.x, hoverClient.y)
+    : null
+  const originX = pointer ? pointer.x - (maxX - minX) / 2 : payload.originX + 40 * pasteCount
+  const originY = pointer ? pointer.y - (maxY - minY) / 2 : payload.originY + 40 * pasteCount
+  const idMap = new Map<number, string>()
+  const createdIds: string[] = []
+  nodes.forEach((node, index) => {
+    const id = uniqueNodeId(node.type)
+    idMap.set(index, id)
+    graph.value.nodes.push({
+      id,
+      type: node.type,
+      title: node.title || nodeTypeLabel(node.type),
+      config: JSON.parse(JSON.stringify(node.config || {})),
+    })
+    positions.value = { ...positions.value, [id]: { x: originX + node.x, y: originY + node.y } }
+    createdIds.push(id)
+  })
+  for (const edge of payload.edges || []) {
+    const source = idMap.get(edge.source)
+    const target = idMap.get(edge.target)
+    if (!source || !target) continue
+    graph.value.edges.push({ source, target, sourcePort: edge.sourcePort || 'default' })
+  }
+  setNodeSelection(createdIds, createdIds[createdIds.length - 1])
+  panelTab.value = 'config'
+  panelOpen.value = createdIds.length === 1
+  savePositions()
+  pushHistory()
+  nextTick(() => ensureNodesVisible(createdIds))
+}
+
+function removeNodes(ids: string[]): number {
+  const set = new Set(ids.filter((id) => graph.value.nodes.some((node) => node.id === id)))
+  if (!set.size) return 0
+  let warnedStart = false
+  let warnedEnd = false
+  for (const node of graph.value.nodes) {
+    if (set.has(node.id) && node.type === 'start') {
+      set.delete(node.id)
+      warnedStart = true
+    }
+  }
+  const endsOutside = graph.value.nodes.filter((node) => node.type === 'end' && !set.has(node.id)).length
+  if (endsOutside === 0) {
+    const selectedEnds = graph.value.nodes.filter((node) => node.type === 'end' && set.has(node.id))
+    if (selectedEnds.length) {
+      // Keep one selected end node so the graph never loses every end.
+      set.delete(selectedEnds[selectedEnds.length - 1].id)
+      warnedEnd = true
+    }
+  }
+  if (!set.size) {
+    if (warnedStart) message.warning(t('dagWorkflows.startCannotDelete'))
+    if (warnedEnd) message.warning(t('dagWorkflows.endRequired'))
+    return 0
+  }
+  graph.value.nodes = graph.value.nodes.filter((node) => !set.has(node.id))
+  graph.value.edges = graph.value.edges.filter((edge) => !set.has(edge.source) && !set.has(edge.target))
+  const nextPositions: Record<string, Point> = {}
+  for (const [id, position] of Object.entries(positions.value)) {
+    if (!set.has(id)) nextPositions[id] = position
+  }
+  positions.value = nextPositions
+  selectedNodeIds.value = selectedNodeIds.value.filter((id) => !set.has(id))
+  selectedId.value = selectedNodeIds.value.includes(selectedId.value)
+    ? selectedId.value
+    : (selectedNodeIds.value[selectedNodeIds.value.length - 1] || '')
+  selectedEdge.value = null
+  lineAddMenuEdge.value = null
+  if (warnedStart) message.warning(t('dagWorkflows.startCannotDelete'))
+  if (warnedEnd) message.warning(t('dagWorkflows.endRequired'))
+  savePositions()
+  pushHistory()
+  return set.size
+}
+
+function removeNode(node: DagNode) {
+  removeNodes([node.id])
+}
+
+function addStartInput() {
+  const start = graph.value.nodes.find((node) => node.type === 'start')
+  if (!start) return
+  if (!Array.isArray(start.config.inputs)) start.config.inputs = []
+  start.config.inputs.push({ name: `input_${start.config.inputs.length + 1}`, type: 'string', required: false, description: '' })
+}
+
+function addEndOutput() {
+  const node = selectedNode.value
+  if (!node || node.type !== 'end') return
+  if (!Array.isArray(node.config.outputs)) node.config.outputs = []
+  node.config.outputs.push({ name: `output_${node.config.outputs.length + 1}`, value: '' })
+}
+
+function commitArguments() {
+  try {
+    const parsed = JSON.parse(argumentsText.value || '{}')
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not object')
+    if (selectedNode.value) selectedNode.value.config.arguments = parsed
+  } catch {
+    message.error(t('dagWorkflows.jsonInvalid'))
+  }
+}
+
+watch(selectedNode, (node) => {
+  if (node?.type === 'tool') argumentsText.value = JSON.stringify(node.config.arguments || {}, null, 2)
+})
+
+watch(graph, scheduleHistoryPush, { deep: true })
+
+const payload = computed(() => ({
+  name: form.name,
+  description: form.description,
+  whenToUse: form.whenToUse,
+  timeoutMs: form.timeoutMs,
+  graph: graph.value,
+}))
+
+const dirty = computed(() => Boolean(workflow.value) && JSON.stringify(payload.value) !== savedSnapshot.value)
+
+function snapshot(): string { return JSON.stringify(payload.value) }
+
+function errorText(error: unknown): string {
+  const detail = (error as any)?.response?.data?.detail
+  return typeof detail === 'string' && detail ? detail : t('dagWorkflows.actionFailed')
+}
+
+function hydrate(row: DagWorkflow) {
+  suppressHistory = true
+  workflow.value = row
+  form.name = row.name
+  form.description = row.description
+  form.whenToUse = row.whenToUse
+  form.timeoutMs = row.timeoutMs || 300000
+  graph.value = normalizeLoaded(row.editorGraph || row.graph)
+  positions.value = { ...computeAutoLayout(), ...loadSavedPositions(row.id) }
+  ensurePositions()
+  clearSelection()
+  lineAddMenuEdge.value = null
+  nodeRunStatus.value = {}
+  hydrateTestValues()
+  savedSnapshot.value = snapshot()
+  window.setTimeout(() => {
+    suppressHistory = false
+    undoStack.value = []
+    redoStack.value = []
+    pushHistory()
+  }, 0)
+  nextTick(() => fitView())
+}
+
+function normalizeLoaded(value: DagGraph | null): DagGraph {
+  if (!value || !Array.isArray(value.nodes) || value.nodes.length === 0) return defaultGraph()
+  return {
+    version: 1,
+    nodes: value.nodes.map((node) => ({ ...node, config: { ...(node.config || {}) } })),
+    edges: Array.isArray(value.edges) ? value.edges.map((edge) => ({ ...edge })) : [],
+  }
+}
+
+function hydrateTestValues() {
+  for (const key of Object.keys(testValues)) delete testValues[key]
+  for (const input of startInputs.value) {
+    testValues[input.name] = input.default ?? (input.type === 'boolean' ? false : input.type === 'object' || input.type === 'array' ? '' : '')
+  }
+}
+
+async function load() {
+  loading.value = true
+  try {
+    const id = String(route.params.id || '')
+    const row = await getDagWorkflow(id)
+    hydrate(row)
+    versions.value = await listDagWorkflowVersions(id)
+  } catch (error) {
+    message.error(errorText(error))
+  } finally {
+    loading.value = false
+  }
+}
+
+async function save(): Promise<boolean> {
+  if (!workflow.value) return false
+  if (!form.name.trim()) { message.warning(t('dagWorkflows.name')); return false }
+  saving.value = true
+  try {
+    const updated = await updateDagWorkflow(workflow.value.id, payload.value)
+    workflow.value = updated
+    if (!updated.hasDraft) {
+      graph.value = normalizeLoaded(updated.editorGraph || updated.graph)
+    }
+    ensurePositions()
+    savedSnapshot.value = snapshot()
+    message.success(t('dagWorkflows.saved'))
+    return true
+  } catch (error) {
+    message.error(errorText(error))
+    return false
+  } finally {
+    saving.value = false
+  }
+}
+
+async function publish() {
+  if (!workflow.value) return
+  publishing.value = true
+  try {
+    if (dirty.value) {
+      const ok = await save()
+      if (!ok) return
+    }
+    const updated = await publishDagWorkflow(workflow.value.id)
+    hydrate(updated)
+    versions.value = await listDagWorkflowVersions(updated.id)
+    message.success(t('dagWorkflows.published'))
+  } catch (error) {
+    message.error(errorText(error))
+  } finally {
+    publishing.value = false
+  }
+}
+
+function showWorkflowInfo() {
+  clearSelection()
+  panelOpen.value = true
+  panelTab.value = 'config'
+}
+
+function openTestPanel() {
+  if (!workflow.value) return
+  panelOpen.value = true
+  panelTab.value = 'test'
+}
+
+async function runTest() {
+  if (!workflow.value) return
+  if (dirty.value) {
+    const ok = await save()
+    if (!ok) return
+  }
+  const inputs: Record<string, any> = {}
+  for (const input of startInputs.value) {
+    const value = testValues[input.name]
+    if (input.type === 'object' || input.type === 'array') {
+      try { inputs[input.name] = value ? JSON.parse(value) : (input.type === 'array' ? [] : {}) }
+      catch { message.error(t('dagWorkflows.jsonInvalid')); return }
+    } else if (input.type === 'integer' || input.type === 'number') {
+      inputs[input.name] = value === '' || value === null || value === undefined ? null : Number(value)
+    } else {
+      inputs[input.name] = value ?? ''
+    }
+  }
+  running.value = true
+  runResult.value = null
+  nodeRunStatus.value = {}
+  try {
+    runResult.value = await testRunDagWorkflow(workflow.value.id, inputs, testModelInstanceId.value)
+    const statuses: Record<string, string> = {}
+    for (const result of runResult.value.nodeResults || []) {
+      statuses[result.nodeId] = result.status
+    }
+    nodeRunStatus.value = statuses
+    message.success(t('dagWorkflows.result'))
+  } catch (error) {
+    message.error(errorText(error))
+  } finally {
+    running.value = false
+  }
+}
+
+function pretty(value: unknown): string {
+  try { return JSON.stringify(value, null, 2) } catch { return String(value) }
+}
+
+function dateText(value: string | null): string {
+  if (!value) return '—'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString()
+}
+
+async function goBack() {
+  await router.push('/dag-workflows')
+}
+
+function isEditingTarget(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null
+  if (!el) return false
+  if (el.isContentEditable) return true
+  return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT'
+}
+
+function onKeydown(event: KeyboardEvent) {
+  const mod = event.metaKey || event.ctrlKey
+  const key = event.key.toLowerCase()
+  const editing = isEditingTarget(event.target)
+  if (mod && key === 's') {
+    event.preventDefault()
+    void save()
+    return
+  }
+  if (!editing && event.code === 'Space') {
+    event.preventDefault()
+    spacePressed.value = true
+    return
+  }
+  if (!editing && mod && key === 'z') {
+    event.preventDefault()
+    if (event.shiftKey) redo()
+    else undo()
+    return
+  }
+  if (!editing && mod && key === 'y') {
+    event.preventDefault()
+    redo()
+    return
+  }
+  if (!editing && mod && (key === '=' || key === '+')) {
+    event.preventDefault()
+    zoomBy(1.1)
+    return
+  }
+  if (!editing && mod && key === '-') {
+    event.preventDefault()
+    zoomBy(0.9)
+    return
+  }
+  if (!editing && mod && key === '0') {
+    event.preventDefault()
+    resetZoom()
+    return
+  }
+  if (!editing && event.altKey && event.shiftKey && key === 'f') {
+    event.preventDefault()
+    autoArrange()
+    return
+  }
+  if (!editing && mod && key === 'a') {
+    event.preventDefault()
+    selectAllNodes()
+    return
+  }
+  if (!editing && mod && key === 'c') {
+    copySelectedNode()
+    return
+  }
+  if (!editing && mod && key === 'v') {
+    event.preventDefault()
+    pasteNode()
+    return
+  }
+  if (editing) return
+  if (event.key === 'Delete' || event.key === 'Backspace') {
+    event.preventDefault()
+    if (selectedEdge.value) removeSelectedEdge()
+    else if (selectedNodeIds.value.length) removeNodes(selectedNodeIds.value)
+    return
+  }
+  if (event.key === 'Escape') {
+    if (lineAddMenuEdge.value) lineAddMenuEdge.value = null
+    else if (connectAddMenu.value) connectAddMenu.value = null
+    else if (stickyConnect.value) cancelStickyConnect()
+    else if (paletteOpen.value) paletteOpen.value = false
+    else clearSelection()
+  }
+}
+
+function onKeyup(event: KeyboardEvent) {
+  if (event.code === 'Space') spacePressed.value = false
+}
+
+function onWindowBlur() {
+  spacePressed.value = false
+  snapGuides.value = { vertical: [], horizontal: [] }
+}
+
+function onDocumentPointerDown(event: PointerEvent) {
+  if (!lineAddMenuEdge.value && !connectAddMenu.value) return
+  const target = event.target as Element | null
+  if (target?.closest('.line-add-menu, .edge-add, .edge-group')) return
+  lineAddMenuEdge.value = null
+  connectAddMenu.value = null
+}
+
+function cleanupPointerListeners() {
+  window.removeEventListener('pointermove', onPanMove)
+  window.removeEventListener('pointerup', onPanUp)
+  window.removeEventListener('pointercancel', onPanUp)
+  window.removeEventListener('pointermove', onNodeDragMove)
+  window.removeEventListener('pointerup', onNodeDragUp)
+  window.removeEventListener('pointercancel', onNodeDragUp)
+  window.removeEventListener('pointermove', onConnectMove)
+  window.removeEventListener('pointerup', onConnectUp)
+  window.removeEventListener('pointercancel', onConnectUp)
+  window.removeEventListener('pointermove', onEdgeDragMove)
+  window.removeEventListener('pointerup', onEdgeDragUp)
+  window.removeEventListener('pointercancel', onEdgeDragUp)
+  window.removeEventListener('pointermove', onStickyConnectMove)
+  window.removeEventListener('pointermove', onMarqueeMove)
+  window.removeEventListener('pointerup', onMarqueeUp)
+  window.removeEventListener('pointercancel', onMarqueeUp)
+  window.removeEventListener('pointermove', onMinimapMove)
+  window.removeEventListener('pointerup', onMinimapUp)
+  window.removeEventListener('pointercancel', onMinimapUp)
+  window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('keyup', onKeyup)
+  window.removeEventListener('blur', onWindowBlur)
+  document.removeEventListener('pointerdown', onDocumentPointerDown, true)
+  if (autoPanFrame !== undefined) window.cancelAnimationFrame(autoPanFrame)
+  autoPanFrame = undefined
+  if (historyTimer) window.clearTimeout(historyTimer)
+  resizeObserver?.disconnect()
+  resizeObserver = null
+}
+
+onBeforeUnmount(cleanupPointerListeners)
+
+onBeforeRouteLeave(() => {
+  if (!dirty.value) return true
+  return window.confirm(t('dagWorkflows.leaveConfirm'))
+})
+
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown)
+  window.addEventListener('keyup', onKeyup)
+  window.addEventListener('blur', onWindowBlur)
+  document.addEventListener('pointerdown', onDocumentPointerDown, true)
+  if (viewportRef.value) {
+    viewportWidth.value = viewportRef.value.clientWidth
+    viewportHeight.value = viewportRef.value.clientHeight
+    resizeObserver = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect
+      if (!rect) return
+      viewportWidth.value = rect.width
+      viewportHeight.value = rect.height
+    })
+    resizeObserver.observe(viewportRef.value)
+  }
+  void load()
+})
+</script>
+
+<style scoped>
+.dag-editor {
+  height: calc(100vh - 92px);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  overflow: hidden;
+  box-sizing: border-box;
+  color: #17233d;
+}
+
+.editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex: 0 0 auto;
+  padding: 12px 16px;
+  border: 1px solid #e6ebf5;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 6px 20px rgba(16, 38, 84, 0.05);
+}
+
+.head-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.back-button {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #e6ebf5;
+  border-radius: 8px;
+  background: #fff;
+  color: #5f6f85;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(16, 38, 84, 0.04);
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.back-button:hover {
+  border-color: #c8d7f0;
+  color: #2d63ff;
+}
+
+.back-button svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.flow-avatar {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #eef0ff, #e9f3ff);
+  color: #4d53e8;
+}
+
+.flow-avatar svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.head-title {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.title {
+  color: #17233d;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.25;
+  max-width: 46vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.subtitle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: #7a8797;
+  font-size: 12px;
+}
+
+.subtitle-sep {
+  color: #c3ccdb;
+}
+
+.tool-name {
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: #f4f6fb;
+  color: #5f6f85;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.status-published { background: #e8f8ef; color: #0f9964; }
+.status-draft { background: #fff5e5; color: #c47a06; }
+.status-disabled { background: #f1f5f9; color: #64748b; }
+
+.soft-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.soft-tag.warning { background: #fff7e8; color: #b26a00; }
+.soft-tag.info { background: #eef4ff; color: #2d63ff; }
+
+.head-actions {
+  flex-wrap: wrap;
+}
+
+.button-icon {
+  display: inline-flex;
+}
+
+.button-icon svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.draft-alert {
+  margin: 0;
+  flex: 0 0 auto;
+}
+
+.workspace {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+  border: 1px solid #e6ebf5;
+  border-radius: 14px;
+  background: #fbfcff;
+  box-shadow: 0 6px 20px rgba(16, 38, 84, 0.05);
+  overflow: hidden;
+}
+
+.node-palette {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 8;
+  width: 252px;
+  max-height: calc(100% - 32px);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #e6ebf5;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 18px 50px rgba(16, 38, 84, 0.16);
+  overflow: hidden;
+}
+
+.palette-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 12px 8px 14px;
+}
+
+.palette-title {
+  color: #17233d;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.palette-close {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #8a94a6;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.palette-close:hover {
+  background: #f2f5fb;
+  color: #17233d;
+}
+
+.palette-search {
+  padding: 0 12px 10px;
+  border-bottom: 1px solid #f0f3f9;
+}
+
+.palette-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px;
+  scrollbar-width: thin;
+}
+
+.palette-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.palette-group-title {
+  padding: 8px 8px 4px;
+  color: #98a2b3;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.palette-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 36px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: grab;
+  transition: background-color 0.12s ease;
+}
+
+.palette-item:hover {
+  background: #f2f5fb;
+}
+
+.palette-item:active {
+  cursor: grabbing;
+}
+
+.palette-item-icon {
+  display: grid;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: 6px;
+  background: var(--node-tint, #eaf0ff);
+  color: var(--node-accent, #2d63ff);
+}
+
+.palette-item-icon svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.palette-item-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: #17233d;
+  font-size: 13px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-item-add {
+  flex: 0 0 auto;
+  color: #a4afc1;
+  font-size: 16px;
+  line-height: 1;
+  opacity: 0;
+}
+
+.palette-item:hover .palette-item-add {
+  color: #4d53e8;
+  opacity: 1;
+}
+
+.palette-foot {
+  flex: 0 0 auto;
+  padding: 8px 14px;
+  border-top: 1px solid #f0f3f9;
+  color: #98a2b3;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.palette-empty {
+  padding: 24px 0;
+  color: #98a2b3;
+  font-size: 12px;
+  text-align: center;
+}
+
+.canvas-area {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.canvas-viewport {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background-color: #f8faff;
+  background-image: radial-gradient(#d9e2f2 1.1px, transparent 1.1px);
+  cursor: default;
+  touch-action: none;
+}
+
+.canvas-viewport.pan-mode,
+.canvas-viewport.space-pan {
+  cursor: grab;
+}
+
+.canvas-viewport.marquee {
+  cursor: crosshair;
+}
+
+.canvas-viewport.panning,
+.canvas-viewport.node-dragging {
+  cursor: grabbing;
+}
+
+.canvas-viewport.connecting {
+  cursor: crosshair;
+}
+
+.canvas-stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.edges {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  overflow: visible;
+}
+
+.edge-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 16;
+  pointer-events: stroke;
+  cursor: grab;
+}
+
+.edge-group.dragging .edge-hit {
+  cursor: grabbing;
+}
+
+.edge-group.dragging .edge-path,
+.edge-group.dragging .edge-chip {
+  opacity: 0.18;
+}
+
+.edge-group.dragging .edge-endpoint,
+.edge-group.dragging .edge-add,
+.edge-group.dragging .edge-delete {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.edge-path {
+  fill: none;
+  stroke: #4d53e8;
+  stroke-width: 2;
+  pointer-events: none;
+}
+
+.edge-path.true { stroke: #0f9964; }
+.edge-path.false { stroke: #d9860a; }
+
+.edge-group.hovered .edge-path,
+.edge-group.selected .edge-path {
+  stroke: #37d0ff;
+  stroke-width: 3;
+}
+
+.edge-chip {
+  pointer-events: none;
+}
+
+.edge-chip rect {
+  fill: #fff;
+  stroke: #e0e5f2;
+  stroke-width: 1;
+}
+
+.edge-chip text {
+  fill: #4d53e8;
+  font-size: 10px;
+  font-weight: 600;
+  text-anchor: middle;
+}
+
+.edge-chip.true rect { stroke: #a9e0c2; }
+.edge-chip.true text { fill: #0f9964; }
+.edge-chip.false rect { stroke: #f2d3a2; }
+.edge-chip.false text { fill: #c27907; }
+
+.edge-group.selected .edge-chip rect {
+  stroke: #37d0ff;
+}
+
+.edge-add {
+  cursor: pointer;
+}
+
+.edge-add circle {
+  fill: #fff;
+  stroke: #c6d2e8;
+  transition: stroke 0.12s ease, fill 0.12s ease;
+}
+
+.edge-add path {
+  fill: none;
+  stroke: #4d53e8;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.edge-add:hover circle {
+  fill: #eef6ff;
+  stroke: #37d0ff;
+}
+
+.edge-delete {
+  cursor: pointer;
+}
+
+.edge-delete circle {
+  fill: #fff;
+  stroke: #d8e2f2;
+}
+
+.edge-delete path {
+  fill: none;
+  stroke: #e5484d;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+}
+
+.edge-endpoint {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.edge-group:hover .edge-endpoint,
+.edge-group.selected .edge-endpoint {
+  opacity: 1;
+}
+
+.edge-endpoint-hit {
+  fill: transparent;
+  pointer-events: all;
+  cursor: grab;
+}
+
+.edge-group.dragging .edge-endpoint-hit {
+  cursor: grabbing;
+}
+
+.edge-endpoint-dot {
+  fill: #fff;
+  stroke: #4d53e8;
+  stroke-width: 2;
+  pointer-events: none;
+  transition: fill 0.12s ease;
+}
+
+.edge-endpoint.true .edge-endpoint-dot { stroke: #0f9964; }
+.edge-endpoint.false .edge-endpoint-dot { stroke: #d9860a; }
+
+.edge-group.selected .edge-endpoint-dot {
+  stroke: #37d0ff;
+}
+
+.edge-endpoint-hit:hover + .edge-endpoint-dot {
+  fill: #eef6ff;
+}
+
+.edge-temp {
+  fill: none;
+  stroke: #5dd6e3;
+  stroke-width: 2;
+  stroke-dasharray: 6 5;
+  pointer-events: none;
+}
+
+.edge-temp.invalid {
+  stroke: #ff5dc8;
+}
+
+.selection-box {
+  position: absolute;
+  z-index: 2;
+  border: 1px solid #4d53e8;
+  border-radius: 2px;
+  background: rgba(77, 83, 232, 0.08);
+  pointer-events: none;
+}
+
+.guide-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.guide-layer line {
+  stroke: #00b2b2;
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+
+.node-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  width: 260px;
+  height: 84px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 12px 8px;
+  border: 1px solid #dfe5f0;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(16, 38, 84, 0.04), 0 6px 16px rgba(16, 38, 84, 0.05);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  will-change: transform;
+  transition: box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.node-card:active {
+  cursor: grabbing;
+}
+
+.node-card:hover {
+  border-color: #c8d2e6;
+  box-shadow: 0 4px 10px rgba(16, 38, 84, 0.07), 0 12px 28px rgba(16, 38, 84, 0.1);
+}
+
+.node-card.active {
+  border-color: #4d53e8;
+  box-shadow: 0 0 0 3px rgba(77, 83, 232, 0.13), 0 12px 28px rgba(77, 83, 232, 0.12);
+}
+
+.node-card.connect-target {
+  border-color: #0f9964;
+  box-shadow: 0 0 0 3px rgba(15, 153, 100, 0.16), 0 10px 24px rgba(15, 153, 100, 0.1);
+}
+
+.node-card.connect-invalid {
+  border-color: #ff5dc8;
+  box-shadow: 0 0 0 3px rgba(255, 93, 200, 0.16), 0 10px 24px rgba(255, 93, 200, 0.1);
+}
+
+.node-start { --node-accent: #0f9964; --node-tint: #e8f8ef; }
+.node-end { --node-accent: #e5484d; --node-tint: #fff1f2; }
+.node-llm { --node-accent: #4d53e8; --node-tint: #eef0ff; }
+.node-tool { --node-accent: #0ea5e9; --node-tint: #e8f6fd; }
+.node-condition { --node-accent: #d9860a; --node-tint: #fff2df; }
+.node-variable { --node-accent: #7456e0; --node-tint: #f0ebff; }
+.node-parallel { --node-accent: #14b8a6; --node-tint: #e6faf7; }
+
+.node-top {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.node-icon {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--node-tint, #eaf0ff);
+  color: var(--node-accent, #2d63ff);
+}
+
+.node-icon svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.node-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-right: 34px;
+}
+
+.node-type-label {
+  color: #98a2b3;
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+.node-title {
+  color: #17233d;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.node-subtitle {
+  margin-top: auto;
+  padding-right: 8px;
+  color: #7a8797;
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.node-duplicate,
+.node-remove {
+  position: absolute;
+  top: 5px;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.node-duplicate {
+  right: 28px;
+}
+
+.node-duplicate svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.node-remove {
+  right: 5px;
+}
+
+.node-card:hover .node-duplicate,
+.node-card.active .node-duplicate,
+.node-card:hover .node-remove,
+.node-card.active .node-remove {
+  opacity: 1;
+}
+
+.node-duplicate:hover {
+  background: #eef2ff;
+  color: #4d53e8;
+}
+
+.node-remove:hover {
+  background: #fff1f2;
+  color: #e5484d;
+}
+
+.node-run-bar {
+  position: absolute;
+  top: 0;
+  left: 12px;
+  right: 12px;
+  height: 2px;
+  border-radius: 0 0 2px 2px;
+}
+
+.node-run-bar.run-completed { background: #0f9964; }
+.node-run-bar.run-failed { background: #e5484d; }
+.node-run-bar.run-cancelled { background: #94a3b8; }
+
+.port {
+  position: absolute;
+  z-index: 3;
+  width: 13px;
+  height: 13px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid #94a3b8;
+  background: #fff;
+  touch-action: none;
+}
+
+.port::before {
+  content: '';
+  position: absolute;
+  inset: -10px;
+  border-radius: 50%;
+}
+
+.port-in {
+  left: 0;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.port-out {
+  right: 0;
+  border-color: #4d53e8;
+  transform: translate(50%, -50%);
+  cursor: crosshair;
+  transition: background-color 0.15s ease, transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.port-out:hover {
+  background: #4d53e8;
+  transform: translate(50%, -50%) scale(1.3);
+}
+
+.canvas-viewport.connecting .port-out {
+  box-shadow: 0 0 0 4px rgba(77, 83, 232, 0.14);
+  transform: translate(50%, -50%) scale(1.2);
+}
+.port-out.true { border-color: #0f9964; }
+.port-out.true:hover { background: #0f9964; }
+.port-out.false { border-color: #d9860a; }
+.port-out.false:hover { background: #d9860a; }
+
+.port-in.linked {
+  border-color: #4d53e8;
+  background: #4d53e8;
+}
+
+.port-out.linked {
+  background: #4d53e8;
+}
+.port-out.linked.true {
+  border-color: #0f9964;
+  background: #0f9964;
+}
+.port-out.linked.false {
+  border-color: #d9860a;
+  background: #d9860a;
+}
+
+.node-card:hover .port-out {
+  box-shadow: 0 0 0 4px rgba(77, 83, 232, 0.1);
+  transform: translate(50%, -50%) scale(1.18);
+}
+
+.node-card:hover .port-out:hover {
+  transform: translate(50%, -50%) scale(1.45);
+}
+
+.port-add {
+  position: absolute;
+  right: -26px;
+  z-index: 4;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #c8d7f0;
+  border-radius: 50%;
+  background: #fff;
+  color: #4d53e8;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%);
+  transition: opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.node-card:hover .port-add {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.port-add:hover {
+  border-color: #4d53e8;
+  background: #eef0ff;
+}
+
+.port-add.true { color: #0f9964; border-color: #9edcbc; }
+.port-add.false { color: #d9860a; border-color: #f2cf9a; }
+
+.canvas-toolbar {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.toolbar-pill {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  height: 40px;
+  padding: 0 5px;
+  border: 1px solid #e6ebf5;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(16, 38, 84, 0.1);
+}
+
+.toolbar-actions {
+  gap: 4px;
+}
+
+.tb-btn {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: #5f6f85;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.tb-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tb-btn:hover:not(:disabled) {
+  background: #f2f5fb;
+  color: #17233d;
+}
+
+.tb-btn:disabled {
+  opacity: 0.32;
+  cursor: not-allowed;
+}
+
+.tb-btn.active {
+  background: #eef0ff;
+  color: #4d53e8;
+}
+
+.tb-divider {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: #edf1f7;
+}
+
+.tb-zoom {
+  min-width: 48px;
+  height: 30px;
+  padding: 0 2px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: #17233d;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tb-zoom:hover {
+  background: #f2f5fb;
+}
+
+.tb-primary,
+.tb-run {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: filter 0.12s ease;
+}
+
+.tb-primary svg,
+.tb-run svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tb-primary {
+  background: #eef0ff;
+  color: #4d53e8;
+}
+
+.tb-primary:hover {
+  background: #e3e6ff;
+}
+
+.tb-run {
+  background: #12b76a;
+  color: #fff;
+}
+
+.tb-run:hover:not(:disabled) {
+  filter: brightness(0.95);
+}
+
+.tb-run:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.line-add-menu {
+  position: absolute;
+  z-index: 8;
+  width: 150px;
+  padding: 6px;
+  border: 1px solid #e3e9f4;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 10px 30px rgba(16, 38, 84, 0.14);
+  transform: translateX(-50%);
+}
+
+.line-add-title {
+  padding: 4px 8px 6px;
+  color: #8a94a6;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.line-add-option {
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #24324a;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.line-add-option:hover {
+  background: #eef2ff;
+  color: #4d53e8;
+}
+
+.canvas-hint {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  z-index: 4;
+  max-width: 44%;
+  padding: 5px 12px;
+  overflow: hidden;
+  border: 1px solid rgba(230, 235, 245, 0.9);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9);
+  color: #8a94a6;
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.canvas-hint.connect-hint {
+  border-color: rgba(77, 83, 232, 0.28);
+  background: #eef0ff;
+  color: #4d53e8;
+  font-weight: 600;
+}
+
+.canvas-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  display: grid;
+  place-items: center;
+  background: rgba(251, 252, 255, 0.72);
+  backdrop-filter: blur(2px);
+}
+
+.minimap {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 6;
+  width: 196px;
+  overflow: hidden;
+  border: 1px solid #e6ebf5;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(16, 38, 84, 0.1);
+}
+
+.minimap-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 30px;
+  padding: 0 6px 0 10px;
+  border-bottom: 1px solid #f0f3f9;
+  color: #7a8797;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.minimap-close {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: #98a2b3;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.minimap-close:hover {
+  background: #f2f5fb;
+  color: #17233d;
+}
+
+.minimap-svg {
+  display: block;
+  width: 184px;
+  height: 112px;
+  margin: 6px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.minimap-svg:active {
+  cursor: grabbing;
+}
+
+.minimap-edge {
+  fill: none;
+  stroke: #b9bdf1;
+  stroke-width: 1;
+}
+
+.minimap-edge.true { stroke: #9edcbc; }
+.minimap-edge.false { stroke: #f2cf9a; }
+
+.minimap-node {
+  fill: #c9cdf7;
+}
+
+.minimap-node.mm-start { fill: #a9e0c2; }
+.minimap-node.mm-end { fill: #f6b7bb; }
+.minimap-node.mm-llm { fill: #b9bdf1; }
+.minimap-node.mm-tool { fill: #a9def6; }
+.minimap-node.mm-condition { fill: #f3d19a; }
+.minimap-node.mm-variable { fill: #cfc2f5; }
+.minimap-node.mm-parallel { fill: #a9e6df; }
+
+.minimap-viewport {
+  fill: rgba(77, 83, 232, 0.08);
+  stroke: #4d53e8;
+  stroke-width: 1.2;
+}
+
+.side-panel {
+  position: relative;
+  flex: 0 0 400px;
+  width: 400px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-left: 1px solid #edf1f7;
+  background: #fff;
+}
+
+.side-panel-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 64px;
+  padding: 0 14px 0 16px;
+  border-bottom: 1px solid #f0f3f9;
+}
+
+.panel-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.panel-head-icon {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--node-tint, #eef0ff);
+  color: var(--node-accent, #4d53e8);
+}
+
+.panel-head-icon svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.panel-head-copy {
+  min-width: 0;
+}
+
+.panel-close {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: #8a94a6;
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.panel-close:hover {
+  background: #f2f5fb;
+  color: #17233d;
+}
+
+.panel-tabs {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  height: 44px;
+  padding: 0 16px;
+  border-bottom: 1px solid #f0f3f9;
+}
+
+.panel-tabs button {
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #7a8797;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.panel-tabs button:hover {
+  color: #17233d;
+}
+
+.panel-tabs button.active {
+  border-bottom-color: #4d53e8;
+  color: #4d53e8;
+  font-weight: 600;
+}
+
+.side-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+  scrollbar-width: thin;
+  scrollbar-color: #c8d7f0 transparent;
+}
+
+.panel-footer {
+  flex: 0 0 auto;
+  padding: 12px 16px;
+  border-top: 1px solid #f0f3f9;
+  background: #fff;
+}
+
+.panel-title {
+  overflow: hidden;
+  color: #17233d;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panel-subtitle {
+  margin-top: 2px;
+  overflow: hidden;
+  color: #98a2b3;
+  font-size: 11.5px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panel-form :deep(.n-form-item) {
+  margin-bottom: 12px;
+}
+
+.panel-actions {
+  margin-top: 16px;
+}
+
+.section-title {
+  margin: 12px 0 6px;
+  color: #5f6f85;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.config-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 8px;
+  border: 1px solid #edf1f7;
+  border-radius: 8px;
+}
+
+.inline-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.flex-1 { flex: 1; }
+.full { width: 100%; }
+
+.info-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.info-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px;
+  border: 1px solid #edf1f7;
+  border-radius: 8px;
+  background: #fbfcff;
+}
+
+.info-stat span {
+  color: #17233d;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.info-stat em {
+  color: #7a8797;
+  font-size: 11px;
+  font-style: normal;
+}
+
+.panel-hint {
+  margin-top: 12px;
+  padding: 10px;
+  border-radius: 8px;
+  background: #f6f9ff;
+  color: #5f6f85;
+  font-size: 12px;
+  line-height: 1.55;
+  word-break: break-all;
+}
+
+.test-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.test-label {
+  color: #475467;
+  font-size: 12px;
+}
+
+.result-box {
+  margin-top: 12px;
+  border-top: 1px solid #edf1f7;
+  padding-top: 8px;
+}
+
+.result-json {
+  margin: 0;
+  max-height: 260px;
+  overflow: auto;
+  padding: 10px;
+  border-radius: 8px;
+  background: #0f1f45;
+  color: #e2e8f0;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.node-result {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 12px;
+}
+
+.node-result-title { flex: 1; }
+.node-result-duration { color: #94a3b8; }
+
+.version-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid #f3f6fb;
+  font-size: 12px;
+}
+
+.version-name { flex: 1; }
+.version-time { color: #94a3b8; font-size: 11px; }
+
+.empty-panel {
+  padding: 24px 0;
+  color: #8692aa;
+  font-size: 13px;
+  text-align: center;
+}
+
+@media (max-width: 1180px) {
+  .canvas-hint {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .editor-head {
+    flex-wrap: wrap;
+  }
+
+  .node-palette {
+    top: 12px;
+    left: 12px;
+    bottom: 12px;
+    width: 240px;
+    max-height: none;
+    border-radius: 12px;
+  }
+
+  .minimap {
+    display: none;
+  }
+
+  .side-panel {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    bottom: 12px;
+    z-index: 9;
+    width: 380px;
+    max-width: calc(100% - 24px);
+    border: 1px solid #e6ebf5;
+    border-radius: 12px;
+    box-shadow: 0 18px 50px rgba(16, 38, 84, 0.16);
+  }
+
+  .canvas-toolbar {
+    bottom: 12px;
+  }
+}
+
+@media (max-width: 640px) {
+  .dag-editor {
+    height: auto;
+    overflow: visible;
+  }
+
+  .workspace {
+    min-height: 620px;
+  }
+
+  .head-actions {
+    width: 100%;
+  }
+
+  .title {
+    max-width: 58vw;
+  }
+
+  .canvas-toolbar {
+    width: calc(100% - 24px);
+  }
+
+  .toolbar-pill {
+    height: 38px;
+  }
+
+  .side-panel {
+    top: auto;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    width: auto;
+    max-height: 74%;
+  }
+}
+</style>

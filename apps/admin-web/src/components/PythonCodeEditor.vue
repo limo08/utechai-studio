@@ -9,13 +9,18 @@ import { indentWithTab } from '@codemirror/commands';
 import { keymap, placeholder as editorPlaceholder } from '@codemirror/view';
 import { EditorView, basicSetup } from 'codemirror';
 import { python } from '@codemirror/lang-python';
+import { javascript } from '@codemirror/lang-javascript';
 
 const props = withDefaults(defineProps<{
   modelValue?: string;
   placeholder?: string;
+  language?: 'python' | 'javascript';
+  readOnly?: boolean;
 }>(), {
   modelValue: '',
   placeholder: '',
+  language: 'python',
+  readOnly: false,
 });
 
 const emit = defineEmits<{
@@ -96,9 +101,10 @@ onMounted(() => {
       doc: props.modelValue || '',
       extensions: [
         basicSetup,
-        python(),
+        props.language === 'javascript' ? javascript() : python(),
         keymap.of([indentWithTab]),
         EditorState.tabSize.of(4),
+        EditorState.readOnly.of(props.readOnly),
         editorTheme,
         editorPlaceholder(props.placeholder),
         EditorView.updateListener.of((update) => {

@@ -11,6 +11,9 @@ import { modelAccessMessages } from './modules/modelAccess';
 import { resourceAccessMessages } from './modules/resourceAccess';
 import { reviewWorkflowMessages } from './modules/reviewWorkflow';
 import { skillWorkflowEditorMessages } from './modules/skillWorkflowEditor';
+import { dshWorkflowMessages } from './modules/dshWorkflows';
+import { dshSubAgentMessages } from './modules/dshSubAgents';
+import { dagWorkflowMessages } from './modules/dagWorkflows';
 
 export const uncoveredMessages = {
   ...runtimeMessages,
@@ -26,6 +29,9 @@ export const uncoveredMessages = {
   ...resourceAccessMessages,
   ...reviewWorkflowMessages,
   ...skillWorkflowEditorMessages,
+  ...dshWorkflowMessages,
+  ...dshSubAgentMessages,
+  ...dagWorkflowMessages,
   'legacy.control_organizations_departments_users_roles_and_permissions': { 'zh-CN': '面向组织、部门、用户、角色和权限的控制面。', 'en-US': 'Control organizations, departments, users, roles, and permissions.' },
   'legacy.organization_management': { 'zh-CN': '组织管理', 'en-US': 'Organization Management' },
   'legacy.permissions': { 'zh-CN': '权限', 'en-US': 'Permissions' },

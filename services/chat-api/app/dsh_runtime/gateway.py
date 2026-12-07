@@ -291,6 +291,81 @@ class DshAgentKernelGateway(AgentKernelContract):
             raise DshProtocolError("DSH Runtime Host did not accept Session cancellation")
         return response
 
+    async def start_workflow(
+        self,
+        session_id: str,
+        script: str,
+        meta: dict[str, Any],
+        args: Any | None = None,
+    ) -> dict[str, Any]:
+        binding = self._binding(session_id)
+        payload: dict[str, Any] = {"script": script, "meta": meta}
+        if args is not None:
+            payload["args"] = args
+        return await self._transport.request(
+            "POST",
+            f"/v1/runtimes/{binding.runtime_id}/sessions/{session_id}/workflow-runs",
+            json=payload,
+        )
+
+    async def list_workflow_runs(self, session_id: str) -> dict[str, Any]:
+        binding = self._binding(session_id)
+        return await self._transport.request(
+            "GET",
+            f"/v1/runtimes/{binding.runtime_id}/sessions/{session_id}/workflow-runs",
+        )
+
+    async def workflow_run(self, session_id: str, run_id: str) -> dict[str, Any]:
+        binding = self._binding(session_id)
+        return await self._transport.request(
+            "GET",
+            f"/v1/runtimes/{binding.runtime_id}/sessions/{session_id}/workflow-runs/{run_id}",
+        )
+
+    async def cancel_workflow_run(
+        self, session_id: str, run_id: str, reason: str | None = None,
+    ) -> dict[str, Any]:
+        binding = self._binding(session_id)
+        return await self._transport.request(
+            "POST",
+            f"/v1/runtimes/{binding.runtime_id}/sessions/{session_id}/workflow-runs/{run_id}/cancel",
+            json={"reason": reason or "cancelled"},
+        )
+
+    async def list_subagents(self, session_id: str) -> dict[str, Any]:
+        binding = self._binding(session_id)
+        return await self._transport.request(
+            "GET",
+            f"/v1/runtimes/{binding.runtime_id}/sessions/{session_id}/subagents",
+        )
+
+    async def prompt_subagent(
+        self,
+        session_id: str,
+        child_id: str,
+        text: str,
+        delivery: str = "queue",
+        request_id: str | None = None,
+    ) -> dict[str, Any]:
+        binding = self._binding(session_id)
+        return await self._transport.request(
+            "POST",
+            f"/v1/runtimes/{binding.runtime_id}/sessions/{session_id}/subagents/{child_id}/messages",
+            json={
+                "requestId": request_id or str(uuid4()),
+                "delivery": "steer" if delivery == "steer" else "queue",
+                "content": [{"type": "text", "text": text}],
+            },
+        )
+
+    async def interrupt_subagent(self, session_id: str, child_id: str) -> dict[str, Any]:
+        binding = self._binding(session_id)
+        return await self._transport.request(
+            "POST",
+            f"/v1/runtimes/{binding.runtime_id}/sessions/{session_id}/subagents/{child_id}/interrupt",
+            json={},
+        )
+
     async def dispose_session(self, session_id: str) -> None:
         binding = self._binding(session_id)
         await self._transport.request(

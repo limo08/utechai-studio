@@ -26,6 +26,16 @@ NATIVE_EVENT_TYPES: dict[str, str] = {
     "step/start": "agent.step.started",
     "step/end": "agent.step.completed",
     "agent/status": "session.status.changed",
+    "tool-workflow/run-start": "workflow.run.started",
+    "tool-workflow/agent-start": "workflow.agent.started",
+    "tool-workflow/agent-end": "workflow.agent.completed",
+    "tool-workflow/run-end": "workflow.run.completed",
+}
+
+_WORKFLOW_RUN_END_TYPES = {
+    "completed": "workflow.run.completed",
+    "cancelled": "workflow.run.cancelled",
+    "error": "workflow.run.failed",
 }
 
 
@@ -77,6 +87,9 @@ class DshEventMapper:
                 "content": data.get("content") or [],
                 "codeDispatch": True,
             }
+        if native_type == "tool-workflow/run-end":
+            stop_reason = str(data.get("stopReason") or "")
+            event_type = _WORKFLOW_RUN_END_TYPES.get(stop_reason, "workflow.run.failed")
         if native_type == "assistant/chunk":
             failure = self._model_failure(data)
             if failure is not None:

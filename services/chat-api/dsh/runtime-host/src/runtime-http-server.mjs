@@ -252,6 +252,44 @@ export class RuntimeHttpServer {
         const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(120_000)])
         return sendJson(response, 200, { value: await runtime.callDeferredTool(sessionId, name, args, signal, operation) })
       }
+      if (parts[5] === 'workflow-runs') {
+        if (request.method === 'POST' && parts.length === 6) {
+          const body = await readJson(request)
+          return sendJson(response, 201, {
+            run: await runtime.startWorkflow({
+              sessionId, script: body.script, meta: body.meta, args: body.args,
+            }),
+          })
+        }
+        if (request.method === 'GET' && parts.length === 6) {
+          return sendJson(response, 200, await runtime.listWorkflowRuns(sessionId))
+        }
+        if (request.method === 'GET' && parts.length === 7) {
+          return sendJson(response, 200, runtime.workflowRun(sessionId, decodeURIComponent(parts[6])))
+        }
+        if (request.method === 'POST' && parts[6] !== undefined && parts[7] === 'cancel' && parts.length === 8) {
+          const body = await readJson(request)
+          return sendJson(response, 200, await runtime.cancelWorkflowRun(
+            sessionId, decodeURIComponent(parts[6]), body.reason,
+          ))
+        }
+      }
+      if (parts[5] === 'subagents') {
+        if (request.method === 'GET' && parts.length === 6) {
+          return sendJson(response, 200, await runtime.listSubagents(sessionId))
+        }
+        if (request.method === 'POST' && parts[6] !== undefined && parts[7] === 'messages' && parts.length === 8) {
+          const body = await readJson(request)
+          return sendJson(response, 200, await runtime.promptSubagent(
+            sessionId, decodeURIComponent(parts[6]), body,
+          ))
+        }
+        if (request.method === 'POST' && parts[6] !== undefined && parts[7] === 'interrupt' && parts.length === 8) {
+          return sendJson(response, 200, await runtime.interruptSubagent(
+            sessionId, decodeURIComponent(parts[6]),
+          ))
+        }
+      }
       if (request.method === 'GET' && parts.length === 5) return sendJson(response, 200, await runtime.describeLiveSession(sessionId))
       if (request.method === 'GET' && parts[5] === 'context' && parts.length === 6) {
         return sendJson(response, 200, await runtime.contextUsage(sessionId))

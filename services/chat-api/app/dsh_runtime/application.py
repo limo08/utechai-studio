@@ -11,6 +11,8 @@ from app.enterprise_capabilities.availability import InternalToolAvailability, c
 from app.core.config import get_settings
 from app.core.db import get_db
 from app.dsh_runtime.bindings import KernelBindingRepository
+from app.dsh_runtime.automation.subagent_service import DshSubagentService
+from app.dsh_runtime.automation.workflow_service import DshWorkflowService
 from app.dsh_runtime.chat_service import DshChatService
 from app.dsh_runtime.profile.attachment_transfer import SeedAttachmentTransfer
 from app.dsh_runtime.conversation import ConversationRepository
@@ -40,6 +42,7 @@ from app.enterprise_capabilities.evidence import ExecutionEvidenceRepository
 from app.enterprise_capabilities.delivery import AuthoritativeDeliveryRepository
 from app.enterprise_capabilities.runtime import InternalCapabilityCatalog, InternalCapabilityService
 from app.enterprise_capabilities.runtime.adapters import build_default_registry
+from app.dag_runtime import DagWorkflowCatalog, DagWorkflowService, make_dagflow_handler
 from app.governance.position_policy import MongoEmployeePolicyResolver
 from app.governance.topic_admission import TopicAdmissionService
 from app.services.presentation.execution import PresentationJobRepository
@@ -60,6 +63,9 @@ class DshRuntimeApplication:
         self.desktop_bindings: DesktopCodeBindingService | None = None
         self.topic_admission: TopicAdmissionService | None = None
         self.plugin_ui: PluginUiService | None = None
+        self.workflows: DshWorkflowService | None = None
+        self.subagents: DshSubagentService | None = None
+        self.dag_workflows: DagWorkflowService | None = None
         self.host_healthy = False
 
     async def start(self) -> None:
@@ -105,7 +111,19 @@ class DshRuntimeApplication:
         presentation_jobs = PresentationJobRepository()
         internal_catalog = InternalCapabilityCatalog()
         employee_policy = MongoEmployeePolicyResolver()
-        internal_capabilities = InternalCapabilityService(build_default_registry(), availability=capability_available)
+        capability_registry = build_default_registry()
+        internal_capabilities = InternalCapabilityService(capability_registry, availability=capability_available)
+        # Isolated DAG workflow control plane. Published workflows are exposed
+        # through a dynamic catalog and dispatched by the ``dagflow.`` prefix;
+        # the existing DSH workflow automation is not involved.
+        self.dag_workflows = DagWorkflowService(
+            db=db, internal_capabilities=internal_capabilities, settings=settings,
+            employee_policy=employee_policy,
+        )
+        capability_registry.register_prefix(
+            "dagflow.", lambda ref: make_dagflow_handler(self.dag_workflows, ref),
+        )
+        dag_workflow_catalog = DagWorkflowCatalog(db)
         await store.ensure_indexes()
         await PluginInstallationRepository().ensure_indexes()
         await conversations.ensure_indexes()
@@ -133,6 +151,7 @@ class DshRuntimeApplication:
                 ToolProfileCompiler(
                     MongoToolCatalog(), internal_catalog, employee_policy,
                     internal_availability=InternalToolAvailability(),
+                    workflow_catalog=dag_workflow_catalog,
                 ),
                 SkillProfileCompiler(MongoSkillCatalog()),
                 get_product_extension().model_access_policy,
@@ -157,6 +176,17 @@ class DshRuntimeApplication:
             ),
         )
         self.context_usage = ContextUsageReader(bindings=bindings, coordinator=coordinator, gateway=gateway)
+        self.workflows = DshWorkflowService(
+            db=db, bindings=bindings, coordinator=coordinator,
+            gateway=gateway, settings=settings,
+        )
+        self.subagents = DshSubagentService(
+            bindings=bindings, coordinator=coordinator,
+            gateway=gateway, settings=settings,
+        )
+        await self.workflows.ensure_indexes()
+        if self.dag_workflows is not None:
+            await self.dag_workflows.ensure_indexes()
         self.plugin_ui = PluginUiService(
             publisher=publisher, coordinator=coordinator,
             runtime_host_url=settings.DSH_RUNTIME_HOST_URL,
@@ -190,16 +220,23 @@ class DshRuntimeApplication:
             authoritative_deliveries=authoritative_deliveries,
         )
         await self.claim_recovery.reconcile_all_active_claims()
+        if self.workflows is not None:
+            await self.workflows.recover_running()
 
     async def stop(self) -> None:
         if self.plugin_ui is not None:
             await self.plugin_ui.close()
+        if self.workflows is not None:
+            await self.workflows.close()
         if self.chat is not None:
             await self.chat.shutdown()
         if self._transport is not None:
             await self._transport.close()
         self.chat = None
         self.claim_recovery = None
+        self.workflows = None
+        self.subagents = None
+        self.dag_workflows = None
         self.tools = None
         self.desktop_bootstrap = None
         self.desktop_bindings = None
@@ -243,6 +280,21 @@ class DshRuntimeApplication:
         if self.tools is None:
             raise RuntimeError("DSH Tool Gateway is not started")
         return self.tools
+
+    def require_workflows(self) -> DshWorkflowService:
+        if self.workflows is None:
+            raise RuntimeError("DSH Workflow automation is not started")
+        return self.workflows
+
+    def require_subagents(self) -> DshSubagentService:
+        if self.subagents is None:
+            raise RuntimeError("DSH SubAgent control is not started")
+        return self.subagents
+
+    def require_dag_workflows(self) -> DagWorkflowService:
+        if self.dag_workflows is None:
+            raise RuntimeError("DAG workflow control is not started")
+        return self.dag_workflows
 
     def require_desktop_bootstrap(self) -> DesktopRuntimeBootstrapService:
         if self.desktop_bootstrap is None:

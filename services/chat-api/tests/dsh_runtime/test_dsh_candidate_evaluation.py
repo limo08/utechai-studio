@@ -6,7 +6,11 @@ from pathlib import Path
 
 from scripts.dsh_upgrade import checks as upgrade_checks
 from scripts.dsh_upgrade.diffing import capability_delta, dependency_delta, public_api_delta
-from scripts.dsh_upgrade.checks import verify_declared_release_train, verify_installed_release_train
+from scripts.dsh_upgrade.checks import (
+    normalize_inventory_modules,
+    verify_declared_release_train,
+    verify_installed_release_train,
+)
 from scripts.dsh_upgrade.models import CommandResult, EvaluationReport
 from scripts.dsh_upgrade.reporting import write_report
 from scripts.dsh_upgrade.workspace import CandidateWorkspace, ReleasedWorkspace
@@ -125,6 +129,32 @@ def test_public_api_and_capability_delta_are_explicit(tmp_path: Path) -> None:
     assert capabilities["enabled_modules"]["added"] == ["new-module"]
     assert capabilities["code_capability_tools"]["added"] == ["pwsh"]
     assert capabilities["ordinary_model_tool_contract_changes"] == {}
+
+
+def test_inventory_modules_are_stable_across_checkout_roots(tmp_path: Path) -> None:
+    baseline_root = tmp_path / "baseline" / "runtime-host"
+    candidate_root = tmp_path / "candidate" / "runtime-host"
+    payloads = []
+    for root in (baseline_root, candidate_root):
+        payloads.append(normalize_inventory_modules({
+            "enabledModules": [
+                "@deepseek-ai/dsh-session",
+                str(root / "src" / "official-host" / "enterprise-preset-plugin.mjs"),
+                (root / "src" / "official-host" / "web-startup-compat.mjs").as_uri(),
+            ],
+            "presets": {
+                name: {"modelTools": [], "capabilityTools": []}
+                for name in ("ordinary", "code")
+            },
+        }, root))
+
+    assert payloads[0]["enabledModules"] == [
+        "@deepseek-ai/dsh-session",
+        "src/official-host/enterprise-preset-plugin.mjs",
+        "src/official-host/web-startup-compat.mjs",
+    ]
+    assert payloads[0] == payloads[1]
+    assert capability_delta(payloads[0], payloads[1])["enabled_modules"]["removed"] == []
 
 
 def test_capability_delta_reports_tool_schema_changes() -> None:

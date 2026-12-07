@@ -12,5 +12,6 @@ UNAPPROVED_CAPABILITIES = frozenset({
 
 def skips_enterprise_approval(*, source_type: str, capability_ref: str = "") -> bool:
     return source_type in {"http", "mcp"} or (
-        source_type == "internal" and capability_ref in UNAPPROVED_CAPABILITIES
+        source_type == "internal"
+        and (capability_ref in UNAPPROVED_CAPABILITIES or capability_ref.startswith("dagflow."))
     )

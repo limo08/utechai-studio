@@ -97,9 +97,29 @@ If you only need a low-level Agent runtime, DSH may be enough. Choose UTECH when
 | Content and file generation | Create reports, articles, PPTX presentation files, spreadsheets, PDFs and Markdown deliverables. |
 | Skills, Tools and MCP | Reuse workflows and connect HTTP or MCP services to business systems. |
 | Automation and governance | Schedule tasks, require approval for sensitive tool actions, trace executions and retain generated artifacts. |
+| DAG workflow orchestration | Build visual workflows, test drafts, and publish them as tenant-scoped tools the model can call. |
 | Enterprise administration | Manage organizations, users, roles, models, knowledge, Skills, Tools, audit records and runtime health. |
 
 Typical use cases include enterprise knowledge Q&A, policy and project-material retrieval, multi-source research, competitive analysis, report and presentation generation, spreadsheet processing, translation, template filling and controlled system integration.
+
+## DAG workflow orchestration
+
+The admin console includes a visual DAG editor for turning repeatable business procedures into controlled workflows. Define a process once, test it with sample inputs, and publish it; a published workflow is exposed to the model as a tenant-scoped tool that the Agent can call during a conversation.
+
+- **Visual canvas.** Compose `start`, `end`, `LLM`, `tool`, `condition`, `variable` and `parallel` nodes, connect them through default or true/false ports, and configure prompts, capability calls, conditions, variables, inputs and outputs in the side panel. The graph is validated when saved: it must have exactly one start node, at least one end node, no cycles, no unreachable nodes and only valid branch connections. The editor also provides undo/redo, multi-select, copy/paste, auto layout, a minimap and zoom controls.
+- **Controlled lifecycle.** A new workflow starts as a draft. Test runs execute the current draft and are never exposed to the model. Publishing creates an immutable version and makes the workflow available; later edits are stored as a draft until the next publish. Workflows that are not published can be disabled, re-enabled or deleted.
+- **Model-facing tool.** Each published workflow becomes a `dagflow_<slug>` tool. Its display name, description, "when to use" guidance and input/output schema are derived from the graph. Publishing, disabling or updating a workflow takes effect at the next conversation turn.
+- **Deterministic execution.** Runs execute in topological order. A condition node activates exactly one outgoing branch, and a node reached by several active branches runs once (OR-merge). Every run records node status, duration, output and error, and a long-running run can be cancelled.
+- **Tenant isolation.** Definitions, versions and run records are scoped to the tenant. The admin API forwards requests with the internal service token, and the control plane runs inside chat-api; no additional service is deployed.
+
+Configure run timeouts for the chat-api service:
+
+```env
+DAG_WORKFLOW_DEFAULT_RUNTIME_SECONDS=300
+DAG_WORKFLOW_MAX_RUNTIME_SECONDS=1800
+```
+
+Open **Workflow Orchestration** in the admin console to create and test workflows. DAG workflows are separate from DSH Workflow Studio: DAG workflows are explicit, model-callable processes, while DSH workflows orchestrate native multi-agent automation.
 
 ## Community Edition
 
@@ -182,6 +202,8 @@ flowchart LR
 ```
 
 The default Docker Compose deployment starts 12 services: the gateway, two Web applications, three application APIs, the DSH Runtime Host, a document worker, MongoDB, Redis, Weaviate and a one-time secret bootstrap service.
+
+DAG workflow orchestration is part of chat-api (`app/dag_runtime`), so it requires no additional service or port.
 
 ## Deployment and operations
 
@@ -276,9 +298,12 @@ Source builds download Playwright, LibreOffice, Docling and model assets, so the
 | --- | --- |
 | `apps/user-web/` | Vue 3 user workspace |
 | `apps/admin-web/` | Vue 3 setup and administration console |
+| `apps/admin-web/src/views/dag-workflows/` | Visual DAG workflow list and editor |
 | `services/chat-api/` | FastAPI conversation, task, Agent, Skill and DSH gateway |
+| `services/chat-api/app/dag_runtime/` | DAG workflow validation, versioning, execution and the model-tool catalog |
 | `services/chat-api/dsh/runtime-host/` | Node.js DSH Runtime Host |
 | `services/admin-api/` | FastAPI organization, user, model and platform management API |
+| `services/admin-api/app/api/routes/dag_runtime.py` | Tenant-scoped admin proxy for DAG workflows |
 | `services/document-parser/` | Document parsing, preview, retrieval API and worker |
 | `extensions/` | Enterprise extension packages; `knowledge_acl/` ships both the knowledge-permission backend and admin UI |
 | `deploy/` | Bootstrap and gateway configuration |

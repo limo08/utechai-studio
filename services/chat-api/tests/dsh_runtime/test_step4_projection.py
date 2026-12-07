@@ -428,3 +428,23 @@ def test_browser_result_projects_resumable_human_intervention() -> None:
         "suspension_id": "susp-1", "run_id": "run-1", "node_id": "node-1",
         "reason": "请完成登录", "category": "login", "url": "https://example.test", "status": "pending",
     }
+
+
+def test_maps_native_workflow_tool_events_to_stable_run_events() -> None:
+    mapper = DshEventMapper(kernel_version="0.2.2-rc.2")
+    cases = [
+        ("tool-workflow/run-start", {"runId": "run-1", "name": "audit"}, "workflow.run.started"),
+        ("tool-workflow/agent-start", {"runId": "run-1", "seq": 1}, "workflow.agent.started"),
+        ("tool-workflow/agent-end", {"runId": "run-1", "seq": 1, "outcome": "completed"}, "workflow.agent.completed"),
+        ("tool-workflow/run-end", {"runId": "run-1", "stopReason": "completed"}, "workflow.run.completed"),
+        ("tool-workflow/run-end", {"runId": "run-1", "stopReason": "cancelled"}, "workflow.run.cancelled"),
+        ("tool-workflow/run-end", {"runId": "run-1", "stopReason": "error"}, "workflow.run.failed"),
+    ]
+    for cursor, (native_type, data, expected) in enumerate(cases, 1):
+        event = mapper.map_event(
+            {"cursor": cursor, "nativeType": native_type, "time": 1_700_000_000_000, "data": data},
+            runtime_id="runtime", session_id="session", profile_version="profile",
+        )
+        assert event.type == expected
+        assert event.payload["runId"] == "run-1"
+        assert event.source.native_event_type == native_type

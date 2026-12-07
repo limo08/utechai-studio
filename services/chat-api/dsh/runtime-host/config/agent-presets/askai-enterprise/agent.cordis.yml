@@ -38,3 +38,44 @@
   name: '@deepseek-ai/dsh-tool-present'
   config:
     maxFiles: 8
+
+# Native DSH delegation: enterprise sessions may spawn subagents and run
+# JavaScript workflow scripts. The Runtime Host restrict() allowlist still has
+# the final say; mounting here only makes the tools available to the preset.
+# Keep the workflow engine isolated to this group so it cannot be shared with
+# the shipped code preset in the same Host.
+- id: delegation
+  name: cordis:group
+  group: true
+  isolate:
+    workflowEngine: true
+  config:
+    - id: tool-subagent-control
+      name: '@deepseek-ai/dsh-tool-subagent-control'
+      config:
+        # Expose list_agents/send_message/wait_agent, but not interrupt_agent.
+        # The enterprise admin surface interrupts through the Runtime Host.
+        interrupt: false
+
+    - id: tool-subagent
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: spawn
+        toolName: subagent
+        maxDepth: 1
+
+    - id: workflow-ptc
+      name: '@deepseek-ai/dsh-workflow-ptc'
+      config:
+        provider: spawn
+        maxConcurrentAgents: 3
+        maxTotalAgents: 8
+        maxItemsPerCall: 100
+        syncTimeoutMs: 5000
+
+    - id: tool-workflow
+      name: '@deepseek-ai/dsh-tool-workflow'
+      config:
+        # Workflow orchestration must stay in the caller's foreground turn.
+        enableRunInBackground: false
+        maxResultChars: 20000

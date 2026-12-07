@@ -38,8 +38,19 @@ LOCAL_CAPABILITIES = frozenset({
 })
 
 
+def _is_tenant_local_dynamic(capability_ref: str) -> bool:
+    """Administrator-published DAG workflows have no external dependency.
+
+    Their authoritative availability (published/disabled) is enforced by the
+    workflow catalog and execution service, not by provider probes.
+    """
+    return capability_ref.startswith("dagflow.")
+
+
 class InternalToolAvailability:
     async def available(self, capability_ref: str, tenant_id: str, user_id: str) -> bool:
+        if _is_tenant_local_dynamic(capability_ref):
+            return True
         dependency = DEPENDENCIES.get(capability_ref)
         if not dependency:
             return capability_ref in LOCAL_CAPABILITIES
@@ -58,9 +69,10 @@ class InternalToolAvailability:
             ref = next(ref for ref in refs if DEPENDENCIES.get(ref) == name)
             return name, await self.available(ref, tenant_id, user_id)
         results = dict(await asyncio.gather(*(resolve(name) for name in dependencies)))
-        return {ref for ref in refs if (
-            ref not in LOCAL_CAPABILITIES and ref not in DEPENDENCIES
-        ) or (ref in DEPENDENCIES and not results[DEPENDENCIES[ref]])}
+        return {ref for ref in refs if not _is_tenant_local_dynamic(ref) and (
+            (ref not in LOCAL_CAPABILITIES and ref not in DEPENDENCIES)
+            or (ref in DEPENDENCIES and not results[DEPENDENCIES[ref]])
+        )}
 
     async def unavailable_for_profile(self, refs: list[str], tenant_id: str, user_id: str) -> set[str]:
         """Use configured capabilities, never transient runtime connectivity."""
@@ -73,9 +85,10 @@ class InternalToolAvailability:
             return name, bool(await asyncio.wait_for(check(tenant_id, user_id), timeout=CHECK_TIMEOUT_SECONDS))
 
         results = dict(await asyncio.gather(*(resolve(name) for name in dependencies)))
-        return {ref for ref in refs if (
-            ref not in LOCAL_CAPABILITIES and ref not in DEPENDENCIES
-        ) or (ref in DEPENDENCIES and not results[DEPENDENCIES[ref]])}
+        return {ref for ref in refs if not _is_tenant_local_dynamic(ref) and (
+            (ref not in LOCAL_CAPABILITIES and ref not in DEPENDENCIES)
+            or (ref in DEPENDENCIES and not results[DEPENDENCIES[ref]])
+        )}
 
 
 async def capability_available(capability_ref: str, tenant_id: str, user_id: str) -> bool:

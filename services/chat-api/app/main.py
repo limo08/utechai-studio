@@ -131,6 +131,7 @@ from app.api.endpoints import (
     desktop_release,
     user_questions,
     desktop_question_answers,
+    dsh_automation,
     dsh_plugins,
     dsh_plugin_ui,
     dsh_plugin_archives,
@@ -165,6 +166,7 @@ from app.api.endpoints import (
     tasks,
     token_usage,
 )
+from app.dag_runtime.api import router as dag_workflows_router
 from app.scheduled_tasks import scheduled_task_scheduler
 from app.governance.suspensions import suspension_service
 from app.browser import ws_endpoint as browser_ws_endpoint
@@ -189,6 +191,8 @@ app.include_router(sessions.router, prefix="/api")
 app.include_router(tasks.router, prefix="/api")
 app.include_router(skills.router, prefix="/api")
 app.include_router(skill_package_install.router, prefix="/api")
+app.include_router(dsh_automation.router, prefix="/api")
+app.include_router(dag_workflows_router, prefix="/api")
 app.include_router(dsh_plugins.router, prefix="/api")
 app.include_router(dsh_plugin_ui.router)
 app.include_router(dsh_plugin_archives.router)

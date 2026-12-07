@@ -49,6 +49,31 @@ function hostRows({ askaiPresetRoot, shippedPresetRoot, storageDomainRoot, hostF
           { id: 'tool-skill', name: '@deepseek-ai/dsh-tool-skill' },
           { id: 'tool-ask-user', name: '@deepseek-ai/dsh-tool-ask-user' },
           { id: 'tool-present', name: '@deepseek-ai/dsh-tool-present', config: { maxFiles: 8 } },
+          {
+            id: 'delegation', name: 'cordis:group', group: true,
+            isolate: { workflowEngine: true },
+            config: [
+              {
+                id: 'tool-subagent-control', name: '@deepseek-ai/dsh-tool-subagent-control',
+                config: { interrupt: false },
+              },
+              {
+                id: 'tool-subagent', name: '@deepseek-ai/dsh-tool-subagent',
+                config: { provider: 'spawn', toolName: 'subagent', maxDepth: 1 },
+              },
+              {
+                id: 'workflow-ptc', name: '@deepseek-ai/dsh-workflow-ptc',
+                config: {
+                  provider: 'spawn', maxConcurrentAgents: 3, maxTotalAgents: 8,
+                  maxItemsPerCall: 100, syncTimeoutMs: 5000,
+                },
+              },
+              {
+                id: 'tool-workflow', name: '@deepseek-ai/dsh-tool-workflow',
+                config: { enableRunInBackground: false, maxResultChars: 20000 },
+              },
+            ],
+          },
         ],
       },
     }] : []),

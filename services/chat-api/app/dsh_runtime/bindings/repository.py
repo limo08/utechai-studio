@@ -69,9 +69,15 @@ class KernelBindingRepository:
                     "tenant_id": tenant_id,
                     "conversation_id": conversation_id,
                     "current": True,
-                    "$or": [
-                        {"active_turn": None},
-                        {"active_turn.status": {"$in": ["completed", "failed", "cancelled"]}},
+                    "$and": [
+                        {"$or": [
+                            {"active_turn": None},
+                            {"active_turn.status": {"$in": ["completed", "failed", "cancelled"]}},
+                        ]},
+                        {"$or": [
+                            {"workflow_run_id": None},
+                            {"workflow_run_id": {"$exists": False}},
+                        ]},
                     ],
                 },
                 {"$set": {"current": False, "status": "replacing", "updated_at": now}},
@@ -105,6 +111,8 @@ class KernelBindingRepository:
             "current": True,
             "event_cursor": 0,
             "active_turn": None,
+            "workflow_run_id": None,
+            "workflow_status": "idle",
             "replaces_binding_id": replaces_binding_id,
             "created_at": now,
             "updated_at": now,
@@ -187,6 +195,32 @@ class KernelBindingRepository:
             "tenant_id": tenant_id,
         })
 
+    async def list_current_workflow_claims(self) -> list[dict[str, Any]]:
+        """Bindings holding a workflow lease, used for startup orphan cleanup."""
+        cursor = self._collection.find({
+            "current": True,
+            "workflow_run_id": {"$exists": True, "$ne": None},
+        })
+        return [row async for row in cursor]
+
+    async def list_current_enterprise(
+        self, tenant_id: str, *, limit: int = 500,
+    ) -> list[dict[str, Any]]:
+        """Current bindings eligible for admin workflow/subagent control."""
+        cursor = (
+            self._collection.find(
+                {
+                    "tenant_id": tenant_id,
+                    "current": True,
+                    "preset_id": {"$ne": "code"},
+                    "execution_location": {"$in": ["server", "remote_sandbox"]},
+                }
+            )
+            .sort("updated_at", -1)
+            .limit(max(1, min(int(limit), 2000)))
+        )
+        return [row async for row in cursor]
+
     async def update_runtime(self, binding_id: str, *, runtime_id: str) -> None:
         await self._collection.update_one(
             {"binding_id": binding_id},
@@ -224,7 +258,18 @@ class KernelBindingRepository:
             {
                 "binding_id": binding_id,
                 "current": True,
-                "$or": [{"active_turn": None}, {"active_turn.status": {"$in": ["completed", "failed", "cancelled"]}}],
+                # Mongo permits only one top-level $or, so combine the turn and
+                # workflow admission predicates under $and.
+                "$and": [
+                    {"$or": [
+                        {"active_turn": None},
+                        {"active_turn.status": {"$in": ["completed", "failed", "cancelled"]}},
+                    ]},
+                    {"$or": [
+                        {"workflow_run_id": None},
+                        {"workflow_run_id": {"$exists": False}},
+                    ]},
+                ],
             },
             {
                 "$set": {
@@ -270,9 +315,15 @@ class KernelBindingRepository:
             {
                 "binding_id": binding_id,
                 "current": True,
-                "$or": [
-                    {"active_turn": None},
-                    {"active_turn.status": {"$in": ["completed", "failed", "cancelled"]}},
+                "$and": [
+                    {"$or": [
+                        {"active_turn": None},
+                        {"active_turn.status": {"$in": ["completed", "failed", "cancelled"]}},
+                    ]},
+                    {"$or": [
+                        {"workflow_run_id": None},
+                        {"workflow_run_id": {"$exists": False}},
+                    ]},
                 ],
             },
             {
@@ -339,6 +390,81 @@ class KernelBindingRepository:
                     # write and a finished binding is never re-swept.
                     "active_turn.claim_state": "finished",
                     "active_turn.finished_at": now,
+                    "updated_at": now,
+                }
+            },
+        )
+        return result.matched_count > 0
+
+    async def claim_workflow(self, binding_id: str, claim_token: str) -> dict[str, Any] | None:
+        """Reserve the conversation for one admin-started workflow run.
+
+        The DSH run id only exists after ``workflowEngine.start()`` returns, so
+        the caller first claims with its own token and then binds the real id.
+        A binding that is mid-turn or already holds a workflow lease is busy.
+        """
+        if not claim_token:
+            raise ValueError("claim_token is required")
+        now = datetime.utcnow()
+        return await self._collection.find_one_and_update(
+            {
+                "binding_id": binding_id,
+                "current": True,
+                "$and": [
+                    {"$or": [
+                        {"active_turn": None},
+                        {"active_turn.status": {"$in": ["completed", "failed", "cancelled"]}},
+                    ]},
+                    {"$or": [
+                        {"workflow_run_id": None},
+                        {"workflow_run_id": {"$exists": False}},
+                    ]},
+                ],
+            },
+            {
+                "$set": {
+                    "workflow_run_id": claim_token,
+                    "workflow_status": "starting",
+                    "workflow_claimed_at": now,
+                    "updated_at": now,
+                }
+            },
+            return_document=ReturnDocument.AFTER,
+        )
+
+    async def bind_workflow_run(
+        self, binding_id: str, claim_token: str, run_id: str,
+    ) -> bool:
+        now = datetime.utcnow()
+        result = await self._collection.update_one(
+            {
+                "binding_id": binding_id,
+                "current": True,
+                "workflow_run_id": claim_token,
+            },
+            {
+                "$set": {
+                    "workflow_run_id": run_id,
+                    "workflow_status": "running",
+                    "workflow_started_at": now,
+                    "updated_at": now,
+                }
+            },
+        )
+        return result.matched_count > 0
+
+    async def release_workflow(self, binding_id: str, run_id: str) -> bool:
+        now = datetime.utcnow()
+        result = await self._collection.update_one(
+            {
+                "binding_id": binding_id,
+                "workflow_run_id": run_id,
+            },
+            {
+                "$set": {
+                    "workflow_run_id": None,
+                    "workflow_status": "idle",
+                    "workflow_released_at": now,
                     "updated_at": now,
                 }
             },

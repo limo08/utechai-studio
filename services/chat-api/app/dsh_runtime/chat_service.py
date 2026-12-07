@@ -291,6 +291,13 @@ class DshChatService:
                         message_id=terminal_message_id,
                         status=active_status,
                     )
+            if binding.get("workflow_run_id"):
+                # An administrator Workflow owns the conversation. Reject
+                # before profile synchronization, which could otherwise update
+                # or attempt to rotate the binding under the running workflow.
+                raise ConversationBusyError(
+                    "an administrator Workflow is running for this Conversation"
+                )
             if active_status and active_status not in {"completed", "failed", "cancelled"}:
                 # Early busy rejection (walkthrough fix): a live foreign claim
                 # must 409 BEFORE the speaker rotation — the rotation seeds

@@ -12,7 +12,7 @@ import { DshPluginsIcon } from '@/icons/DshPluginsIcon';
 import { SettingsIcon } from '@/icons/SettingsIcon';
 import { PositionRolesIcon } from '@/icons/PositionRolesIcon';
 import { SystemAuditIcon } from '@/icons/SystemAuditIcon';
-import { ArchiveOutline, PulseOutline } from '@vicons/ionicons5';
+import { ArchiveOutline, GitNetworkOutline, PeopleOutline, PulseOutline } from '@vicons/ionicons5';
 import adminProductUiExtension from '@utech-admin-product-extension';
 
 const productRoutes = adminProductUiExtension.routes ?? [];
@@ -90,6 +90,18 @@ export const appRoutes: RouteRecordRaw[] = [
         name: 'Tools',
         component: () => import('@/views/tools/ToolsPage.vue'),
         meta: { title: 'legacy.tools_mcp', icon: ToolsMcpIcon },
+      },
+      {
+        path: '/dag-workflows',
+        name: 'DagWorkflows',
+        component: () => import('@/views/dag-workflows/DagWorkflowsPage.vue'),
+        meta: { title: 'dagWorkflows.title', icon: GitNetworkOutline },
+      },
+      {
+        path: '/dag-workflows/:id/edit',
+        name: 'DagWorkflowEdit',
+        component: () => import('@/views/dag-workflows/DagWorkflowEditorPage.vue'),
+        meta: { title: 'dagWorkflows.title', hideInMenu: true },
       },
       {
         path: '/tools/new',
@@ -179,6 +191,18 @@ export const appRoutes: RouteRecordRaw[] = [
         name: 'OfflinePackages',
         component: () => import('@/views/offline-packages/OfflinePackagesPage.vue'),
         meta: { title: 'offline.title', icon: ArchiveOutline, menuGroup: 'operations', systemOperatorOnly: true },
+      },
+      {
+        path: '/workflows',
+        name: 'Workflows',
+        component: () => import('@/views/workflows/WorkflowStudioPage.vue'),
+        meta: { title: 'workflows.title', icon: GitNetworkOutline, menuGroup: 'operations', systemOperatorOnly: true },
+      },
+      {
+        path: '/subagents',
+        name: 'SubAgents',
+        component: () => import('@/views/subagents/SubAgentConsolePage.vue'),
+        meta: { title: 'subAgents.title', icon: PeopleOutline, menuGroup: 'operations', systemOperatorOnly: true },
       },
       {
         path: '/settings',

@@ -85,6 +85,7 @@ class ToolProfileCompiler:
         search_availability: Callable[[str], Awaitable[bool]] | None = None,
         presentation_availability: Callable[[str], Awaitable[bool]] | None = None,
         internal_availability: Any = None,
+        workflow_catalog: Any = None,
     ) -> None:
         self._catalog = catalog
         self._internal_catalog = internal_catalog
@@ -92,6 +93,10 @@ class ToolProfileCompiler:
         self._search_availability = search_availability
         self._presentation_availability = presentation_availability
         self._internal_availability = internal_availability
+        # Optional tenant-owned dynamic capability namespace (DAG workflows).
+        # When absent or empty, compiled output and its content hash are
+        # identical to the pre-existing profile.
+        self._workflow_catalog = workflow_catalog
 
     async def compile(self, *, tenant_id: str, user_id: str) -> tuple[ToolProfileDefinition, ...]:
         rows = await self._catalog.list_enabled(tenant_id, user_id)
@@ -110,52 +115,23 @@ class ToolProfileCompiler:
                 definitions.extend(self._compile_mcp(row))
             else:
                 definitions.append(self._compile_http(row))
+        public_search_available = (
+            await self._search_availability(tenant_id)
+            if self._search_availability and (self._internal_catalog is not None or self._workflow_catalog is not None)
+            else True
+        )
         if self._internal_catalog is not None:
-            public_search_available = (
-                await self._search_availability(tenant_id) if self._search_availability else True
-            )
             capabilities = await self._internal_catalog.list_enabled(tenant_id, user_id)
-            unavailable = await self._internal_availability.unavailable_for_profile(
-                [item.capability_ref for item in capabilities], tenant_id, user_id,
-            ) if self._internal_availability else set()
-            for capability in capabilities:
-                if not await execution_is_allowed(
-                    main_id=tenant_id, user_id=user_id, capability=capability.capability_ref,
-                ):
-                    continue
-                if capability.capability_ref in unavailable:
-                    continue
-                if capability.capability_ref == "presentation.create@v1" and self._presentation_availability:
-                    if not await self._presentation_availability(tenant_id):
-                        continue
-                if not public_search_available and capability.tool_name in {"external_search", "progressive_research"}:
-                    continue
-                if policy is not None and not policy.allows_internal(capability.capability_ref):
-                    continue
-                definitions.append(ToolProfileDefinition(
-                    name=capability.tool_name,
-                    version=capability.version,
-                    source_type="internal",
-                    capability_ref=capability.capability_ref,
-                    external_tool_id=capability.capability_ref,
-                    display_name=capability.display_name,
-                    description=capability.description,
-                    input_schema=capability.input_schema,
-                    output_schema=capability.output_schema,
-                    output_validation=capability.output_validation,
-                    risk_level=capability.risk_level,
-                    approval_required=capability.approval_required,
-                    approval_argument=capability.approval_argument,
-                    approval_values=capability.approval_values,
-                    required_scopes=capability.required_scopes,
-                    timeout_ms=capability.timeout_ms,
-                    timeout_mode=capability.timeout_mode,
-                    inactivity_timeout_ms=capability.inactivity_timeout_ms,
-                    cancellable=capability.cancellable,
-                    idempotent=capability.idempotent,
-                    delivery_mode=capability.delivery_mode,
-                    consumes_execution_evidence=capability.consumes_execution_evidence,
-                ))
+            definitions.extend(await self._compile_internal_capabilities(
+                capabilities, tenant_id=tenant_id, user_id=user_id,
+                policy=policy, public_search_available=public_search_available,
+            ))
+        if self._workflow_catalog is not None:
+            capabilities = await self._workflow_catalog.list_enabled(tenant_id, user_id)
+            definitions.extend(await self._compile_internal_capabilities(
+                capabilities, tenant_id=tenant_id, user_id=user_id,
+                policy=policy, public_search_available=public_search_available,
+            ))
         names = [item.name for item in definitions]
         if len(names) != len(set(names)):
             raise ValueError("compiled Tool Profile contains duplicate names")
@@ -167,6 +143,61 @@ class ToolProfileCompiler:
              for item in definitions if item.source_type == "mcp"],
         )
         return tuple(sorted(definitions, key=lambda item: item.name))
+
+    async def _compile_internal_capabilities(
+        self,
+        capabilities: list[Any],
+        *,
+        tenant_id: str,
+        user_id: str,
+        policy: Any,
+        public_search_available: bool,
+    ) -> list[ToolProfileDefinition]:
+        if not capabilities:
+            return []
+        unavailable = await self._internal_availability.unavailable_for_profile(
+            [item.capability_ref for item in capabilities], tenant_id, user_id,
+        ) if self._internal_availability else set()
+        definitions: list[ToolProfileDefinition] = []
+        for capability in capabilities:
+            if not await execution_is_allowed(
+                main_id=tenant_id, user_id=user_id, capability=capability.capability_ref,
+            ):
+                continue
+            if capability.capability_ref in unavailable:
+                continue
+            if capability.capability_ref == "presentation.create@v1" and self._presentation_availability:
+                if not await self._presentation_availability(tenant_id):
+                    continue
+            if not public_search_available and capability.tool_name in {"external_search", "progressive_research"}:
+                continue
+            if policy is not None and not policy.allows_internal(capability.capability_ref):
+                continue
+            definitions.append(ToolProfileDefinition(
+                name=capability.tool_name,
+                version=capability.version,
+                source_type="internal",
+                capability_ref=capability.capability_ref,
+                external_tool_id=capability.capability_ref,
+                display_name=capability.display_name,
+                description=capability.description,
+                input_schema=capability.input_schema,
+                output_schema=capability.output_schema,
+                output_validation=capability.output_validation,
+                risk_level=capability.risk_level,
+                approval_required=capability.approval_required,
+                approval_argument=capability.approval_argument,
+                approval_values=capability.approval_values,
+                required_scopes=capability.required_scopes,
+                timeout_ms=capability.timeout_ms,
+                timeout_mode=capability.timeout_mode,
+                inactivity_timeout_ms=capability.inactivity_timeout_ms,
+                cancellable=capability.cancellable,
+                idempotent=capability.idempotent,
+                delivery_mode=capability.delivery_mode,
+                consumes_execution_evidence=capability.consumes_execution_evidence,
+            ))
+        return definitions
 
     def _compile_http(self, row: dict[str, Any]) -> ToolProfileDefinition:
         config = self._dict(row.get("config"))
