@@ -1,6 +1,29 @@
 import { apiClient } from './client'
 
-export type DagNodeType = 'start' | 'end' | 'llm' | 'tool' | 'condition' | 'variable' | 'parallel'
+// Node catalogue aligned with Coze Studio's standard workflow nodes.
+// Runtime execution for the placeholder types is intentionally minimal until
+// business-specific behaviour is added.
+export type DagNodeType =
+  | 'start'
+  | 'end'
+  | 'llm'
+  | 'tool'
+  | 'knowledge'
+  | 'subworkflow'
+  | 'code'
+  | 'condition'
+  | 'intent'
+  | 'loop'
+  | 'batch'
+  | 'variable'
+  | 'setvariable'
+  | 'parallel'
+  | 'text'
+  | 'json'
+  | 'http'
+  | 'database'
+  | 'output'
+  | 'question'
 export type DagWorkflowStatus = 'draft' | 'published' | 'disabled'
 export type DagRunStatus = 'running' | 'completed' | 'failed' | 'cancelled'
 

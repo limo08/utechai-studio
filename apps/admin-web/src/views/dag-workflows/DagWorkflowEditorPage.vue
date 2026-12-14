@@ -1,5 +1,5 @@
 <template>
-  <div class="dag-editor">
+  <div ref="editorRef" class="dag-editor">
     <header class="editor-head">
       <div class="head-left">
         <button class="back-button" type="button" :title="t('dagWorkflows.back')" @click="goBack">
@@ -40,6 +40,16 @@
         </n-button>
         <n-button secondary :loading="saving" :disabled="!workflow" @click="save">{{ t('dagWorkflows.save') }}</n-button>
         <n-button type="primary" strong :loading="publishing" :disabled="!workflow" @click="publish">{{ t('dagWorkflows.publish') }}</n-button>
+        <n-button secondary :title="isFullscreen ? t('dagWorkflows.exitFullscreen') : t('dagWorkflows.fullscreen')" @click="toggleFullscreen">
+          <template #icon>
+            <span class="button-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path v-if="!isFullscreen" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+                <path v-else d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+              </svg>
+            </span>
+          </template>
+        </n-button>
       </n-space>
     </header>
 
@@ -150,8 +160,8 @@
                   @pointerdown.stop="onEdgePointerDown($event, edge, index, handle.end)"
                   @click.stop="selectEdge(edge)"
                 >
-                  <circle class="edge-endpoint-hit" :cx="handle.x" :cy="handle.y" r="13" />
-                  <circle class="edge-endpoint-dot" :cx="handle.x" :cy="handle.y" r="5" />
+                  <circle class="edge-endpoint-hit" :cx="handle.x" :cy="handle.y" r="19.5" />
+                  <circle class="edge-endpoint-dot" :cx="handle.x" :cy="handle.y" r="7.5" />
                 </g>
               </template>
               <g
@@ -416,7 +426,7 @@
                   <n-button size="tiny" secondary @click="addStartInput">{{ t('dagWorkflows.addInput') }}</n-button>
                 </template>
 
-                <template v-else-if="selectedNode.type === 'end'">
+                <template v-else-if="selectedNode.type === 'end' || selectedNode.type === 'output'">
                   <div class="section-title">{{ t('dagWorkflows.outputName') }}</div>
                   <div v-for="(output, index) in endOutputs" :key="`out-${index}`" class="config-block">
                     <n-input v-model:value="output.name" :placeholder="t('dagWorkflows.outputName')" />
@@ -486,8 +496,181 @@
                   </n-form-item>
                 </template>
 
+                <template v-else-if="selectedNode.type === 'knowledge'">
+                  <n-form-item :label="t('dagWorkflows.capabilityRef')">
+                    <n-input v-model:value="selectedNode.config.capabilityRef" placeholder="knowledge.search@v1" />
+                  </n-form-item>
+                  <n-form-item :label="t('dagWorkflows.knowledgeQuery')">
+                    <n-input v-model:value="selectedNode.config.query" type="textarea" :autosize="{ minRows: 2, maxRows: 5 }" placeholder="{{start.input}}" />
+                  </n-form-item>
+                  <div class="inline-row">
+                    <n-form-item :label="t('dagWorkflows.knowledgeTopK')" class="flex-1">
+                      <n-input-number v-model:value="selectedNode.config.topK" :min="1" :max="50" class="full" />
+                    </n-form-item>
+                    <n-form-item :label="t('dagWorkflows.knowledgeScore')" class="flex-1">
+                      <n-input-number v-model:value="selectedNode.config.scoreThreshold" :min="0" :max="1" :step="0.05" class="full" />
+                    </n-form-item>
+                  </div>
+                </template>
+
+                <template v-else-if="selectedNode.type === 'subworkflow'">
+                  <n-form-item :label="t('dagWorkflows.subworkflowRef')">
+                    <n-input v-model:value="selectedNode.config.workflow" placeholder="workflow_slug" />
+                  </n-form-item>
+                  <n-form-item :label="t('dagWorkflows.argumentsJson')">
+                    <n-input v-model:value="argumentsText" type="textarea" :autosize="{ minRows: 5, maxRows: 12 }" @blur="commitArguments" />
+                  </n-form-item>
+                </template>
+
+                <template v-else-if="selectedNode.type === 'code'">
+                  <n-form-item :label="t('dagWorkflows.codeLanguage')">
+                    <n-select v-model:value="selectedNode.config.language" :options="codeLanguageOptions" />
+                  </n-form-item>
+                  <n-form-item :label="t('dagWorkflows.codeBody')">
+                    <n-input v-model:value="selectedNode.config.code" type="textarea" :autosize="{ minRows: 8, maxRows: 18 }" placeholder="def main(input): ..." />
+                  </n-form-item>
+                </template>
+
+                <template v-else-if="selectedNode.type === 'intent'">
+                  <n-form-item :label="t('dagWorkflows.intentPrompt')">
+                    <n-input v-model:value="selectedNode.config.prompt" type="textarea" :autosize="{ minRows: 2, maxRows: 5 }" placeholder="{{start.input}}" />
+                  </n-form-item>
+                  <div class="section-title">{{ t('dagWorkflows.intentBranches') }}</div>
+                  <div v-for="(intent, index) in intentList" :key="`intent-${index}`" class="config-block">
+                    <n-input v-model:value="intent.name" :placeholder="t('dagWorkflows.intentName')" />
+                    <div class="inline-row">
+                      <n-input v-model:value="intent.description" :placeholder="t('dagWorkflows.intentDescription')" class="flex-1" />
+                      <n-button size="tiny" quaternary type="error" @click="intentList.splice(index, 1)">×</n-button>
+                    </div>
+                  </div>
+                  <n-button size="tiny" secondary @click="addIntent">{{ t('dagWorkflows.addIntent') }}</n-button>
+                </template>
+
+                <template v-else-if="selectedNode.type === 'loop'">
+                  <n-form-item :label="t('dagWorkflows.loopType')">
+                    <n-select v-model:value="selectedNode.config.loopType" :options="loopTypeOptions" />
+                  </n-form-item>
+                  <n-form-item v-if="selectedNode.config.loopType !== 'count'" :label="t('dagWorkflows.loopItems')">
+                    <n-input v-model:value="selectedNode.config.items" placeholder="{{start.input}}" />
+                  </n-form-item>
+                  <n-form-item :label="t('dagWorkflows.loopMax')">
+                    <n-input-number v-model:value="selectedNode.config.maxIterations" :min="1" :max="1000" class="full" />
+                  </n-form-item>
+                </template>
+
+                <template v-else-if="selectedNode.type === 'batch'">
+                  <n-form-item :label="t('dagWorkflows.batchItems')">
+                    <n-input v-model:value="selectedNode.config.items" placeholder="{{start.input}}" />
+                  </n-form-item>
+                  <div class="inline-row">
+                    <n-form-item :label="t('dagWorkflows.batchSize')" class="flex-1">
+                      <n-input-number v-model:value="selectedNode.config.batchSize" :min="1" :max="1000" class="full" />
+                    </n-form-item>
+                    <n-form-item :label="t('dagWorkflows.batchConcurrency')" class="flex-1">
+                      <n-input-number v-model:value="selectedNode.config.concurrency" :min="1" :max="50" class="full" />
+                    </n-form-item>
+                  </div>
+                </template>
+
+                <template v-else-if="selectedNode.type === 'setvariable'">
+                  <div class="section-title">{{ t('dagWorkflows.setvariableAssignments') }}</div>
+                  <div v-for="(item, index) in setVariableList" :key="`assign-${index}`" class="config-block">
+                    <n-input v-model:value="item.name" :placeholder="t('dagWorkflows.assignmentName')" />
+                    <div class="inline-row">
+                      <n-input v-model:value="item.value" :placeholder="t('dagWorkflows.assignmentValue')" class="flex-1" />
+                      <n-button size="tiny" quaternary type="error" @click="setVariableList.splice(index, 1)">×</n-button>
+                    </div>
+                  </div>
+                  <n-button size="tiny" secondary @click="addAssignment">{{ t('dagWorkflows.addAssignment') }}</n-button>
+                </template>
+
+                <template v-else-if="selectedNode.type === 'text'">
+                  <n-form-item :label="t('dagWorkflows.textOperation')">
+                    <n-select v-model:value="selectedNode.config.operation" :options="textOperationOptions" />
+                  </n-form-item>
+                  <n-form-item :label="t('dagWorkflows.textTemplate')">
+                    <n-input v-model:value="selectedNode.config.text" type="textarea" :autosize="{ minRows: 2, maxRows: 6 }" placeholder="{{start.input}}" />
+                  </n-form-item>
+                  <template v-if="selectedNode.config.operation === 'replace'">
+                    <n-form-item :label="t('dagWorkflows.textFind')">
+                      <n-input v-model:value="selectedNode.config.find" />
+                    </n-form-item>
+                    <n-form-item :label="t('dagWorkflows.textReplaceWith')">
+                      <n-input v-model:value="selectedNode.config.replace" />
+                    </n-form-item>
+                  </template>
+                </template>
+
+                <template v-else-if="selectedNode.type === 'json'">
+                  <n-form-item :label="t('dagWorkflows.jsonMode')">
+                    <n-select v-model:value="selectedNode.config.mode" :options="jsonModeOptions" />
+                  </n-form-item>
+                  <n-form-item :label="t('dagWorkflows.jsonInput')">
+                    <n-input v-model:value="selectedNode.config.input" type="textarea" :autosize="{ minRows: 2, maxRows: 5 }" placeholder="{{start.input}}" />
+                  </n-form-item>
+                  <n-form-item :label="t('dagWorkflows.jsonOutputKey')">
+                    <n-input v-model:value="selectedNode.config.outputKey" />
+                  </n-form-item>
+                </template>
+
+                <template v-else-if="selectedNode.type === 'http'">
+                  <div class="inline-row">
+                    <n-form-item :label="t('dagWorkflows.httpMethod')" style="width: 120px">
+                      <n-select v-model:value="selectedNode.config.method" :options="httpMethodOptions" />
+                    </n-form-item>
+                    <n-form-item :label="t('dagWorkflows.httpUrl')" class="flex-1">
+                      <n-input v-model:value="selectedNode.config.url" placeholder="https://api.example.com" />
+                    </n-form-item>
+                  </div>
+                  <n-form-item :label="t('dagWorkflows.httpHeaders')">
+                    <n-input v-model:value="httpHeadersText" type="textarea" :autosize="{ minRows: 3, maxRows: 8 }" @blur="commitHttpHeaders" />
+                  </n-form-item>
+                  <n-form-item :label="t('dagWorkflows.httpBody')">
+                    <n-input v-model:value="selectedNode.config.body" type="textarea" :autosize="{ minRows: 3, maxRows: 10 }" />
+                  </n-form-item>
+                  <n-form-item :label="t('dagWorkflows.httpOutputKey')">
+                    <n-input v-model:value="selectedNode.config.outputKey" />
+                  </n-form-item>
+                </template>
+
+                <template v-else-if="selectedNode.type === 'database'">
+                  <n-form-item :label="t('dagWorkflows.dbOperation')">
+                    <n-select v-model:value="selectedNode.config.operation" :options="dbOperationOptions" />
+                  </n-form-item>
+                  <n-form-item :label="t('dagWorkflows.dbCollection')">
+                    <n-input v-model:value="selectedNode.config.collection" />
+                  </n-form-item>
+                  <n-form-item :label="t('dagWorkflows.dbFilters')">
+                    <n-input v-model:value="dbFiltersText" type="textarea" :autosize="{ minRows: 3, maxRows: 8 }" @blur="commitDbFilters" />
+                  </n-form-item>
+                  <n-form-item v-if="selectedNode.config.operation === 'insert' || selectedNode.config.operation === 'update'" :label="t('dagWorkflows.dbData')">
+                    <n-input v-model:value="dbDataText" type="textarea" :autosize="{ minRows: 3, maxRows: 10 }" @blur="commitDbData" />
+                  </n-form-item>
+                </template>
+
+                <template v-else-if="selectedNode.type === 'question'">
+                  <n-form-item :label="t('dagWorkflows.questionText')">
+                    <n-input v-model:value="selectedNode.config.question" type="textarea" :autosize="{ minRows: 2, maxRows: 5 }" />
+                  </n-form-item>
+                  <n-form-item :label="t('dagWorkflows.questionVariable')">
+                    <n-input v-model:value="selectedNode.config.variable" />
+                  </n-form-item>
+                  <div class="section-title">{{ t('dagWorkflows.questionOptions') }}</div>
+                  <div v-for="(option, index) in questionOptionList" :key="`option-${index}`" class="inline-row option-row">
+                    <n-input v-model:value="questionOptionList[index]" class="flex-1" />
+                    <n-button size="tiny" quaternary type="error" @click="questionOptionList.splice(index, 1)">×</n-button>
+                  </div>
+                  <n-button size="tiny" secondary @click="addQuestionOption">{{ t('dagWorkflows.addOption') }}</n-button>
+                </template>
+
                 <template v-else-if="selectedNode.type === 'parallel'">
                   <n-alert type="info" :bordered="false">{{ t('dagWorkflows.nodeParallel') }}</n-alert>
+                </template>
+
+                <template v-else>
+                  <n-form-item :label="t('dagWorkflows.configJson')">
+                    <n-input v-model:value="genericConfigText" type="textarea" :autosize="{ minRows: 6, maxRows: 16 }" @blur="commitGenericConfig" />
+                  </n-form-item>
                 </template>
               </n-form>
 
@@ -626,11 +809,24 @@ const selectedId = ref('')
 const selectedNodeIds = ref<string[]>([])
 const savedSnapshot = ref('')
 const argumentsText = ref('{}')
+const genericConfigText = ref('{}')
+const httpHeadersText = ref('{}')
+const dbFiltersText = ref('{}')
+const dbDataText = ref('{}')
+
+// Node types whose config is edited through a dedicated form below.
+const STRUCTURED_CONFIG_TYPES = new Set<DagNodeType>([
+  'start', 'end', 'llm', 'tool', 'knowledge', 'subworkflow', 'code', 'condition',
+  'intent', 'loop', 'batch', 'variable', 'setvariable', 'parallel', 'text', 'json',
+  'http', 'database', 'output', 'question',
+])
 const runResult = ref<any>(null)
 const testModelInstanceId = ref('')
 const testValues = reactive<Record<string, any>>({})
 const form = reactive({ name: '', description: '', whenToUse: '', timeoutMs: 300000 })
 
+const editorRef = ref<HTMLElement | null>(null)
+const isFullscreen = ref(false)
 const viewportRef = ref<HTMLElement | null>(null)
 const positions = ref<Record<string, Point>>({})
 const pan = reactive<Point>({ x: 0, y: 0 })
@@ -720,6 +916,8 @@ type PanDragState = {
   originX: number
   originY: number
   moved: boolean
+  // A plain left click on empty canvas (no drag) should still clear the selection.
+  deselectOnClick: boolean
 }
 
 let nodeDrag: NodeDragState | null = null
@@ -759,7 +957,28 @@ function defaultGraph(): DagGraph {
 }
 
 function nodeTypeKey(type: DagNodeType): string {
-  return ({ start: 'nodeStart', end: 'nodeEnd', llm: 'nodeLlm', tool: 'nodeTool', condition: 'nodeCondition', variable: 'nodeVariable', parallel: 'nodeParallel' } as Record<string, string>)[type]
+  return ({
+    start: 'nodeStart',
+    end: 'nodeEnd',
+    llm: 'nodeLlm',
+    tool: 'nodeTool',
+    knowledge: 'nodeKnowledge',
+    subworkflow: 'nodeSubworkflow',
+    code: 'nodeCode',
+    condition: 'nodeCondition',
+    intent: 'nodeIntent',
+    loop: 'nodeLoop',
+    batch: 'nodeBatch',
+    variable: 'nodeVariable',
+    setvariable: 'nodeSetvariable',
+    parallel: 'nodeParallel',
+    text: 'nodeText',
+    json: 'nodeJson',
+    http: 'nodeHttp',
+    database: 'nodeDatabase',
+    output: 'nodeOutput',
+    question: 'nodeQuestion',
+  } as Record<string, string>)[type]
 }
 
 function nodeTypeLabel(type: DagNodeType): string {
@@ -771,9 +990,22 @@ const NODE_ICONS: Record<DagNodeType, string> = {
   end: 'M6 4v16M6 5h12l-2 4 2 4H6',
   llm: 'M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8L12 3z',
   tool: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4L15.4 11l-2-2 1.3-2.7z',
+  knowledge: 'M5 4h6a3 3 0 0 1 3 3v13a3 3 0 0 0-3-3H5zM19 4h-3a3 3 0 0 0-3 3v13a3 3 0 0 1 3-3h3z',
+  subworkflow: 'M4 4h6v6H4zM14 14h6v6h-6zM10 7h2a2 2 0 0 1 2 2v5',
+  code: 'M8 8l-4 4 4 4M16 8l4 4-4 4M13 6l-2 12',
   condition: 'M5 5v5a4 4 0 0 0 4 4h10M15 10l4 4-4 4',
+  intent: 'M12 3a7 7 0 0 0-7 7c0 3 2 5 4 6v3M12 3a7 7 0 0 1 7 7c0 3-2 5-4 6v3M9 21h6',
+  loop: 'M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6',
+  batch: 'M4 7h9v9H4zM8 3h12v12M2 11v10h10',
   variable: 'M8 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2M16 4h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-2M9 12h6',
+  setvariable: 'M8 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2M16 4h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-2M8 12h8M12 8v8',
   parallel: 'M6 4v16M12 4v16M18 4v16',
+  text: 'M4 5h16M4 12h10M4 19h16',
+  json: 'M9 4C6 4 7 9 6 12c1 3 0 8 3 8M15 4c3 0 2 5 3 8-1 3 0 8-3 8',
+  http: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.5 2.5 15 0 18M12 3c-2.5 2.5-2.5 15 0 18',
+  database: 'M4 6c0-2 3.6-3 8-3s8 1 8 3-3.6 3-8 3-8-1-8-3zM4 6v12c0 2 3.6 3 8 3s8-1 8-3V6M4 12c0 2 3.6 3 8 3s8-1 8-3',
+  output: 'M12 4v10M8 10l4 4 4-4M5 20h14',
+  question: 'M9 9a3 3 0 1 1 4.5 2.6c-.9.6-1.5 1.2-1.5 2.4M12 18h.01',
 }
 
 function nodeIcon(type: DagNodeType): string {
@@ -841,31 +1073,87 @@ const startInputs = computed<any[]>(() => {
 })
 const endOutputs = computed<any[]>(() => {
   const node = selectedNode.value
-  if (!node || node.type !== 'end') return []
+  if (!node || (node.type !== 'end' && node.type !== 'output')) return []
   if (!Array.isArray(node.config.outputs)) node.config.outputs = []
   return node.config.outputs
+})
+
+const intentList = computed<any[]>(() => {
+  const node = selectedNode.value
+  if (!node || node.type !== 'intent') return []
+  if (!Array.isArray(node.config.intents)) node.config.intents = []
+  return node.config.intents
+})
+const setVariableList = computed<any[]>(() => {
+  const node = selectedNode.value
+  if (!node || node.type !== 'setvariable') return []
+  if (!Array.isArray(node.config.assignments)) node.config.assignments = []
+  return node.config.assignments
+})
+const questionOptionList = computed<string[]>(() => {
+  const node = selectedNode.value
+  if (!node || node.type !== 'question') return []
+  if (!Array.isArray(node.config.options)) node.config.options = []
+  return node.config.options
 })
 
 const inputTypeOptions = ['string', 'number', 'integer', 'boolean', 'object', 'array'].map((value) => ({ label: value, value }))
 const operatorOptions = ['equals', 'not_equals', 'contains', 'not_contains', 'is_empty', 'is_not_empty', 'gt', 'gte', 'lt', 'lte']
   .map((value) => ({ label: value, value }))
-const addNodeOptions = computed(() => [
-  { label: t('dagWorkflows.nodeLlm'), key: 'llm' },
-  { label: t('dagWorkflows.nodeTool'), key: 'tool' },
-  { label: t('dagWorkflows.nodeCondition'), key: 'condition' },
-  { label: t('dagWorkflows.nodeVariable'), key: 'variable' },
-  { label: t('dagWorkflows.nodeParallel'), key: 'parallel' },
-  { label: t('dagWorkflows.nodeEnd'), key: 'end' },
+const codeLanguageOptions = [
+  { label: 'Python', value: 'python' },
+  { label: 'JavaScript', value: 'javascript' },
+]
+const loopTypeOptions = computed(() => [
+  { label: t('dagWorkflows.loopArray'), value: 'array' },
+  { label: t('dagWorkflows.loopCount'), value: 'count' },
+  { label: t('dagWorkflows.loopCondition'), value: 'condition' },
 ])
-
+const textOperationOptions = computed(() => [
+  { label: t('dagWorkflows.textOperationTemplate'), value: 'template' },
+  { label: t('dagWorkflows.textConcat'), value: 'concat' },
+  { label: t('dagWorkflows.textReplace'), value: 'replace' },
+])
+const jsonModeOptions = computed(() => [
+  { label: t('dagWorkflows.jsonParse'), value: 'parse' },
+  { label: t('dagWorkflows.jsonStringify'), value: 'stringify' },
+])
+const httpMethodOptions = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((value) => ({ label: value, value }))
+const dbOperationOptions = computed(() => [
+  { label: t('dagWorkflows.dbQuery'), value: 'query' },
+  { label: t('dagWorkflows.dbInsert'), value: 'insert' },
+  { label: t('dagWorkflows.dbUpdate'), value: 'update' },
+  { label: t('dagWorkflows.dbDelete'), value: 'delete' },
+])
 const PALETTE_DESCRIPTIONS: Record<string, string> = {
   llm: 'dagWorkflows.nodeLlmDesc',
   tool: 'dagWorkflows.nodeToolDesc',
-  end: 'dagWorkflows.nodeEndDesc',
+  knowledge: 'dagWorkflows.nodeKnowledgeDesc',
+  subworkflow: 'dagWorkflows.nodeSubworkflowDesc',
+  code: 'dagWorkflows.nodeCodeDesc',
   condition: 'dagWorkflows.nodeConditionDesc',
+  intent: 'dagWorkflows.nodeIntentDesc',
+  loop: 'dagWorkflows.nodeLoopDesc',
+  batch: 'dagWorkflows.nodeBatchDesc',
   variable: 'dagWorkflows.nodeVariableDesc',
+  setvariable: 'dagWorkflows.nodeSetvariableDesc',
   parallel: 'dagWorkflows.nodeParallelDesc',
+  text: 'dagWorkflows.nodeTextDesc',
+  json: 'dagWorkflows.nodeJsonDesc',
+  http: 'dagWorkflows.nodeHttpDesc',
+  database: 'dagWorkflows.nodeDatabaseDesc',
+  output: 'dagWorkflows.nodeOutputDesc',
+  question: 'dagWorkflows.nodeQuestionDesc',
+  end: 'dagWorkflows.nodeEndDesc',
 }
+
+// Grouping mirrors Coze Studio's node library.
+const PALETTE_GROUPS: Array<{ key: string; labelKey: string; types: DagNodeType[] }> = [
+  { key: 'basic', labelKey: 'paletteBasic', types: ['llm', 'tool', 'knowledge', 'subworkflow', 'code'] },
+  { key: 'logic', labelKey: 'paletteLogic', types: ['condition', 'intent', 'loop', 'batch', 'variable', 'setvariable', 'parallel'] },
+  { key: 'data', labelKey: 'paletteData', types: ['text', 'json', 'http', 'database'] },
+  { key: 'output', labelKey: 'paletteOutput', types: ['output', 'question', 'end'] },
+]
 
 const paletteGroups = computed(() => {
   const make = (type: DagNodeType) => ({
@@ -873,11 +1161,16 @@ const paletteGroups = computed(() => {
     label: nodeTypeLabel(type),
     desc: t(PALETTE_DESCRIPTIONS[type] || 'dagWorkflows.nodeUnset'),
   })
-  return [
-    { key: 'basic', label: t('dagWorkflows.paletteBasic'), items: (['llm', 'tool', 'end'] as DagNodeType[]).map(make) },
-    { key: 'logic', label: t('dagWorkflows.paletteLogic'), items: (['condition', 'variable', 'parallel'] as DagNodeType[]).map(make) },
-  ]
+  return PALETTE_GROUPS.map((group) => ({
+    key: group.key,
+    label: t(`dagWorkflows.${group.labelKey}`),
+    items: group.types.map(make),
+  }))
 })
+
+const addNodeOptions = computed(() =>
+  PALETTE_GROUPS.flatMap((group) => group.types.map((type) => ({ label: nodeTypeLabel(type), key: type }))),
+)
 
 const filteredPaletteGroups = computed(() => {
   const keyword = paletteKeyword.value.trim().toLowerCase()
@@ -1019,15 +1312,25 @@ function outputPorts(node: DagNode): Array<{ key: PortKey; top: string; label: s
 function nodeSummary(node: DagNode): string {
   const config = node.config || {}
   if (node.type === 'start') return t('dagWorkflows.nodeSummaryInputs', { count: (config.inputs || []).length })
-  if (node.type === 'end') return t('dagWorkflows.nodeSummaryOutputs', { count: (config.outputs || []).length })
+  if (node.type === 'end' || node.type === 'output') return t('dagWorkflows.nodeSummaryOutputs', { count: (config.outputs || []).length })
   if (node.type === 'llm') {
     const model = config.modelInstanceId || t('dagWorkflows.defaultModel')
     return config.outputKey ? `${config.outputKey} · ${model}` : model
   }
-  if (node.type === 'tool') return config.capabilityRef || t('dagWorkflows.nodeUnset')
+  if (node.type === 'tool' || node.type === 'knowledge') return config.capabilityRef || t('dagWorkflows.nodeUnset')
+  if (node.type === 'subworkflow') return config.workflow || t('dagWorkflows.nodeUnset')
+  if (node.type === 'code') return config.language || t('dagWorkflows.nodeUnset')
   if (node.type === 'condition') return `${config.left || '—'} ${config.operator || ''} ${config.right || ''}`.trim()
   if (node.type === 'variable') return config.name || t('dagWorkflows.nodeUnset')
-  if (node.type === 'parallel') return t('dagWorkflows.nodeParallel')
+  if (node.type === 'setvariable') return config.assignments?.[0]?.name || nodeTypeLabel(node.type)
+  if (node.type === 'http') return `${config.method || 'GET'} ${config.url || ''}`.trim()
+  if (node.type === 'database') return config.collection || t('dagWorkflows.nodeUnset')
+  if (node.type === 'text') return String(config.text || '').slice(0, 24) || nodeTypeLabel(node.type)
+  if (node.type === 'json') return config.mode ? String(config.mode) : nodeTypeLabel(node.type)
+  if (node.type === 'question') return String(config.question || '').slice(0, 24) || nodeTypeLabel(node.type)
+  if (node.type === 'parallel' || node.type === 'intent' || node.type === 'loop' || node.type === 'batch') {
+    return nodeTypeLabel(node.type)
+  }
   return node.id
 }
 
@@ -1540,7 +1843,7 @@ function onCanvasPointerMove(event: PointerEvent) {
   hoverClient = { x: event.clientX, y: event.clientY }
 }
 
-function startPanning(event: PointerEvent): void {
+function startPanning(event: PointerEvent, deselectOnClick = false): void {
   panDrag = {
     pointerId: event.pointerId,
     startX: event.clientX,
@@ -1548,6 +1851,7 @@ function startPanning(event: PointerEvent): void {
     originX: pan.x,
     originY: pan.y,
     moved: false,
+    deselectOnClick,
   }
   panning.value = true
   window.addEventListener('pointermove', onPanMove)
@@ -1645,11 +1949,15 @@ function onViewportPointerDown(event: PointerEvent) {
   if (paletteOpen.value) paletteOpen.value = false
   event.preventDefault()
   setPointerCaptureSafe(event)
-  if (event.button === 1 || spacePressed.value || panMode.value) {
-    startPanning(event)
+  // Panning is the default for dragging empty canvas (matches Coze / React Flow).
+  // Hold a modifier key to draw a selection box instead.
+  const forcePan = event.button === 1 || spacePressed.value || panMode.value
+  const wantsMarquee = event.button === 0 && !forcePan && (event.shiftKey || event.metaKey || event.ctrlKey)
+  if (wantsMarquee) {
+    beginMarquee(event)
     return
   }
-  beginMarquee(event)
+  startPanning(event, event.button === 0 && !forcePan)
 }
 
 function onPanMove(event: PointerEvent) {
@@ -1667,11 +1975,13 @@ function onPanMove(event: PointerEvent) {
 
 function onPanUp(event?: PointerEvent) {
   if (event && panDrag && event.pointerId !== panDrag.pointerId) return
+  const wasClick = Boolean(panDrag && panDrag.deselectOnClick && !panDrag.moved)
   panDrag = null
   panning.value = false
   window.removeEventListener('pointermove', onPanMove)
   window.removeEventListener('pointerup', onPanUp)
   window.removeEventListener('pointercancel', onPanUp)
+  if (wasClick) clearSelection()
 }
 
 const SNAP_DISTANCE = 6
@@ -2312,8 +2622,21 @@ function defaultNodeConfig(type: DagNodeType): Record<string, any> {
   if (type === 'end') return { outputs: [{ name: 'result', value: '' }] }
   if (type === 'llm') return { modelInstanceId: '', systemPrompt: '', prompt: '', outputKey: 'text', temperature: 0.7, maxTokens: 2000, parseJson: false }
   if (type === 'tool') return { capabilityRef: 'knowledge.search@v1', arguments: { query: '{{start.input}}' } }
+  if (type === 'knowledge') return { capabilityRef: 'knowledge.search@v1', query: '{{start.input}}', topK: 5, scoreThreshold: 0.5 }
+  if (type === 'subworkflow') return { workflow: '', arguments: {} }
+  if (type === 'code') return { language: 'python', code: '' }
   if (type === 'condition') return { left: '{{start.input}}', operator: 'contains', right: '' }
+  if (type === 'intent') return { prompt: '{{start.input}}', intents: [] }
+  if (type === 'loop') return { loopType: 'array', items: '{{start.input}}', maxIterations: 10 }
+  if (type === 'batch') return { items: '{{start.input}}', batchSize: 10, concurrency: 1 }
   if (type === 'variable') return { name: 'value', value: '' }
+  if (type === 'setvariable') return { assignments: [{ name: 'value', value: '' }] }
+  if (type === 'text') return { operation: 'template', text: '{{start.input}}', find: '', replace: '' }
+  if (type === 'json') return { mode: 'parse', input: '{{start.input}}', outputKey: 'data' }
+  if (type === 'http') return { method: 'GET', url: '', headers: {}, body: '', outputKey: 'response' }
+  if (type === 'database') return { operation: 'query', collection: '', filters: {}, data: {} }
+  if (type === 'output') return { outputs: [{ name: 'result', value: '' }] }
+  if (type === 'question') return { question: '', variable: 'answer', options: [] }
   return {}
 }
 
@@ -2539,23 +2862,76 @@ function addStartInput() {
 
 function addEndOutput() {
   const node = selectedNode.value
-  if (!node || node.type !== 'end') return
+  if (!node || (node.type !== 'end' && node.type !== 'output')) return
   if (!Array.isArray(node.config.outputs)) node.config.outputs = []
   node.config.outputs.push({ name: `output_${node.config.outputs.length + 1}`, value: '' })
 }
 
-function commitArguments() {
+function addIntent() {
+  intentList.value.push({ name: '', description: '' })
+}
+
+function addAssignment() {
+  setVariableList.value.push({ name: '', value: '' })
+}
+
+function addQuestionOption() {
+  questionOptionList.value.push('')
+}
+
+function commitObjectField(key: string, text: string) {
+  const node = selectedNode.value
+  if (!node) return
   try {
-    const parsed = JSON.parse(argumentsText.value || '{}')
+    const parsed = JSON.parse(text || '{}')
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not object')
-    if (selectedNode.value) selectedNode.value.config.arguments = parsed
+    node.config[key] = parsed
+  } catch {
+    message.error(t('dagWorkflows.jsonInvalid'))
+  }
+}
+
+function commitArguments() {
+  commitObjectField('arguments', argumentsText.value)
+}
+
+function commitHttpHeaders() {
+  commitObjectField('headers', httpHeadersText.value)
+}
+
+function commitDbFilters() {
+  commitObjectField('filters', dbFiltersText.value)
+}
+
+function commitDbData() {
+  commitObjectField('data', dbDataText.value)
+}
+
+function commitGenericConfig() {
+  try {
+    const parsed = JSON.parse(genericConfigText.value || '{}')
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not object')
+    if (selectedNode.value) selectedNode.value.config = parsed
   } catch {
     message.error(t('dagWorkflows.jsonInvalid'))
   }
 }
 
 watch(selectedNode, (node) => {
-  if (node?.type === 'tool') argumentsText.value = JSON.stringify(node.config.arguments || {}, null, 2)
+  if (!node) return
+  if (node.type === 'tool' || node.type === 'subworkflow') {
+    argumentsText.value = JSON.stringify(node.config.arguments || {}, null, 2)
+  }
+  if (node.type === 'http') {
+    httpHeadersText.value = JSON.stringify(node.config.headers || {}, null, 2)
+  }
+  if (node.type === 'database') {
+    dbFiltersText.value = JSON.stringify(node.config.filters || {}, null, 2)
+    dbDataText.value = JSON.stringify(node.config.data || {}, null, 2)
+  }
+  if (!STRUCTURED_CONFIG_TYPES.has(node.type)) {
+    genericConfigText.value = JSON.stringify(node.config || {}, null, 2)
+  }
 })
 
 watch(graph, scheduleHistoryPush, { deep: true })
@@ -2864,6 +3240,43 @@ function cleanupPointerListeners() {
   resizeObserver = null
 }
 
+type FullscreenDocument = Document & {
+  webkitFullscreenElement?: Element | null
+  webkitExitFullscreen?: () => Promise<void>
+}
+
+function syncFullscreenState() {
+  const doc = document as FullscreenDocument
+  isFullscreen.value = Boolean(doc.fullscreenElement || doc.webkitFullscreenElement)
+}
+
+async function toggleFullscreen() {
+  const doc = document as FullscreenDocument
+  try {
+    if (doc.fullscreenElement || doc.webkitFullscreenElement) {
+      if (doc.exitFullscreen) await doc.exitFullscreen()
+      else await doc.webkitExitFullscreen?.()
+      return
+    }
+    const el = editorRef.value as (HTMLElement & { webkitRequestFullscreen?: () => Promise<void> }) | null
+    if (!el) return
+    if (el.requestFullscreen) await el.requestFullscreen()
+    else if (el.webkitRequestFullscreen) await el.webkitRequestFullscreen()
+    else message.error(t('dagWorkflows.fullscreenFailed'))
+  } catch {
+    message.error(t('dagWorkflows.fullscreenFailed'))
+  }
+}
+
+onBeforeUnmount(() => {
+  document.removeEventListener('fullscreenchange', syncFullscreenState)
+  document.removeEventListener('webkitfullscreenchange', syncFullscreenState)
+  const doc = document as FullscreenDocument
+  if (doc.fullscreenElement === editorRef.value || doc.webkitFullscreenElement === editorRef.value) {
+    if (doc.exitFullscreen) void doc.exitFullscreen().catch(() => {})
+    else void doc.webkitExitFullscreen?.().catch(() => {})
+  }
+})
 onBeforeUnmount(cleanupPointerListeners)
 
 onBeforeRouteLeave(() => {
@@ -2876,6 +3289,8 @@ onMounted(() => {
   window.addEventListener('keyup', onKeyup)
   window.addEventListener('blur', onWindowBlur)
   document.addEventListener('pointerdown', onDocumentPointerDown, true)
+  document.addEventListener('fullscreenchange', syncFullscreenState)
+  document.addEventListener('webkitfullscreenchange', syncFullscreenState)
   if (viewportRef.value) {
     viewportWidth.value = viewportRef.value.clientWidth
     viewportHeight.value = viewportRef.value.clientHeight
@@ -2902,6 +3317,14 @@ onMounted(() => {
   overflow: hidden;
   box-sizing: border-box;
   color: #17233d;
+}
+
+.dag-editor:fullscreen,
+.dag-editor:-webkit-full-screen {
+  width: 100vw;
+  height: 100vh;
+  padding: 8px;
+  background: #f5f7fb;
 }
 
 .editor-head {
@@ -3277,7 +3700,7 @@ onMounted(() => {
   overflow: hidden;
   background-color: #f8faff;
   background-image: radial-gradient(#d9e2f2 1.1px, transparent 1.1px);
-  cursor: default;
+  cursor: grab;
   touch-action: none;
 }
 
@@ -3544,9 +3967,22 @@ onMounted(() => {
 .node-end { --node-accent: #e5484d; --node-tint: #fff1f2; }
 .node-llm { --node-accent: #4d53e8; --node-tint: #eef0ff; }
 .node-tool { --node-accent: #0ea5e9; --node-tint: #e8f6fd; }
+.node-knowledge { --node-accent: #0f83a5; --node-tint: #e8f6fd; }
+.node-subworkflow { --node-accent: #7c3aed; --node-tint: #f3ecff; }
+.node-code { --node-accent: #475569; --node-tint: #eef2f6; }
 .node-condition { --node-accent: #d9860a; --node-tint: #fff2df; }
+.node-intent { --node-accent: #c026d3; --node-tint: #fbeaff; }
+.node-loop { --node-accent: #0d9488; --node-tint: #e6faf7; }
+.node-batch { --node-accent: #0891b2; --node-tint: #e6f7fb; }
 .node-variable { --node-accent: #7456e0; --node-tint: #f0ebff; }
+.node-setvariable { --node-accent: #6d5bd0; --node-tint: #f0ebff; }
 .node-parallel { --node-accent: #14b8a6; --node-tint: #e6faf7; }
+.node-text { --node-accent: #2563eb; --node-tint: #eaf1ff; }
+.node-json { --node-accent: #b45309; --node-tint: #fff4e5; }
+.node-http { --node-accent: #0284c7; --node-tint: #e6f5fd; }
+.node-database { --node-accent: #059669; --node-tint: #e7f8f0; }
+.node-output { --node-accent: #0f9964; --node-tint: #e8f8ef; }
+.node-question { --node-accent: #d97706; --node-tint: #fff5e6; }
 
 .node-top {
   display: flex;
@@ -3582,7 +4018,7 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding-right: 34px;
+  padding-right: 48px;
 }
 
 .node-type-label {
@@ -3616,16 +4052,16 @@ onMounted(() => {
 .node-remove {
   position: absolute;
   top: 5px;
-  width: 20px;
-  height: 20px;
+  width: 25px;
+  height: 25px;
   display: grid;
   place-items: center;
   padding: 0;
   border: none;
-  border-radius: 6px;
+  border-radius: 7.5px;
   background: transparent;
   color: #94a3b8;
-  font-size: 14px;
+  font-size: 17.5px;
   line-height: 1;
   cursor: pointer;
   opacity: 0;
@@ -3633,12 +4069,12 @@ onMounted(() => {
 }
 
 .node-duplicate {
-  right: 28px;
+  right: 33px;
 }
 
 .node-duplicate svg {
-  width: 13px;
-  height: 13px;
+  width: 16.25px;
+  height: 16.25px;
   fill: none;
   stroke: currentColor;
   stroke-width: 2;
@@ -3773,12 +4209,20 @@ onMounted(() => {
   opacity: 0;
   pointer-events: none;
   transform: translateY(-50%);
-  transition: opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+  transition: opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, width 0.15s ease, height 0.15s ease, right 0.15s ease, font-size 0.15s ease;
 }
 
 .node-card:hover .port-add {
   opacity: 1;
   pointer-events: auto;
+}
+
+/* Selected node: enlarge the add-node handle by 1/3 (18px → 24px). */
+.node-card.active .port-add {
+  width: 24px;
+  height: 24px;
+  right: -32px;
+  font-size: calc(14px * 4 / 3);
 }
 
 .port-add:hover {
@@ -3940,6 +4384,8 @@ onMounted(() => {
   position: absolute;
   z-index: 8;
   width: 150px;
+  max-height: min(420px, 60vh);
+  overflow-y: auto;
   padding: 6px;
   border: 1px solid #e3e9f4;
   border-radius: 10px;
@@ -4267,6 +4713,8 @@ onMounted(() => {
   align-items: center;
   gap: 8px;
 }
+
+.option-row { margin-bottom: 6px; }
 
 .flex-1 { flex: 1; }
 .full { width: 100%; }

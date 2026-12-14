@@ -32,6 +32,7 @@
             />
           </n-space>
           <n-space :size="10" class="filter-right">
+            <n-button secondary :loading="importing" :title="t('dagWorkflows.importFlowHint')" @click="triggerImport">{{ t('dagWorkflows.importFlow') }}</n-button>
             <n-button secondary :loading="loading" @click="reload">{{ t('dagWorkflows.refresh') }}</n-button>
             <n-button type="primary" strong @click="showCreate = true">{{ t('dagWorkflows.new') }}</n-button>
           </n-space>
@@ -79,6 +80,19 @@
                 <div class="card-actions" @click.stop @keydown.enter.stop>
                   <n-button size="small" quaternary @click="edit(row)">
                     {{ t('dagWorkflows.edit') }}
+                  </n-button>
+                  <n-button
+                    size="small"
+                    quaternary
+                    :title="t('dagWorkflows.exportFlow')"
+                    :disabled="!row.editorGraph && !row.graph"
+                    @click="exportFlow(row)"
+                  >
+                    <template #icon>
+                      <svg class="export-icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 20V8M7 13l5-5 5 5M4 4h16" />
+                      </svg>
+                    </template>
                   </n-button>
                   <n-button
                     v-if="row.status === 'draft' || row.hasDraft"
@@ -129,6 +143,7 @@
             <div class="empty-desc">{{ t('dagWorkflows.emptyDesc') }}</div>
             <n-space justify="center">
               <n-button type="primary" @click="showCreate = true">{{ t('dagWorkflows.new') }}</n-button>
+              <n-button secondary :loading="importing" :title="t('dagWorkflows.importFlowHint')" @click="triggerImport">{{ t('dagWorkflows.importFlow') }}</n-button>
               <n-button secondary @click="reload">{{ t('dagWorkflows.refresh') }}</n-button>
             </n-space>
           </div>
@@ -171,6 +186,14 @@
         </n-space>
       </template>
     </n-modal>
+
+    <input
+      ref="importInputRef"
+      class="import-file-input"
+      type="file"
+      accept="application/json,.json,.zip,application/zip,application/x-zip-compressed,.yml,.yaml,application/yaml,text/yaml,text/x-yaml"
+      @change="onImportFile"
+    />
   </div>
 </template>
 
@@ -188,16 +211,28 @@ import {
   publishDagWorkflow,
   type DagWorkflow,
 } from '@/api/dag-workflows'
+import {
+  buildDagFlowFile,
+  downloadTextFile,
+  flowNameFromPath,
+  loadStoredPositions,
+  safeDagFlowFileName,
+  saveStoredPositions,
+  type ParsedDagFlow,
+} from './dagFlowFile'
+import { MAX_IMPORT_FLOWS, parseWorkflowFileBytes } from './workflowFileImport'
 
 const router = useRouter()
 const message = useMessage()
 const dialog = useDialog()
 const loading = ref(false)
 const creating = ref(false)
+const importing = ref(false)
 const keyword = ref('')
 const statusFilter = ref<DagWorkflow['status'] | null>(null)
 const rows = ref<DagWorkflow[]>([])
 const showCreate = ref(false)
+const importInputRef = ref<HTMLInputElement | null>(null)
 const draft = reactive({ name: '', description: '', whenToUse: '', timeoutMs: 300000 })
 
 const statusOptions = computed(() => [
@@ -302,6 +337,103 @@ async function create() {
 }
 
 function edit(row: DagWorkflow) { router.push(`/dag-workflows/${row.id}/edit`) }
+
+function triggerImport() {
+  const input = importInputRef.value
+  if (!input) return
+  input.value = ''
+  input.click()
+}
+
+async function readImportFlows(file: File): Promise<ParsedDagFlow[]> {
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  return parseWorkflowFileBytes(bytes, flowNameFromPath(file.name))
+}
+
+async function onImportFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  importing.value = true
+  try {
+    let flows: ParsedDagFlow[] = []
+    try {
+      flows = await readImportFlows(file)
+    } catch {
+      flows = []
+    }
+    if (!flows.length) {
+      message.error(t('dagWorkflows.importInvalid'))
+      return
+    }
+    const fileBase = flowNameFromPath(file.name)
+    const createdIds: string[] = []
+    let failed = 0
+    let lastError: unknown = null
+    for (const flow of flows.slice(0, MAX_IMPORT_FLOWS)) {
+      const name = (flow.name || fileBase).trim().slice(0, 120)
+      if (!name) {
+        failed += 1
+        continue
+      }
+      try {
+        const created = await createDagWorkflow({
+          name,
+          description: flow.description,
+          whenToUse: flow.whenToUse,
+          timeoutMs: flow.timeoutMs,
+          graph: flow.graph,
+        })
+        if (Object.keys(flow.positions).length) {
+          saveStoredPositions(created.id, flow.positions)
+        }
+        createdIds.push(created.id)
+      } catch (error) {
+        failed += 1
+        lastError = error
+      }
+    }
+    if (!createdIds.length) {
+      message.error(errorText(lastError) || t('dagWorkflows.importInvalid'))
+      return
+    }
+    if (failed) {
+      message.warning(t('dagWorkflows.importPartial', { ok: createdIds.length, failed }))
+    }
+    if (createdIds.length === 1) {
+      message.success(t('dagWorkflows.imported'))
+      await router.push(`/dag-workflows/${createdIds[0]}/edit`)
+      return
+    }
+    message.success(t('dagWorkflows.importedCount', { count: createdIds.length }))
+    await reload()
+  } finally {
+    importing.value = false
+  }
+}
+
+function exportFlow(row: DagWorkflow) {
+  const graph = row.editorGraph || row.graph
+  if (!graph) {
+    message.error(t('dagWorkflows.exportEmpty'))
+    return
+  }
+  try {
+    const content = buildDagFlowFile({
+      name: row.name,
+      description: row.description,
+      whenToUse: row.whenToUse,
+      timeoutMs: row.timeoutMs,
+      graph,
+      positions: loadStoredPositions(row.id),
+    })
+    downloadTextFile(safeDagFlowFileName(row.name), content)
+    message.success(t('dagWorkflows.exported'))
+  } catch (error) {
+    message.error(errorText(error) || t('dagWorkflows.actionFailed'))
+  }
+}
 
 async function publish(row: DagWorkflow) {
   try { await publishDagWorkflow(row.id); message.success(t('dagWorkflows.published')); await reload() }
@@ -636,6 +768,20 @@ onMounted(reload)
 
 .create-hint {
   margin-bottom: 16px;
+}
+
+.import-file-input {
+  display: none;
+}
+
+.export-icon {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .full {

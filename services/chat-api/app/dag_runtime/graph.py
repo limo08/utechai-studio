@@ -15,13 +15,23 @@ from typing import Any
 
 NODE_TYPES = frozenset({
     "start", "end", "llm", "tool", "condition", "variable", "parallel",
+    # Coze-aligned catalogue. These execute as pass-through placeholders until
+    # business-specific behaviour is implemented.
+    "knowledge", "subworkflow", "code", "intent", "loop", "batch",
+    "setvariable", "text", "json", "http", "database", "output", "question",
+})
+# Placeholder node types: accepted by the graph contract and rendered with a
+# minimal, deterministic behaviour so drafts can be saved and tested.
+PASSTHROUGH_NODE_TYPES = frozenset({
+    "knowledge", "subworkflow", "code", "intent", "loop", "batch",
+    "setvariable", "text", "json", "http", "database", "output", "question",
 })
 INPUT_TYPES = frozenset({"string", "number", "integer", "boolean", "object", "array"})
 CONDITION_OPERATORS = frozenset({
     "equals", "not_equals", "contains", "not_contains",
     "is_empty", "is_not_empty", "gt", "gte", "lt", "lte",
 })
-MAX_NODES = 80
+MAX_NODES = 100
 MAX_EDGES = 200
 
 
@@ -193,7 +203,21 @@ def normalize_node_config(node_type: str, config: dict[str, Any]) -> dict[str, A
         }
     if node_type == "parallel":
         return {}
+    if node_type in PASSTHROUGH_NODE_TYPES:
+        return _generic_node_config(config)
     raise DagGraphError(f"unsupported node type: {node_type}")
+
+
+def _generic_node_config(config: dict[str, Any]) -> dict[str, Any]:
+    """Keep an arbitrary but bounded JSON config for placeholder nodes."""
+    try:
+        encoded = json.dumps(config or {}, ensure_ascii=False, default=str)
+    except (TypeError, ValueError) as exc:
+        raise DagGraphError("node config must be JSON serialisable") from exc
+    if len(encoded) > 20_000:
+        raise DagGraphError("node config is too large")
+    parsed = json.loads(encoded)
+    return parsed if isinstance(parsed, dict) else {}
 
 
 def _bounded_number(value: Any, *, default: float, low: float, high: float) -> float:

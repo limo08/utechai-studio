@@ -4,6 +4,9 @@
   var header = document.querySelector('.site-header');
   var nav = document.getElementById('nav-links');
   var toggle = document.querySelector('.nav-toggle');
+  var reduceMotion =
+    window.matchMedia &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function syncHeader() {
     if (!header) return;
@@ -36,17 +39,61 @@
     });
 
     window.addEventListener('resize', function () {
-      if (window.innerWidth > 860) closeNav();
+      if (window.innerWidth > 980) closeNav();
     });
   }
 
   var year = document.getElementById('year');
   if (year) year.textContent = String(new Date().getFullYear());
 
-  var revealItems = document.querySelectorAll('.reveal');
-  var reduceMotion =
-    window.matchMedia &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /* DAG tabs */
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.dag-tab'));
+  var panels = Array.prototype.slice.call(document.querySelectorAll('.tab-panel'));
+
+  function activateTab(tab, focus) {
+    if (!tab) return;
+
+    tabs.forEach(function (item) {
+      var selected = item === tab;
+      item.setAttribute('aria-selected', selected ? 'true' : 'false');
+      item.tabIndex = selected ? 0 : -1;
+      if (selected) {
+        item.classList.add('is-active');
+      } else {
+        item.classList.remove('is-active');
+      }
+    });
+
+    panels.forEach(function (panel) {
+      var selected = panel.id === tab.getAttribute('aria-controls');
+      panel.hidden = !selected;
+      panel.classList.toggle('is-active', selected);
+    });
+
+    if (focus) tab.focus();
+  }
+
+  tabs.forEach(function (tab, index) {
+    tab.addEventListener('click', function () {
+      activateTab(tab, false);
+    });
+
+    tab.addEventListener('keydown', function (event) {
+      var nextIndex = null;
+      if (event.key === 'ArrowRight') nextIndex = (index + 1) % tabs.length;
+      if (event.key === 'ArrowLeft') nextIndex = (index - 1 + tabs.length) % tabs.length;
+      if (event.key === 'Home') nextIndex = 0;
+      if (event.key === 'End') nextIndex = tabs.length - 1;
+
+      if (nextIndex !== null) {
+        event.preventDefault();
+        activateTab(tabs[nextIndex], true);
+      }
+    });
+  });
+
+  /* Scroll reveal */
+  var revealItems = Array.prototype.slice.call(document.querySelectorAll('.reveal'));
 
   if (reduceMotion || !('IntersectionObserver' in window)) {
     revealItems.forEach(function (item) {
@@ -55,9 +102,6 @@
     return;
   }
 
-  // Show everything in (or near) the initial viewport before enabling the
-  // hidden state, so there is no flash and content stays visible if the
-  // observer never fires.
   var viewportLimit = window.innerHeight * 1.15;
   revealItems.forEach(function (item) {
     if (item.getBoundingClientRect().top < viewportLimit) {

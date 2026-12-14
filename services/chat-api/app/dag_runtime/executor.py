@@ -28,7 +28,7 @@ from app.llm.configured_models import (
 from app.llm.types import Message, Role
 from app.product.execution_access import execution_is_allowed
 
-from .graph import CONDITION_OPERATORS
+from .graph import CONDITION_OPERATORS, PASSTHROUGH_NODE_TYPES
 from .repository import DagWorkflowRepository
 
 _TEMPLATE = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_.-]*)\s*\}\}")
@@ -309,6 +309,8 @@ class DagWorkflowExecutor:
                 output = {}
             elif node["type"] == "end":
                 output = {"outputs": self._render_outputs(node["config"], scope)}
+            elif node["type"] in PASSTHROUGH_NODE_TYPES:
+                output = self._render_generic(node["config"], scope)
             else:
                 raise DagWorkflowExecutionError(f"unsupported node type: {node['type']}")
         except (asyncio.CancelledError, DagWorkflowCancelled):
@@ -337,6 +339,18 @@ class DagWorkflowExecutor:
             "title": node.get("title") or node["id"],
         })
         return output
+
+    def _render_generic(self, config: dict[str, Any], scope: dict[str, Any]) -> dict[str, Any]:
+        """Placeholder behaviour until a node type gets a dedicated implementation.
+
+        Renders an optional template so downstream expressions keep working;
+        otherwise returns an empty result and lets the flow continue.
+        """
+        for key in ("text", "output", "value"):
+            raw = config.get(key)
+            if isinstance(raw, str) and raw:
+                return {key: self._render(raw, scope)}
+        return {}
 
     async def _run_llm(
         self, node: dict[str, Any], scope: dict[str, Any], context: CapabilityExecutionContext,
