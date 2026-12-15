@@ -171,6 +171,7 @@
                 v-model:value="form.providerId"
                 :options="providerOptions"
                 :placeholder="t('legacy.select_provider')"
+                disabled
               />
             </n-form-item>
           </n-grid-item>
@@ -191,7 +192,10 @@
           </n-grid-item>
           <n-grid-item v-if="!form.groupId" :span="2">
             <n-form-item label="Base URL">
-              <n-input v-model:value="form.baseUrl" :placeholder="baseUrlPlaceholder" />
+              <n-input-group>
+                <n-input-group-label class="base-url-origin">{{ UTECHAI_BASE_URL_ORIGIN }}</n-input-group-label>
+                <n-input v-model:value="baseUrlPath" placeholder="/v1" />
+              </n-input-group>
             </n-form-item>
           </n-grid-item>
           <n-grid-item v-if="isAzureProvider && !form.groupId">
@@ -306,7 +310,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import ModelContextCapacityField from '@/components/models/ModelContextCapacityField.vue';
 import { useRouter } from 'vue-router';
 import axios from 'axios';
-import { NAlert, useDialog, useMessage } from 'naive-ui';
+import { NAlert, NInputGroup, NInputGroupLabel, useDialog, useMessage } from 'naive-ui';
 import PageIntro from '@/components/PageIntro.vue';
 import { t } from '@/composables/i18n';
 import { localizedServerText } from '@/utils/serverText';
@@ -427,6 +431,17 @@ const providerOptions = computed(() =>
     })),
 );
 
+const DEFAULT_PROVIDER_CODE = 'utechai';
+const UTECHAI_BASE_URL_ORIGIN = 'https://www.utechai.com';
+const DEFAULT_PROVIDER_BASE_URL = `${UTECHAI_BASE_URL_ORIGIN}/v1`;
+const defaultProvider = computed(() =>
+  providers.value.find((item) => item.status === 'active' && item.code.toLowerCase() === DEFAULT_PROVIDER_CODE)
+  || providers.value.find((item) => item.status === 'active'),
+);
+const defaultBaseUrl = computed(() => {
+  const configured = providers.value.find((item) => item.code.toLowerCase() === DEFAULT_PROVIDER_CODE)?.defaultBaseUrl;
+  return configured && configured.toLowerCase().startsWith(UTECHAI_BASE_URL_ORIGIN) ? configured : DEFAULT_PROVIDER_BASE_URL;
+});
 const providerMap = computed(() => new Map(providers.value.map((item) => [item.id, item])));
 const currentProvider = computed(() => providerMap.value.get(form.value.providerId));
 const isAzureProvider = computed(() => currentProvider.value?.providerType === 'azure_openai');
@@ -443,9 +458,39 @@ const modelFieldPlaceholder = computed(() =>
     ? (isAzureProvider.value ? t('additional.e_g_gpt_image_2_prod_azure_deployment_name') : t('additional.e_g_qwen_image_plus_gpt_image_1'))
     : (isAzureProvider.value ? t('legacy.example_gpt_4o_mini_prod_azure_deploy_name') : t('legacy.example_gpt_4_1_qwen_plus_deepseek_chat_8435735')),
 );
-const baseUrlPlaceholder = computed(() =>
-  isAzureProvider.value ? 'https://YOUR-RESOURCE-NAME.openai.azure.com' : 'https://api.openai.com/v1',
-);
+const baseUrlPath = computed({
+  get() {
+    const baseUrl = form.value.baseUrl.trim();
+    if (!baseUrl) {
+      return '';
+    }
+    const lowerBaseUrl = baseUrl.toLowerCase();
+    if (
+      lowerBaseUrl === UTECHAI_BASE_URL_ORIGIN
+      || lowerBaseUrl.startsWith(`${UTECHAI_BASE_URL_ORIGIN}/`)
+      || lowerBaseUrl.startsWith(`${UTECHAI_BASE_URL_ORIGIN}?`)
+    ) {
+      return baseUrl.slice(UTECHAI_BASE_URL_ORIGIN.length);
+    }
+    try {
+      const parsed = new URL(baseUrl);
+      return `${parsed.pathname === '/' ? '' : parsed.pathname}${parsed.search}`;
+    } catch {
+      return baseUrl.startsWith('/') ? baseUrl : `/${baseUrl}`;
+    }
+  },
+  set(value: string) {
+    let path = value.trim();
+    if (path.toLowerCase().startsWith(UTECHAI_BASE_URL_ORIGIN)) {
+      path = path.slice(UTECHAI_BASE_URL_ORIGIN.length);
+    }
+    if (!path) {
+      form.value.baseUrl = UTECHAI_BASE_URL_ORIGIN;
+      return;
+    }
+    form.value.baseUrl = `${UTECHAI_BASE_URL_ORIGIN}${path.startsWith('/') ? path : `/${path}`}`;
+  },
+});
 const keyStateText = computed(() => {
   if (form.value.apiKey.trim()) {
     return t('legacy.new_key_entered');
@@ -571,11 +616,11 @@ function openCreate(group?: ModelGroupItem) {
   editorMode.value = 'create';
   suppressNextProviderChangeTick();
   form.value = defaultForm();
-  const firstProvider = group ? providerMap.value.get(group.providerId) : providers.value.find((item) => item.status === 'active');
+  const firstProvider = group ? providerMap.value.get(group.providerId) : defaultProvider.value;
   if (firstProvider) {
     form.value.groupId = group?.id || '';
     form.value.providerId = firstProvider.id;
-    form.value.baseUrl = group?.baseUrl || firstProvider.defaultBaseUrl;
+    form.value.baseUrl = group?.baseUrl || defaultBaseUrl.value;
     form.value.apiVersion = group?.apiVersion || '';
     form.value.displayName = group ? '' : defaultProviderDisplayName(firstProvider);
   }
@@ -869,6 +914,10 @@ onMounted(reload);
 </script>
 
 <style scoped>
+.base-url-origin {
+  color: #606f8a;
+}
+
 .alert-link {
   color: #2563eb;
   font-weight: 600;
