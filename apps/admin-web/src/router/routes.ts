@@ -241,6 +241,12 @@ export const appRoutes: RouteRecordRaw[] = [
         meta: { title: 'knowledgeSource.pageTitle', hideInMenu: true },
       },
       {
+        path: '/settings/data-sources',
+        name: 'DataSourceSettings',
+        component: () => import('@/views/settings/ExternalSearchSettingsPage.vue'),
+        meta: { title: 'datasources.title', hideInMenu: true },
+      },
+      {
         path: '/settings/page-collection',
         name: 'PageCollectionSettings',
         component: () => import('@/views/settings/ExternalSearchSettingsPage.vue'),

@@ -10,6 +10,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.principal import ApiPrincipal, require_api_principal
 from app.dsh_runtime.application import dsh_runtime_application
+from app.infrastructure.request_context import reset_request_context, set_request_context
+from app.llm.configured_models import (
+    build_llm_client_from_config,
+    get_default_model_config,
+    get_model_config,
+)
+from app.llm.types import Message, Role
 
 from .executor import DagWorkflowExecutionError
 from .service import (
@@ -47,6 +54,14 @@ class TestRunRequest(BaseModel):
 
     inputs: dict[str, Any] = Field(default_factory=dict)
     model_instance_id: str = Field(default="", alias="modelInstanceId")
+
+
+class OptimizePromptRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    prompt: str = Field(default="", max_length=20000)
+    model_instance_id: str = Field(default="", alias="modelInstanceId")
+    target: str = Field(default="system")
 
 
 def _require_admin(principal: ApiPrincipal) -> None:
@@ -166,6 +181,73 @@ async def list_versions(
 ):
     _require_admin(principal)
     return await _execute(_service().list_versions(definition_id, principal.main_id))
+
+
+@router.post("/prompt/optimize")
+async def optimize_prompt(
+    payload: OptimizePromptRequest,
+    principal: ApiPrincipal = Depends(require_api_principal),
+):
+    _require_admin(principal)
+    text = payload.prompt.strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="prompt_required")
+    try:
+        if payload.model_instance_id:
+            model_config = await get_model_config(payload.model_instance_id, principal.main_id)
+        else:
+            model_config = await get_default_model_config(principal.main_id)
+        if not model_config:
+            raise HTTPException(status_code=400, detail="no_chat_model_configured")
+        system_instruction = (
+            "你是一名专业的提示词工程师。请在不改变用户原始意图的前提下，优化并补全下面的工作流节点提示词，"
+            "使其结构清晰、指令明确、可执行性更强。\n"
+            "要求：\n"
+            "1. 保留所有 {{变量}} 引用，不得删除或改动变量名。\n"
+            "2. 保留原文中的角色设定、任务目标、约束条件和输出格式要求；缺失时可以适当补充。\n"
+            "3. 直接输出优化后的提示词正文，不要输出解释、思考过程、Markdown 代码围栏或多余前后缀。"
+        )
+        previous = set_request_context({
+            "main_id": principal.main_id,
+            "user_id": "admin",
+            "configured_model": model_config,
+        })
+        try:
+            client = build_llm_client_from_config(
+                model_config,
+                streaming=False,
+                intent="chat",
+                stage="dagflow:prompt_optimize",
+                output_spec={
+                    "main_id": principal.main_id,
+                    "user_id": "admin",
+                },
+            )
+            response = await client.ainvoke(
+                [
+                    Message(role=Role.SYSTEM, content=system_instruction),
+                    Message(role=Role.USER, content=f"原提示词如下：\n{text}"),
+                ],
+                temperature=0.3,
+                max_tokens=4000,
+            )
+        finally:
+            reset_request_context(previous)
+        content = response.content
+        if not isinstance(content, str):
+            content = str(content or "")
+        result = content.strip()
+        if result.startswith("```") and result.endswith("```"):
+            lines = result.splitlines()
+            if len(lines) >= 3:
+                result = "\n".join(lines[1:-1]).strip()
+        return {"prompt": result or text}
+    except HTTPException:
+        raise
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)[:300] or "prompt_optimize_failed") from exc
 
 
 @router.post("/definitions/{definition_id}/test-run")

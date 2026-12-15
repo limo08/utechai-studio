@@ -54,10 +54,23 @@ find_pnpm() {
 
 kill_port() {
     local pids
-    pids="$(lsof -ti tcp:"$DSH_PORT" 2>/dev/null || true)"
+    pids="$(lsof -ti tcp:"$DSH_PORT" -sTCP:LISTEN 2>/dev/null || true)"
     if [ -n "$pids" ]; then
         echo "Releasing DSH port :$DSH_PORT ..."
+        # A process suspended with Ctrl+Z (state T) will not handle SIGTERM
+        # until it is continued, so resume it first and fall back to SIGKILL.
+        kill -CONT $pids 2>/dev/null || true
         kill $pids 2>/dev/null || true
+        local _i
+        for _i in 1 2 3 4 5 6 7 8 9 10; do
+            pids="$(lsof -ti tcp:"$DSH_PORT" -sTCP:LISTEN 2>/dev/null || true)"
+            [ -z "$pids" ] && break
+            sleep 0.2
+        done
+        if [ -n "$pids" ]; then
+            kill -9 $pids 2>/dev/null || true
+            sleep 0.2
+        fi
     fi
 }
 
@@ -120,18 +133,25 @@ echo "Starting pinned DSH Runtime Host on :$DSH_PORT ..."
 DSH_PID=$!
 
 for _ in $(seq 1 100); do
-    if curl -fsS "http://127.0.0.1:$DSH_PORT/health" >/dev/null 2>&1; then
-        break
-    fi
     if ! kill -0 "$DSH_PID" 2>/dev/null; then
+        wait "$DSH_PID" 2>/dev/null || true
         echo "DSH Runtime Host exited during startup. See $DSH_LOG_PATH"
+        if [ -s "$DSH_LOG_PATH" ]; then
+            sed 's/^/  /' "$DSH_LOG_PATH"
+        fi
         exit 1
+    fi
+    if curl --connect-timeout 1 --max-time 1 -fsS "http://127.0.0.1:$DSH_PORT/health" >/dev/null 2>&1; then
+        break
     fi
     sleep 0.1
 done
 
-if ! curl -fsS "http://127.0.0.1:$DSH_PORT/health" >/dev/null 2>&1; then
+if ! curl --connect-timeout 1 --max-time 1 -fsS "http://127.0.0.1:$DSH_PORT/health" >/dev/null 2>&1; then
     echo "DSH Runtime Host did not become healthy. See $DSH_LOG_PATH"
+    if [ -s "$DSH_LOG_PATH" ]; then
+        sed 's/^/  /' "$DSH_LOG_PATH"
+    fi
     exit 1
 fi
 

@@ -58,41 +58,44 @@
     </n-alert>
 
     <div class="workspace">
-      <aside v-if="paletteOpen" class="node-palette" @pointerdown.stop>
-        <div class="palette-head">
-          <span class="palette-title">{{ t('dagWorkflows.nodeLibrary') }}</span>
-          <button class="palette-close" type="button" :title="t('dagWorkflows.closePalette')" @click="paletteOpen = false">×</button>
-        </div>
-        <div class="palette-search">
-          <n-input v-model:value="paletteKeyword" size="small" clearable :placeholder="t('dagWorkflows.searchNodes')" />
-        </div>
-        <div class="palette-body">
-          <div v-for="group in filteredPaletteGroups" :key="group.key" class="palette-group">
-            <div class="palette-group-title">{{ group.label }}</div>
-            <button
-              v-for="item in group.items"
-              :key="item.type"
-              class="palette-item"
-              type="button"
-              draggable="true"
-              :title="`${item.desc} · ${t('dagWorkflows.dragNodeHint')}`"
-              @dragstart="onPaletteDragStart($event, item.type)"
-              @dragend="onPaletteDragEnd"
-              @click="addNodeFromPalette(item.type)"
-            >
-              <span class="palette-item-icon" :class="`node-${item.type}`">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="nodeIcon(item.type)" /></svg>
-              </span>
-              <span class="palette-item-title">{{ item.label }}</span>
-              <span class="palette-item-add">+</span>
-            </button>
+      <div v-if="paletteOpen" class="palette-overlay" @pointerdown="closePalette">
+        <aside class="node-palette" :style="paletteStyle" @pointerdown.stop>
+          <div class="palette-search">
+            <n-input v-model:value="paletteKeyword" clearable :placeholder="t('dagWorkflows.searchNodesPlugins')">
+              <template #prefix>
+                <svg class="palette-search-ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3 3" /></svg>
+              </template>
+            </n-input>
           </div>
-          <div v-if="!filteredPaletteGroups.length" class="palette-empty">{{ t('dagWorkflows.noMatchingNodes') }}</div>
-        </div>
-        <div class="palette-foot">{{ t('dagWorkflows.dragNodeHint') }}</div>
-      </aside>
+          <div class="palette-body">
+            <template v-for="group in filteredPaletteGroups" :key="group.key">
+              <div v-if="group.label" class="palette-group-title">{{ group.label }}</div>
+              <div class="palette-grid">
+                <button
+                  v-for="item in group.items"
+                  :key="item.key"
+                  class="palette-item"
+                  type="button"
+                  draggable="true"
+                  :title="`${item.desc || ''} · ${t('dagWorkflows.dragNodeHint')}`"
+                  @dragstart="onPaletteDragStart($event, item.type, item)"
+                  @dragend="onPaletteDragEnd"
+                  @click="addNodeFromPaletteItem(item)"
+                >
+                  <span class="palette-item-icon" :style="{ background: item.color || '#4e40e5' }">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="item.icon || 'M12 4v16M4 12h16'" /></svg>
+                  </span>
+                  <span class="palette-item-title">{{ item.label }}</span>
+                  <svg v-if="item.premium" class="palette-premium" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.4 10.2 6 6 10.6 1.8 6z" /></svg>
+                </button>
+              </div>
+            </template>
+            <div v-if="!filteredPaletteGroups.length" class="palette-empty">{{ t('dagWorkflows.noMatchingNodes') }}</div>
+          </div>
+        </aside>
+      </div>
 
-      <div class="canvas-area">
+      <div id="dag-canvas-area" class="canvas-area">
         <div
           ref="viewportRef"
           class="canvas-viewport"
@@ -190,30 +193,54 @@
           </svg>
 
           <div
+            v-for="frame in containerFrames"
+            :key="`frame-${frame.node.id}`"
+            class="container-frame"
+            :class="`frame-${frame.node.type}`"
+            :style="frameStyle(frame)"
+            @pointerdown.stop
+          >
+            <div class="container-frame-head">
+              <span class="container-frame-title">{{ frame.label }}</span>
+              <button class="container-frame-add" type="button" @click.stop="openContainerAdd(frame.node, $event)">＋ {{ t('dagWorkflows.addNode') }}</button>
+            </div>
+          </div>
+
+          <div
             v-for="node in graph.nodes"
             :key="node.id"
             class="node-card"
-            :class="[`node-${node.type}`, { active: isNodeSelected(node.id), 'connect-target': connectTargetId === node.id, 'connect-invalid': connectInvalidId === node.id }]"
-            :style="nodeStyle(node)"
+            :class="[nodeClass(node), { active: isNodeSelected(node.id), 'connect-target': connectTargetId === node.id, 'connect-invalid': connectInvalidId === node.id, 'child-node': Boolean(node.config?.parentId) }]"
+            :style="[nodeStyle(node), nodeAccentStyle(node)]"
             :data-node-id="node.id"
             @pointerdown="onNodePointerDown($event, node)"
           >
             <span v-if="nodeRunStatus[node.id]" class="node-run-bar" :class="`run-${nodeRunStatus[node.id]}`" />
             <div class="node-top">
               <span class="node-icon">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="nodeIcon(node.type)" /></svg>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="nodeIconForNode(node)" /></svg>
               </span>
               <div class="node-copy">
                 <div class="node-title">{{ node.title || node.id }}</div>
-                <div class="node-type-label">{{ nodeTypeLabel(node.type) }}</div>
+                <div class="node-type-label">{{ nodeVisual(node).label }}</div>
               </div>
-              <button v-if="node.type !== 'start'" class="node-duplicate" type="button" :title="t('dagWorkflows.duplicateNode')" @pointerdown.stop @click.stop="duplicateNode(node)">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <rect x="9" y="9" width="10" height="11" rx="2" />
-                  <path d="M15 9V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" />
-                </svg>
+              <button class="node-test" type="button" :title="t('dagWorkflows.testNode')" @pointerdown.stop @click.stop="testNode(node)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg>
               </button>
-              <button v-if="node.type !== 'start'" class="node-remove" type="button" @pointerdown.stop @click.stop="removeNode(node)">×</button>
+              <n-dropdown
+                trigger="click"
+                placement="bottom-end"
+                :options="nodeCardMenuOptions"
+                @select="(key: string) => onNodeCardMenuSelect(key, node)"
+              >
+                <button class="node-more" type="button" :title="t('dagWorkflows.actions')" @pointerdown.stop @click.stop>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="5" cy="12" r="1.8" />
+                    <circle cx="12" cy="12" r="1.8" />
+                    <circle cx="19" cy="12" r="1.8" />
+                  </svg>
+                </button>
+              </n-dropdown>
             </div>
             <div class="node-subtitle">{{ nodeSummary(node) }}</div>
 
@@ -230,23 +257,17 @@
                 @pointerdown.stop.prevent="startConnect($event, node, port.key)"
                 @click.stop
               />
-              <n-dropdown
+              <button
                 v-for="port in outputPorts(node)"
                 :key="`add-${port.key}`"
-                trigger="click"
-                :options="addNodeOptions"
-                @select="(type: string) => addNodeFromPort(type, node.id, port.key)"
-              >
-                <button
-                  class="port-add"
-                  :class="port.key"
-                  :style="{ top: port.top }"
-                  type="button"
-                  :title="t('dagWorkflows.addNode')"
-                  @pointerdown.stop
-                  @click.stop
-                >+</button>
-              </n-dropdown>
+                class="port-add"
+                :class="port.key"
+                :style="{ top: port.top }"
+                type="button"
+                :title="t('dagWorkflows.addNode')"
+                @pointerdown.stop
+                @click.stop="openPortAddPalette($event, node.id, port.key)"
+              >+</button>
             </template>
           </div>
 
@@ -327,7 +348,7 @@
           </button>
         </div>
         <div class="toolbar-pill toolbar-actions">
-          <button class="tb-primary" type="button" @click="togglePalette">
+          <button class="tb-primary" type="button" @click="openToolbarPalette">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
             {{ t('dagWorkflows.addNode') }}
           </button>
@@ -378,308 +399,94 @@
       </div>
     </div>
 
-    <aside v-if="panelOpen" class="side-panel">
-        <div class="side-panel-head">
-          <div class="panel-heading">
-            <span
-              class="panel-head-icon"
-              :class="selectedNode ? `node-${selectedNode.type}` : panelTab === 'test' ? 'node-start' : panelTab === 'versions' ? 'node-variable' : 'node-llm'"
+    <aside v-if="panelOpen" class="side-panel" :style="{ width: `${panelWidth}px`, flexBasis: `${panelWidth}px` }">
+      <div class="side-panel-resize-handle" @pointerdown.stop.prevent="startPanelResize" />
+        <div class="side-panel-head" :class="{ 'node-panel-head': selectedNode && panelTab === 'config' }">
+          <template v-if="selectedNode && panelTab === 'config'">
+            <div
+              class="node-head-title-row"
+              :style="{ '--node-head-tint': nodeVisual(selectedNode).tint }"
             >
-              <svg v-if="selectedNode" viewBox="0 0 24 24" aria-hidden="true"><path :d="nodeIcon(selectedNode.type)" /></svg>
-              <svg v-else-if="panelTab === 'test'" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg>
-              <svg v-else-if="panelTab === 'versions'" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v4l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" /></svg>
-              <svg v-else viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
-            </span>
-            <div class="panel-head-copy">
-              <div class="panel-title">{{ panelTitle }}</div>
-              <div class="panel-subtitle">{{ panelSubtitle }}</div>
+              <span class="panel-head-icon" :style="{ background: nodeVisual(selectedNode).color, color: '#fff' }">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="nodeIconForNode(selectedNode)" /></svg>
+              </span>
+              <div class="node-head-title-copy">
+                <span class="node-title-text">{{ selectedNode.title || selectedNode.id }}</span>
+                <span v-if="isSubworkflowNode(selectedNode)" class="node-head-extra-icons" aria-hidden="true">
+                  <svg viewBox="0 0 16 16"><ellipse cx="8" cy="4.5" rx="4.4" ry="1.7" /><path d="M3.6 4.5v7c0 .9 2 1.7 4.4 1.7s4.4-.8 4.4-1.7v-7" /></svg>
+                  <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5" /><path d="M8 4.8V8l2.2 1.4" /></svg>
+                </span>
+              </div>
+              <div class="node-head-actions">
+                <button
+                  v-if="resolvePanelKey(selectedNode) !== 'output'"
+                  class="panel-icon-btn"
+                  type="button"
+                  :title="t('dagWorkflows.testNode')"
+                  @click="panelTab = 'test'"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg>
+                </button>
+                <n-dropdown
+                  trigger="click"
+                  placement="bottom-end"
+                  :options="nodeMenuOptions"
+                  @select="onNodeMenuSelect"
+                >
+                  <button class="panel-icon-btn" type="button" :title="t('dagWorkflows.actions')">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="5" cy="12" r="1.8" />
+                      <circle cx="12" cy="12" r="1.8" />
+                      <circle cx="19" cy="12" r="1.8" />
+                    </svg>
+                  </button>
+                </n-dropdown>
+                <button class="panel-close" type="button" :title="t('dagWorkflows.closePanel')" @click="panelOpen = false">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+                </button>
+              </div>
             </div>
-          </div>
-          <button class="panel-close" type="button" :title="t('dagWorkflows.closePanel')" @click="panelOpen = false">×</button>
+            <div class="node-head-description">
+              <textarea
+                :value="nodeDescription(selectedNode)"
+                class="node-desc-input"
+                :rows="descriptionRows(selectedNode)"
+                :placeholder="t('dagWorkflows.npAddDescription')"
+                @input="setNodeDescription(($event.target as HTMLTextAreaElement).value)"
+              />
+            </div>
+          </template>
+          <template v-else>
+            <div class="panel-heading">
+              <span
+                class="panel-head-icon"
+                :class="selectedNode ? `node-${selectedNode.type}` : panelTab === 'test' ? 'node-start' : panelTab === 'versions' ? 'node-variable' : 'node-llm'"
+              >
+                <svg v-if="selectedNode" viewBox="0 0 24 24" aria-hidden="true"><path :d="nodeIconForNode(selectedNode)" /></svg>
+                <svg v-else-if="panelTab === 'test'" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg>
+                <svg v-else-if="panelTab === 'versions'" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v4l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" /></svg>
+                <svg v-else viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
+              </span>
+              <div class="panel-head-copy">
+                <div class="panel-title">{{ panelTitle }}</div>
+                <div class="panel-subtitle">{{ panelSubtitle }}</div>
+              </div>
+            </div>
+            <button class="panel-close" type="button" :title="t('dagWorkflows.closePanel')" @click="panelOpen = false">×</button>
+          </template>
         </div>
-
-        <div class="panel-tabs">
+        <div v-if="!(selectedNode && panelTab === 'config')" class="panel-tabs">
           <button type="button" :class="{ active: panelTab === 'config' }" @click="panelTab = 'config'">{{ t('dagWorkflows.config') }}</button>
           <button type="button" :class="{ active: panelTab === 'test' }" @click="panelTab = 'test'">{{ t('dagWorkflows.testRun') }}</button>
           <button type="button" :class="{ active: panelTab === 'versions' }" @click="panelTab = 'versions'">{{ t('dagWorkflows.versions') }}</button>
         </div>
 
-        <div class="side-panel-body">
+        <div class="side-panel-body" :class="{ 'is-node-panel': selectedNode && panelTab === 'config' }">
           <template v-if="panelTab === 'config'">
             <template v-if="selectedNode">
-              <n-form class="panel-form" label-placement="top" size="small">
-                <n-form-item :label="t('dagWorkflows.nodeTitle')">
-                  <n-input v-model:value="selectedNode.title" />
-                </n-form-item>
-
-                <template v-if="selectedNode.type === 'start'">
-                  <div class="section-title">{{ t('dagWorkflows.inputName') }}</div>
-                  <div v-for="(input, index) in startInputs" :key="`in-${index}`" class="config-block">
-                    <n-input v-model:value="input.name" :placeholder="t('dagWorkflows.inputName')" />
-                    <div class="inline-row">
-                      <n-select v-model:value="input.type" :options="inputTypeOptions" class="flex-1" />
-                      <n-checkbox v-model:checked="input.required">{{ t('dagWorkflows.inputRequired') }}</n-checkbox>
-                      <n-button size="tiny" quaternary type="error" @click="startInputs.splice(index, 1)">×</n-button>
-                    </div>
-                    <n-input v-model:value="input.description" :placeholder="t('dagWorkflows.inputDescription')" />
-                  </div>
-                  <n-button size="tiny" secondary @click="addStartInput">{{ t('dagWorkflows.addInput') }}</n-button>
-                </template>
-
-                <template v-else-if="selectedNode.type === 'end' || selectedNode.type === 'output'">
-                  <div class="section-title">{{ t('dagWorkflows.outputName') }}</div>
-                  <div v-for="(output, index) in endOutputs" :key="`out-${index}`" class="config-block">
-                    <n-input v-model:value="output.name" :placeholder="t('dagWorkflows.outputName')" />
-                    <div class="inline-row">
-                      <n-input v-model:value="output.value" :placeholder="t('dagWorkflows.outputValue')" class="flex-1" />
-                      <n-button size="tiny" quaternary type="error" @click="endOutputs.splice(index, 1)">×</n-button>
-                    </div>
-                  </div>
-                  <n-button size="tiny" secondary @click="addEndOutput">{{ t('dagWorkflows.addOutput') }}</n-button>
-                </template>
-
-                <template v-else-if="selectedNode.type === 'llm'">
-                  <n-form-item :label="t('dagWorkflows.model')">
-                    <n-input v-model:value="selectedNode.config.modelInstanceId" placeholder="model instance id" />
-                  </n-form-item>
-                  <n-form-item :label="t('dagWorkflows.systemPrompt')">
-                    <n-input v-model:value="selectedNode.config.systemPrompt" type="textarea" :autosize="{ minRows: 2, maxRows: 5 }" />
-                  </n-form-item>
-                  <n-form-item :label="t('dagWorkflows.prompt')">
-                    <n-input v-model:value="selectedNode.config.prompt" type="textarea" :autosize="{ minRows: 3, maxRows: 8 }" placeholder="{{start.query}}" />
-                  </n-form-item>
-                  <div class="inline-row">
-                    <n-form-item :label="t('dagWorkflows.outputKey')" class="flex-1">
-                      <n-input v-model:value="selectedNode.config.outputKey" />
-                    </n-form-item>
-                    <n-form-item :label="t('dagWorkflows.temperature')" class="flex-1">
-                      <n-input-number v-model:value="selectedNode.config.temperature" :min="0" :max="2" :step="0.1" class="full" />
-                    </n-form-item>
-                  </div>
-                  <div class="inline-row">
-                    <n-form-item :label="t('dagWorkflows.maxTokens')" class="flex-1">
-                      <n-input-number v-model:value="selectedNode.config.maxTokens" :min="16" :max="32000" :step="100" class="full" />
-                    </n-form-item>
-                    <n-form-item label="JSON" class="flex-1">
-                      <n-switch v-model:value="selectedNode.config.parseJson" />
-                    </n-form-item>
-                  </div>
-                </template>
-
-                <template v-else-if="selectedNode.type === 'tool'">
-                  <n-form-item :label="t('dagWorkflows.capabilityRef')">
-                    <n-input v-model:value="selectedNode.config.capabilityRef" placeholder="knowledge.search@v1" />
-                  </n-form-item>
-                  <n-form-item :label="t('dagWorkflows.argumentsJson')">
-                    <n-input v-model:value="argumentsText" type="textarea" :autosize="{ minRows: 5, maxRows: 12 }" @blur="commitArguments" />
-                  </n-form-item>
-                </template>
-
-                <template v-else-if="selectedNode.type === 'condition'">
-                  <n-form-item :label="t('dagWorkflows.left')">
-                    <n-input v-model:value="selectedNode.config.left" placeholder="{{llm_1.text}}" />
-                  </n-form-item>
-                  <n-form-item :label="t('dagWorkflows.operator')">
-                    <n-select v-model:value="selectedNode.config.operator" :options="operatorOptions" />
-                  </n-form-item>
-                  <n-form-item :label="t('dagWorkflows.right')">
-                    <n-input v-model:value="selectedNode.config.right" />
-                  </n-form-item>
-                </template>
-
-                <template v-else-if="selectedNode.type === 'variable'">
-                  <n-form-item :label="t('dagWorkflows.variableName')">
-                    <n-input v-model:value="selectedNode.config.name" />
-                  </n-form-item>
-                  <n-form-item :label="t('dagWorkflows.variableValue')">
-                    <n-input v-model:value="selectedNode.config.value" placeholder="{{start.query}}" />
-                  </n-form-item>
-                </template>
-
-                <template v-else-if="selectedNode.type === 'knowledge'">
-                  <n-form-item :label="t('dagWorkflows.capabilityRef')">
-                    <n-input v-model:value="selectedNode.config.capabilityRef" placeholder="knowledge.search@v1" />
-                  </n-form-item>
-                  <n-form-item :label="t('dagWorkflows.knowledgeQuery')">
-                    <n-input v-model:value="selectedNode.config.query" type="textarea" :autosize="{ minRows: 2, maxRows: 5 }" placeholder="{{start.input}}" />
-                  </n-form-item>
-                  <div class="inline-row">
-                    <n-form-item :label="t('dagWorkflows.knowledgeTopK')" class="flex-1">
-                      <n-input-number v-model:value="selectedNode.config.topK" :min="1" :max="50" class="full" />
-                    </n-form-item>
-                    <n-form-item :label="t('dagWorkflows.knowledgeScore')" class="flex-1">
-                      <n-input-number v-model:value="selectedNode.config.scoreThreshold" :min="0" :max="1" :step="0.05" class="full" />
-                    </n-form-item>
-                  </div>
-                </template>
-
-                <template v-else-if="selectedNode.type === 'subworkflow'">
-                  <n-form-item :label="t('dagWorkflows.subworkflowRef')">
-                    <n-input v-model:value="selectedNode.config.workflow" placeholder="workflow_slug" />
-                  </n-form-item>
-                  <n-form-item :label="t('dagWorkflows.argumentsJson')">
-                    <n-input v-model:value="argumentsText" type="textarea" :autosize="{ minRows: 5, maxRows: 12 }" @blur="commitArguments" />
-                  </n-form-item>
-                </template>
-
-                <template v-else-if="selectedNode.type === 'code'">
-                  <n-form-item :label="t('dagWorkflows.codeLanguage')">
-                    <n-select v-model:value="selectedNode.config.language" :options="codeLanguageOptions" />
-                  </n-form-item>
-                  <n-form-item :label="t('dagWorkflows.codeBody')">
-                    <n-input v-model:value="selectedNode.config.code" type="textarea" :autosize="{ minRows: 8, maxRows: 18 }" placeholder="def main(input): ..." />
-                  </n-form-item>
-                </template>
-
-                <template v-else-if="selectedNode.type === 'intent'">
-                  <n-form-item :label="t('dagWorkflows.intentPrompt')">
-                    <n-input v-model:value="selectedNode.config.prompt" type="textarea" :autosize="{ minRows: 2, maxRows: 5 }" placeholder="{{start.input}}" />
-                  </n-form-item>
-                  <div class="section-title">{{ t('dagWorkflows.intentBranches') }}</div>
-                  <div v-for="(intent, index) in intentList" :key="`intent-${index}`" class="config-block">
-                    <n-input v-model:value="intent.name" :placeholder="t('dagWorkflows.intentName')" />
-                    <div class="inline-row">
-                      <n-input v-model:value="intent.description" :placeholder="t('dagWorkflows.intentDescription')" class="flex-1" />
-                      <n-button size="tiny" quaternary type="error" @click="intentList.splice(index, 1)">×</n-button>
-                    </div>
-                  </div>
-                  <n-button size="tiny" secondary @click="addIntent">{{ t('dagWorkflows.addIntent') }}</n-button>
-                </template>
-
-                <template v-else-if="selectedNode.type === 'loop'">
-                  <n-form-item :label="t('dagWorkflows.loopType')">
-                    <n-select v-model:value="selectedNode.config.loopType" :options="loopTypeOptions" />
-                  </n-form-item>
-                  <n-form-item v-if="selectedNode.config.loopType !== 'count'" :label="t('dagWorkflows.loopItems')">
-                    <n-input v-model:value="selectedNode.config.items" placeholder="{{start.input}}" />
-                  </n-form-item>
-                  <n-form-item :label="t('dagWorkflows.loopMax')">
-                    <n-input-number v-model:value="selectedNode.config.maxIterations" :min="1" :max="1000" class="full" />
-                  </n-form-item>
-                </template>
-
-                <template v-else-if="selectedNode.type === 'batch'">
-                  <n-form-item :label="t('dagWorkflows.batchItems')">
-                    <n-input v-model:value="selectedNode.config.items" placeholder="{{start.input}}" />
-                  </n-form-item>
-                  <div class="inline-row">
-                    <n-form-item :label="t('dagWorkflows.batchSize')" class="flex-1">
-                      <n-input-number v-model:value="selectedNode.config.batchSize" :min="1" :max="1000" class="full" />
-                    </n-form-item>
-                    <n-form-item :label="t('dagWorkflows.batchConcurrency')" class="flex-1">
-                      <n-input-number v-model:value="selectedNode.config.concurrency" :min="1" :max="50" class="full" />
-                    </n-form-item>
-                  </div>
-                </template>
-
-                <template v-else-if="selectedNode.type === 'setvariable'">
-                  <div class="section-title">{{ t('dagWorkflows.setvariableAssignments') }}</div>
-                  <div v-for="(item, index) in setVariableList" :key="`assign-${index}`" class="config-block">
-                    <n-input v-model:value="item.name" :placeholder="t('dagWorkflows.assignmentName')" />
-                    <div class="inline-row">
-                      <n-input v-model:value="item.value" :placeholder="t('dagWorkflows.assignmentValue')" class="flex-1" />
-                      <n-button size="tiny" quaternary type="error" @click="setVariableList.splice(index, 1)">×</n-button>
-                    </div>
-                  </div>
-                  <n-button size="tiny" secondary @click="addAssignment">{{ t('dagWorkflows.addAssignment') }}</n-button>
-                </template>
-
-                <template v-else-if="selectedNode.type === 'text'">
-                  <n-form-item :label="t('dagWorkflows.textOperation')">
-                    <n-select v-model:value="selectedNode.config.operation" :options="textOperationOptions" />
-                  </n-form-item>
-                  <n-form-item :label="t('dagWorkflows.textTemplate')">
-                    <n-input v-model:value="selectedNode.config.text" type="textarea" :autosize="{ minRows: 2, maxRows: 6 }" placeholder="{{start.input}}" />
-                  </n-form-item>
-                  <template v-if="selectedNode.config.operation === 'replace'">
-                    <n-form-item :label="t('dagWorkflows.textFind')">
-                      <n-input v-model:value="selectedNode.config.find" />
-                    </n-form-item>
-                    <n-form-item :label="t('dagWorkflows.textReplaceWith')">
-                      <n-input v-model:value="selectedNode.config.replace" />
-                    </n-form-item>
-                  </template>
-                </template>
-
-                <template v-else-if="selectedNode.type === 'json'">
-                  <n-form-item :label="t('dagWorkflows.jsonMode')">
-                    <n-select v-model:value="selectedNode.config.mode" :options="jsonModeOptions" />
-                  </n-form-item>
-                  <n-form-item :label="t('dagWorkflows.jsonInput')">
-                    <n-input v-model:value="selectedNode.config.input" type="textarea" :autosize="{ minRows: 2, maxRows: 5 }" placeholder="{{start.input}}" />
-                  </n-form-item>
-                  <n-form-item :label="t('dagWorkflows.jsonOutputKey')">
-                    <n-input v-model:value="selectedNode.config.outputKey" />
-                  </n-form-item>
-                </template>
-
-                <template v-else-if="selectedNode.type === 'http'">
-                  <div class="inline-row">
-                    <n-form-item :label="t('dagWorkflows.httpMethod')" style="width: 120px">
-                      <n-select v-model:value="selectedNode.config.method" :options="httpMethodOptions" />
-                    </n-form-item>
-                    <n-form-item :label="t('dagWorkflows.httpUrl')" class="flex-1">
-                      <n-input v-model:value="selectedNode.config.url" placeholder="https://api.example.com" />
-                    </n-form-item>
-                  </div>
-                  <n-form-item :label="t('dagWorkflows.httpHeaders')">
-                    <n-input v-model:value="httpHeadersText" type="textarea" :autosize="{ minRows: 3, maxRows: 8 }" @blur="commitHttpHeaders" />
-                  </n-form-item>
-                  <n-form-item :label="t('dagWorkflows.httpBody')">
-                    <n-input v-model:value="selectedNode.config.body" type="textarea" :autosize="{ minRows: 3, maxRows: 10 }" />
-                  </n-form-item>
-                  <n-form-item :label="t('dagWorkflows.httpOutputKey')">
-                    <n-input v-model:value="selectedNode.config.outputKey" />
-                  </n-form-item>
-                </template>
-
-                <template v-else-if="selectedNode.type === 'database'">
-                  <n-form-item :label="t('dagWorkflows.dbOperation')">
-                    <n-select v-model:value="selectedNode.config.operation" :options="dbOperationOptions" />
-                  </n-form-item>
-                  <n-form-item :label="t('dagWorkflows.dbCollection')">
-                    <n-input v-model:value="selectedNode.config.collection" />
-                  </n-form-item>
-                  <n-form-item :label="t('dagWorkflows.dbFilters')">
-                    <n-input v-model:value="dbFiltersText" type="textarea" :autosize="{ minRows: 3, maxRows: 8 }" @blur="commitDbFilters" />
-                  </n-form-item>
-                  <n-form-item v-if="selectedNode.config.operation === 'insert' || selectedNode.config.operation === 'update'" :label="t('dagWorkflows.dbData')">
-                    <n-input v-model:value="dbDataText" type="textarea" :autosize="{ minRows: 3, maxRows: 10 }" @blur="commitDbData" />
-                  </n-form-item>
-                </template>
-
-                <template v-else-if="selectedNode.type === 'question'">
-                  <n-form-item :label="t('dagWorkflows.questionText')">
-                    <n-input v-model:value="selectedNode.config.question" type="textarea" :autosize="{ minRows: 2, maxRows: 5 }" />
-                  </n-form-item>
-                  <n-form-item :label="t('dagWorkflows.questionVariable')">
-                    <n-input v-model:value="selectedNode.config.variable" />
-                  </n-form-item>
-                  <div class="section-title">{{ t('dagWorkflows.questionOptions') }}</div>
-                  <div v-for="(option, index) in questionOptionList" :key="`option-${index}`" class="inline-row option-row">
-                    <n-input v-model:value="questionOptionList[index]" class="flex-1" />
-                    <n-button size="tiny" quaternary type="error" @click="questionOptionList.splice(index, 1)">×</n-button>
-                  </div>
-                  <n-button size="tiny" secondary @click="addQuestionOption">{{ t('dagWorkflows.addOption') }}</n-button>
-                </template>
-
-                <template v-else-if="selectedNode.type === 'parallel'">
-                  <n-alert type="info" :bordered="false">{{ t('dagWorkflows.nodeParallel') }}</n-alert>
-                </template>
-
-                <template v-else>
-                  <n-form-item :label="t('dagWorkflows.configJson')">
-                    <n-input v-model:value="genericConfigText" type="textarea" :autosize="{ minRows: 6, maxRows: 16 }" @blur="commitGenericConfig" />
-                  </n-form-item>
-                </template>
-              </n-form>
-
-              <div class="panel-actions">
-                <n-button v-if="selectedNode.type !== 'start'" type="error" secondary size="small" block @click="removeNode(selectedNode)">
-                  {{ t('dagWorkflows.deleteNode') }}
-                </n-button>
-              </div>
+              <NodePanelHost :key="selectedNode.id" :node="selectedNode" :graph="graph" />
             </template>
+
 
             <template v-else>
               <n-form class="panel-form" label-placement="top" size="small">
@@ -759,6 +566,17 @@
         </div>
       </aside>
     </div>
+
+    <n-modal v-model:show="renameModalOpen" :mask-closable="true">
+      <div class="rename-dialog" @pointerdown.stop>
+        <div class="rename-dialog-title">{{ t('dagWorkflows.renameNode') }}</div>
+        <n-input v-model:value="renameValue" size="small" :placeholder="t('dagWorkflows.nodeTitle')" @keyup.enter="confirmRename" />
+        <div class="rename-dialog-actions">
+          <n-button size="small" @click="renameModalOpen = false">{{ t('dagWorkflows.cancel') }}</n-button>
+          <n-button size="small" type="primary" @click="confirmRename">{{ t('dagWorkflows.confirm') }}</n-button>
+        </div>
+      </div>
+    </n-modal>
   </div>
 </template>
 
@@ -767,6 +585,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import { useMessage } from 'naive-ui'
 import { t } from '@/composables/i18n'
+import NodePanelHost from './node-panels/NodePanelHost.vue'
+import { NODE_VISUALS, getVisual, resolvePanelKey, visualForNode } from './node-panels/nodeMeta'
 import {
   getDagWorkflow,
   listDagWorkflowVersions,
@@ -808,18 +628,7 @@ const versions = ref<DagWorkflowVersion[]>([])
 const selectedId = ref('')
 const selectedNodeIds = ref<string[]>([])
 const savedSnapshot = ref('')
-const argumentsText = ref('{}')
-const genericConfigText = ref('{}')
-const httpHeadersText = ref('{}')
-const dbFiltersText = ref('{}')
-const dbDataText = ref('{}')
 
-// Node types whose config is edited through a dedicated form below.
-const STRUCTURED_CONFIG_TYPES = new Set<DagNodeType>([
-  'start', 'end', 'llm', 'tool', 'knowledge', 'subworkflow', 'code', 'condition',
-  'intent', 'loop', 'batch', 'variable', 'setvariable', 'parallel', 'text', 'json',
-  'http', 'database', 'output', 'question',
-])
 const runResult = ref<any>(null)
 const testModelInstanceId = ref('')
 const testValues = reactive<Record<string, any>>({})
@@ -833,6 +642,38 @@ const pan = reactive<Point>({ x: 0, y: 0 })
 const zoom = ref(1)
 const panning = ref(false)
 const nodeDragging = ref(false)
+const PANEL_MIN_WIDTH = 360
+const PANEL_MAX_WIDTH = 546
+const PANEL_WIDTH_KEY = 'dag-node-panel-width'
+function clampPanelWidth(value: number): number {
+  if (!Number.isFinite(value)) return PANEL_MIN_WIDTH
+  return Math.max(PANEL_MIN_WIDTH, Math.min(PANEL_MAX_WIDTH, Math.round(value)))
+}
+const panelWidth = ref(clampPanelWidth(Number(localStorage.getItem(PANEL_WIDTH_KEY) || PANEL_MIN_WIDTH)))
+let panelResize: { pointerId: number; startX: number; startWidth: number } | null = null
+function onPanelResizeMove(event: PointerEvent) {
+  if (!panelResize || event.pointerId !== panelResize.pointerId) return
+  panelWidth.value = clampPanelWidth(panelResize.startWidth - (event.clientX - panelResize.startX))
+}
+function onPanelResizeUp(event: PointerEvent) {
+  if (panelResize && event.pointerId !== panelResize.pointerId) return
+  panelResize = null
+  window.removeEventListener('pointermove', onPanelResizeMove)
+  window.removeEventListener('pointerup', onPanelResizeUp)
+  window.removeEventListener('pointercancel', onPanelResizeUp)
+  try {
+    localStorage.setItem(PANEL_WIDTH_KEY, String(panelWidth.value))
+  } catch {
+    // ignore storage failures
+  }
+}
+function startPanelResize(event: PointerEvent) {
+  if (event.button !== 0) return
+  panelResize = { pointerId: event.pointerId, startX: event.clientX, startWidth: panelWidth.value }
+  window.addEventListener('pointermove', onPanelResizeMove)
+  window.addEventListener('pointerup', onPanelResizeUp)
+  window.addEventListener('pointercancel', onPanelResizeUp)
+}
 const panelOpen = ref(false)
 const panelTab = ref<PanelTab>('config')
 const connecting = ref<{ sourceId: string; sourcePort: PortKey; reverseTargetId?: string } | null>(null)
@@ -844,6 +685,13 @@ const nodeRunStatus = ref<Record<string, string>>({})
 const paletteOpen = ref(false)
 const paletteKeyword = ref('')
 const paletteDragging = ref(false)
+let paletteDragItem: PaletteItem | null = null
+const containerAddForId = ref('')
+const paletteConnectSource = ref<{ sourceId: string; port: PortKey } | null>(null)
+const paletteAnchorRect = ref<{ left: number; right: number; top: number; bottom: number; width: number; height: number } | null>(null)
+const renameModalOpen = ref(false)
+const renameTargetId = ref('')
+const renameValue = ref('')
 const selectedEdge = ref<DagEdge | null>(null)
 const minimapOpen = ref(window.innerWidth >= 1280)
 const viewportWidth = ref(0)
@@ -985,6 +833,23 @@ function nodeTypeLabel(type: DagNodeType): string {
   return t(`dagWorkflows.${nodeTypeKey(type)}`)
 }
 
+function nodeVisual(node: Pick<DagNode, 'type' | 'title' | 'config'>) {
+  return visualForNode(node)
+}
+
+function nodeClass(node: Pick<DagNode, 'type' | 'title' | 'config'>): string {
+  return `node-${resolvePanelKey(node)}`
+}
+
+function nodeIconForNode(node: Pick<DagNode, 'type' | 'title' | 'config'>): string {
+  return nodeVisual(node).icon
+}
+
+function nodeAccentStyle(node: Pick<DagNode, 'type' | 'title' | 'config'>): Record<string, string> {
+  const visual = nodeVisual(node)
+  return { '--node-accent': visual.color, '--node-tint': visual.tint }
+}
+
 const NODE_ICONS: Record<DagNodeType, string> = {
   start: 'M8 5l11 7-11 7z',
   end: 'M6 4v16M6 5h12l-2 4 2 4H6',
@@ -1018,6 +883,73 @@ function statusLabel(): string {
 }
 
 const selectedNode = computed(() => graph.value.nodes.find((node) => node.id === selectedId.value) || null)
+const selectedNodeDescription = computed({
+  get: () => (selectedNode.value ? nodeDescription(selectedNode.value) : ''),
+  set: (value: string) => setNodeDescription(value),
+})
+const nodeMenuOptions = computed(() => [
+  { label: t('dagWorkflows.renameNode'), key: 'rename' },
+  { label: t('dagWorkflows.duplicateNode'), key: 'duplicate' },
+  { label: t('dagWorkflows.deleteNode'), key: 'delete' },
+])
+const nodeCardMenuOptions = computed(() => nodeMenuOptions.value)
+
+function openRename(node: DagNode) {
+  renameTargetId.value = node.id
+  renameValue.value = node.title || node.id
+  renameModalOpen.value = true
+}
+function confirmRename() {
+  const node = graph.value.nodes.find((item) => item.id === renameTargetId.value)
+  if (node && renameValue.value.trim()) {
+    node.title = renameValue.value.trim()
+    scheduleHistoryPush()
+  }
+  renameModalOpen.value = false
+}
+function testNode(node: DagNode) {
+  selectOnlyNode(node.id)
+  panelOpen.value = true
+  panelTab.value = 'test'
+}
+function onNodeCardMenuSelect(key: string, node: DagNode) {
+  if (key === 'rename') {
+    openRename(node)
+  } else if (key === 'duplicate') {
+    duplicateNode(node)
+  } else if (key === 'delete') {
+    removeNode(node)
+    if (selectedId.value === node.id) panelOpen.value = false
+  }
+}
+function onNodeMenuSelect(key: string) {
+  const node = selectedNode.value
+  if (!node) return
+  if (key === 'rename') {
+    openRename(node)
+  } else if (key === 'duplicate') {
+    duplicateNode(node)
+  } else if (key === 'delete') {
+    removeNode(node)
+    panelOpen.value = false
+  }
+}
+
+function isSubworkflowNode(node: Pick<DagNode, 'type' | 'title' | 'config'>): boolean {
+  return resolvePanelKey(node) === 'subworkflow'
+}
+function nodeDescription(node: Pick<DagNode, 'type' | 'title' | 'config'>): string {
+  return String(node.config?.description || nodeVisual(node).description || '')
+}
+function setNodeDescription(value: string) {
+  if (selectedNode.value) selectedNode.value.config.description = value
+}
+function descriptionRows(node: Pick<DagNode, 'type' | 'title' | 'config'>): number {
+  const text = nodeDescription(node)
+  let units = 0
+  for (const char of text) units += /[\u0000-\u00ff]/.test(char) ? 0.55 : 1
+  return Math.max(1, Math.ceil(units / 28))
+}
 const selectedNodes = computed(() => graph.value.nodes.filter((node) => selectedNodeIds.value.includes(node.id)))
 
 function isNodeSelected(id: string): boolean {
@@ -1071,114 +1003,231 @@ const startInputs = computed<any[]>(() => {
   if (!Array.isArray(start.config.inputs)) start.config.inputs = []
   return start.config.inputs
 })
-const endOutputs = computed<any[]>(() => {
-  const node = selectedNode.value
-  if (!node || (node.type !== 'end' && node.type !== 'output')) return []
-  if (!Array.isArray(node.config.outputs)) node.config.outputs = []
-  return node.config.outputs
-})
 
-const intentList = computed<any[]>(() => {
-  const node = selectedNode.value
-  if (!node || node.type !== 'intent') return []
-  if (!Array.isArray(node.config.intents)) node.config.intents = []
-  return node.config.intents
-})
-const setVariableList = computed<any[]>(() => {
-  const node = selectedNode.value
-  if (!node || node.type !== 'setvariable') return []
-  if (!Array.isArray(node.config.assignments)) node.config.assignments = []
-  return node.config.assignments
-})
-const questionOptionList = computed<string[]>(() => {
-  const node = selectedNode.value
-  if (!node || node.type !== 'question') return []
-  if (!Array.isArray(node.config.options)) node.config.options = []
-  return node.config.options
-})
-
-const inputTypeOptions = ['string', 'number', 'integer', 'boolean', 'object', 'array'].map((value) => ({ label: value, value }))
-const operatorOptions = ['equals', 'not_equals', 'contains', 'not_contains', 'is_empty', 'is_not_empty', 'gt', 'gte', 'lt', 'lte']
-  .map((value) => ({ label: value, value }))
-const codeLanguageOptions = [
-  { label: 'Python', value: 'python' },
-  { label: 'JavaScript', value: 'javascript' },
-]
-const loopTypeOptions = computed(() => [
-  { label: t('dagWorkflows.loopArray'), value: 'array' },
-  { label: t('dagWorkflows.loopCount'), value: 'count' },
-  { label: t('dagWorkflows.loopCondition'), value: 'condition' },
-])
-const textOperationOptions = computed(() => [
-  { label: t('dagWorkflows.textOperationTemplate'), value: 'template' },
-  { label: t('dagWorkflows.textConcat'), value: 'concat' },
-  { label: t('dagWorkflows.textReplace'), value: 'replace' },
-])
-const jsonModeOptions = computed(() => [
-  { label: t('dagWorkflows.jsonParse'), value: 'parse' },
-  { label: t('dagWorkflows.jsonStringify'), value: 'stringify' },
-])
-const httpMethodOptions = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((value) => ({ label: value, value }))
-const dbOperationOptions = computed(() => [
-  { label: t('dagWorkflows.dbQuery'), value: 'query' },
-  { label: t('dagWorkflows.dbInsert'), value: 'insert' },
-  { label: t('dagWorkflows.dbUpdate'), value: 'update' },
-  { label: t('dagWorkflows.dbDelete'), value: 'delete' },
-])
-const PALETTE_DESCRIPTIONS: Record<string, string> = {
-  llm: 'dagWorkflows.nodeLlmDesc',
-  tool: 'dagWorkflows.nodeToolDesc',
-  knowledge: 'dagWorkflows.nodeKnowledgeDesc',
-  subworkflow: 'dagWorkflows.nodeSubworkflowDesc',
-  code: 'dagWorkflows.nodeCodeDesc',
-  condition: 'dagWorkflows.nodeConditionDesc',
-  intent: 'dagWorkflows.nodeIntentDesc',
-  loop: 'dagWorkflows.nodeLoopDesc',
-  batch: 'dagWorkflows.nodeBatchDesc',
-  variable: 'dagWorkflows.nodeVariableDesc',
-  setvariable: 'dagWorkflows.nodeSetvariableDesc',
-  parallel: 'dagWorkflows.nodeParallelDesc',
-  text: 'dagWorkflows.nodeTextDesc',
-  json: 'dagWorkflows.nodeJsonDesc',
-  http: 'dagWorkflows.nodeHttpDesc',
-  database: 'dagWorkflows.nodeDatabaseDesc',
-  output: 'dagWorkflows.nodeOutputDesc',
-  question: 'dagWorkflows.nodeQuestionDesc',
-  end: 'dagWorkflows.nodeEndDesc',
+interface PaletteItem {
+  key: string
+  label: string
+  type: DagNodeType
+  title?: string
+  config?: Record<string, any>
+  color?: string
+  icon?: string
+  desc?: string
+  premium?: boolean
+  visualKey?: string
 }
 
-// Grouping mirrors Coze Studio's node library.
-const PALETTE_GROUPS: Array<{ key: string; labelKey: string; types: DagNodeType[] }> = [
-  { key: 'basic', labelKey: 'paletteBasic', types: ['llm', 'tool', 'knowledge', 'subworkflow', 'code'] },
-  { key: 'logic', labelKey: 'paletteLogic', types: ['condition', 'intent', 'loop', 'batch', 'variable', 'setvariable', 'parallel'] },
-  { key: 'data', labelKey: 'paletteData', types: ['text', 'json', 'http', 'database'] },
-  { key: 'output', labelKey: 'paletteOutput', types: ['output', 'question', 'end'] },
+interface PaletteGroup {
+  key: string
+  label: string
+  items: PaletteItem[]
+}
+
+function makePaletteItem(key: string, label: string, type: DagNodeType, extra: Partial<PaletteItem> = {}): PaletteItem {
+  const visual = getVisual(extra.visualKey || key)
+  return {
+    key,
+    label,
+    type,
+    title: label,
+    color: visual.color,
+    icon: visual.icon,
+    desc: visual.description,
+    ...extra,
+  }
+}
+
+function favoriteItem(key: string, label: string, color: string, premium = false): PaletteItem {
+  return {
+    key,
+    label,
+    type: 'tool',
+    title: label,
+    config: { capabilityRef: `coze.favorite.${key}`, arguments: {} },
+    color,
+    icon: 'M12 3l7 4v10l-7 4-7-4V7l7-4zm0 4.2L8.2 9.4 12 11.6l3.8-2.2L12 7.2z',
+    desc: label,
+    premium,
+  }
+}
+
+function extraItem(key: string, label: string, extra: Partial<PaletteItem> = {}): PaletteItem {
+  const visual = getVisual(key)
+  return {
+    key,
+    label,
+    type: 'tool',
+    title: label,
+    config: { capabilityRef: `coze.${key}`, uiKind: key, arguments: {} },
+    color: visual.color,
+    icon: visual.icon,
+    desc: visual.description,
+    ...extra,
+  }
+}
+
+const PALETTE_GROUPS: PaletteGroup[] = [
+  {
+    key: 'top',
+    label: '',
+    items: [
+      makePaletteItem('llm', '大模型', 'llm'),
+      makePaletteItem('tool', '插件', 'tool'),
+      makePaletteItem('subworkflow', '工作流', 'subworkflow'),
+    ],
+  },
+  {
+    key: 'favorites',
+    label: '已收藏插件',
+    items: [
+      favoriteItem('music_bg', '背景音乐库', '#2f7cf6'),
+      favoriteItem('image_format', '图片格式转换', '#3b82f6'),
+      favoriteItem('image_understand', '图片理解', '#1f6feb'),
+      favoriteItem('dream_video', '即梦视频生成', '#1d4ed8'),
+      favoriteItem('voice_synth', '语音合成', '#111827', true),
+      favoriteItem('video_tools', '视频工具', '#7c8594', true),
+      favoriteItem('video_edit', '视频剪辑工具', '#2563eb', true),
+      favoriteItem('jianying', '剪映小助手', '#111827'),
+      favoriteItem('dream_image', '即梦图片生成', '#111827'),
+    ],
+  },
+  {
+    key: 'logic',
+    label: '业务逻辑',
+    items: [
+      makePaletteItem('code', '代码', 'code'),
+      makePaletteItem('condition', '选择器', 'condition'),
+      makePaletteItem('intent', '意图识别', 'intent'),
+      makePaletteItem('loop', '循环', 'loop'),
+      makePaletteItem('batch', '批处理', 'batch'),
+      makePaletteItem('variable', '变量聚合', 'variable'),
+      makePaletteItem('parallel', '异步任务', 'parallel', { visualKey: 'asyncTask' }),
+    ],
+  },
+  {
+    key: 'io',
+    label: '输入&输出',
+    items: [
+      makePaletteItem('start', '输入', 'start', { visualKey: 'start' }),
+      makePaletteItem('end', '输出', 'end', { visualKey: 'output' }),
+    ],
+  },
+  {
+    key: 'database',
+    label: '数据库',
+    items: [
+      makePaletteItem('db_sql', 'SQL自定义', 'database', { visualKey: 'dbSql', config: { operation: 'sql' } }),
+      makePaletteItem('db_insert', '新增数据', 'database', { visualKey: 'dbInsert', config: { operation: 'insert' } }),
+      makePaletteItem('db_update', '更新数据', 'database', { visualKey: 'dbUpdate', config: { operation: 'update' } }),
+      makePaletteItem('db_query', '查询数据', 'database', { visualKey: 'dbQuery', config: { operation: 'query' } }),
+      makePaletteItem('db_delete', '删除数据', 'database', { visualKey: 'dbDelete', config: { operation: 'delete' } }),
+    ],
+  },
+  {
+    key: 'knowledge',
+    label: '知识库',
+    items: [
+      makePaletteItem('knowledge_write', '知识库写入', 'knowledge', { visualKey: 'knowledgeWrite', config: { kind: 'write' } }),
+      makePaletteItem('knowledge_search', '知识库检索', 'knowledge', { visualKey: 'knowledgeSearch', config: { kind: 'search' } }),
+      makePaletteItem('knowledge_delete', '知识库删除', 'knowledge', { visualKey: 'knowledgeDelete', config: { kind: 'delete' } }),
+      extraItem('longTermWrite', '长期记忆写入', { premium: true }),
+      extraItem('longTermSearch', '长期记忆检索', { premium: true }),
+    ],
+  },
+  {
+    key: 'data',
+    label: '数据',
+    items: [
+      makePaletteItem('setvariable', '变量赋值', 'setvariable'),
+    ],
+  },
+  {
+    key: 'image',
+    label: '图像处理',
+    items: [
+      extraItem('imageGenerate', '图像生成', { premium: true }),
+      extraItem('canvas', '画板'),
+      extraItem('cutout', '抠图', { premium: true }),
+      extraItem('promptOptimize', '提示词优化', { premium: true }),
+      extraItem('qualityEnhance', '画质提升', { premium: true }),
+      {
+        key: 'moreImage',
+        label: '更多图像插件',
+        type: 'tool',
+        title: '更多图像插件',
+        config: { capabilityRef: 'coze.plugins.more', uiKind: 'tool', arguments: {} },
+        color: '#86909c',
+        icon: 'M6 12h.01M12 12h.01M18 12h.01',
+        desc: '更多图像插件',
+      },
+    ],
+  },
+  {
+    key: 'media',
+    label: '音视频处理',
+    items: [
+      extraItem('videoGenerate', '视频生成', { premium: true }),
+      extraItem('videoExtractAudio', '视频提取音频'),
+      extraItem('videoExtractFrames', '视频抽帧'),
+    ],
+  },
+  {
+    key: 'components',
+    label: '组件',
+    items: [
+      makePaletteItem('question', '问答', 'question'),
+      makePaletteItem('text', '文本处理', 'text'),
+      makePaletteItem('http', 'HTTP 请求', 'http'),
+      makePaletteItem('json_stringify', 'JSON 序列化', 'json', { visualKey: 'jsonStringify', config: { mode: 'stringify' } }),
+      makePaletteItem('json_parse', 'JSON 反序列化', 'json', { visualKey: 'jsonParse', config: { mode: 'parse' } }),
+    ],
+  },
+  {
+    key: 'conversation',
+    label: '会话管理',
+    items: [
+      extraItem('conversationCreate', '创建会话'),
+      extraItem('conversationUpdate', '修改会话'),
+      extraItem('conversationDelete', '删除会话'),
+      extraItem('conversationList', '查询会话列表'),
+    ],
+  },
+  {
+    key: 'conversationHistory',
+    label: '会话历史',
+    items: [
+      extraItem('conversationHistoryGet', '查询会话历史'),
+      extraItem('conversationHistoryClear', '清空会话历史'),
+    ],
+  },
+  {
+    key: 'message',
+    label: '消息',
+    items: [
+      extraItem('messageCreate', '创建消息'),
+      extraItem('messageUpdate', '修改消息'),
+      extraItem('messageDelete', '删除消息'),
+      extraItem('messageList', '查询消息列表'),
+    ],
+  },
 ]
 
-const paletteGroups = computed(() => {
-  const make = (type: DagNodeType) => ({
-    type,
-    label: nodeTypeLabel(type),
-    desc: t(PALETTE_DESCRIPTIONS[type] || 'dagWorkflows.nodeUnset'),
-  })
-  return PALETTE_GROUPS.map((group) => ({
-    key: group.key,
-    label: t(`dagWorkflows.${group.labelKey}`),
-    items: group.types.map(make),
-  }))
-})
+const HIDDEN_PALETTE_GROUPS = new Set(['favorites', 'conversation', 'conversationHistory', 'message', 'image', 'media'])
+const paletteGroups = computed<PaletteGroup[]>(() => PALETTE_GROUPS.filter((group) => !HIDDEN_PALETTE_GROUPS.has(group.key)))
 
 const addNodeOptions = computed(() =>
-  PALETTE_GROUPS.flatMap((group) => group.types.map((type) => ({ label: nodeTypeLabel(type), key: type }))),
+  paletteGroups.value.flatMap((group) => group.items
+    .filter((item, index, list) => list.findIndex((other) => other.label === item.label) === index)
+    .map((item) => ({ label: item.label, key: item.key }))),
 )
 
-const filteredPaletteGroups = computed(() => {
+const filteredPaletteGroups = computed<PaletteGroup[]>(() => {
   const keyword = paletteKeyword.value.trim().toLowerCase()
   if (!keyword) return paletteGroups.value
   return paletteGroups.value
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => `${item.label} ${item.desc} ${item.type}`.toLowerCase().includes(keyword)),
+      items: group.items.filter((item) => `${item.label} ${item.desc || ''} ${item.key}`.toLowerCase().includes(keyword)),
     }))
     .filter((group) => group.items.length > 0)
 })
@@ -1243,8 +1292,9 @@ function redo() {
   applySnapshot(value)
 }
 
-function onPaletteDragStart(event: DragEvent, type: DagNodeType) {
+function onPaletteDragStart(event: DragEvent, type: DagNodeType, item?: PaletteItem) {
   paletteDragging.value = true
+  paletteDragItem = item || null
   if (!event.dataTransfer) return
   event.dataTransfer.setData('application/x-dag-node-type', type)
   event.dataTransfer.effectAllowed = 'copy'
@@ -1253,25 +1303,176 @@ function onPaletteDragStart(event: DragEvent, type: DagNodeType) {
 function onPaletteDragEnd() {
   window.setTimeout(() => {
     paletteDragging.value = false
+    paletteDragItem = null
   }, 50)
 }
 
-function onPaletteDrop(event: DragEvent) {
-  const type = event.dataTransfer?.getData('application/x-dag-node-type') as DagNodeType | ''
-  if (!type) return
-  const point = stagePoint(event.clientX, event.clientY)
-  addNode(type, undefined, undefined, point)
-  paletteOpen.value = false
+const paletteStyle = computed<Record<string, string>>(() => {
+  const rect = paletteAnchorRect.value
+  const width = 445
+  const margin = 8
+  const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1280
+  const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 800
+  if (!rect) return { left: `${margin}px`, top: `${margin}px`, maxHeight: `${viewportHeight - margin * 2}px` }
+  const left = Math.max(margin, Math.min(rect.left, viewportWidth - width - margin))
+  const belowTop = rect.bottom + margin
+  const availableBelow = viewportHeight - belowTop - margin
+  if (availableBelow >= 280) {
+    return {
+      left: `${left}px`,
+      top: `${belowTop}px`,
+      maxHeight: `${Math.max(240, availableBelow)}px`,
+    }
+  }
+  const preferredHeight = Math.min(720, viewportHeight - margin * 2)
+  const top = Math.max(margin, rect.top - preferredHeight - margin)
+  return {
+    left: `${left}px`,
+    top: `${top}px`,
+    maxHeight: `${preferredHeight}px`,
+  }
+})
+
+function capturePaletteAnchor(target: EventTarget | null): void {
+  const element = target instanceof HTMLElement ? target : null
+  if (!element) {
+    paletteAnchorRect.value = null
+    return
+  }
+  const rect = element.getBoundingClientRect()
+  paletteAnchorRect.value = {
+    left: rect.left,
+    right: rect.right,
+    top: rect.top,
+    bottom: rect.bottom,
+    width: rect.width,
+    height: rect.height,
+  }
 }
 
-function togglePalette() {
-  paletteOpen.value = !paletteOpen.value
+function openPaletteFromEvent(
+  event: Event,
+  options: { connectSource?: { sourceId: string; port: PortKey }; containerId?: string } = {},
+): void {
+  capturePaletteAnchor(event.currentTarget)
+  paletteConnectSource.value = options.connectSource || null
+  containerAddForId.value = options.containerId || ''
+  paletteKeyword.value = ''
+  paletteOpen.value = true
+}
+
+function openToolbarPalette(event: Event): void {
+  if (paletteOpen.value) {
+    closePalette()
+    return
+  }
+  openPaletteFromEvent(event)
+}
+
+function openPortAddPalette(event: Event, sourceId: string, port: PortKey): void {
+  openPaletteFromEvent(event, { connectSource: { sourceId, port } })
+}
+
+function onPaletteDrop(event: DragEvent) {
+  const type = (paletteDragItem?.type || event.dataTransfer?.getData('application/x-dag-node-type')) as DagNodeType | ''
+  if (!type) return
+  const point = stagePoint(event.clientX, event.clientY)
+  const connectSource = paletteConnectSource.value
+  if (paletteDragItem) {
+    const item = paletteDragItem
+    if (connectSource && item.type !== 'start') {
+      addNode(item.type, connectSource.sourceId, connectSource.port, point, { title: item.title || item.label, config: item.config })
+    } else {
+      addNode(item.type, undefined, undefined, point, { title: item.title || item.label, config: item.config })
+    }
+  } else if (connectSource && type !== 'start') {
+    addNode(type, connectSource.sourceId, connectSource.port, point)
+  } else {
+    addNode(type, undefined, undefined, point)
+  }
+  closePalette()
+}
+
+function closePalette() {
+  paletteOpen.value = false
+  containerAddForId.value = ''
+  paletteConnectSource.value = null
+  paletteAnchorRect.value = null
+  paletteDragItem = null
+}
+
+function togglePalette(event?: Event) {
+  if (paletteOpen.value) closePalette()
+  else if (event) openPaletteFromEvent(event)
+  else paletteOpen.value = true
+}
+
+function addNodeFromPaletteItem(item: PaletteItem, dropPoint?: Point) {
+  if (paletteDragging.value) return
+  const connectSource = paletteConnectSource.value
+  if (item.type === 'start') {
+    const start = graph.value.nodes.find((node) => node.type === 'start')
+    if (start) {
+      selectOnlyNode(start.id)
+      panelTab.value = 'config'
+      panelOpen.value = true
+      closePalette()
+      return
+    }
+  }
+  const preset = { title: item.title || item.label, config: item.config }
+  if (connectSource) {
+    addNode(item.type, connectSource.sourceId, connectSource.port, dropPoint, preset)
+  } else {
+    addNode(item.type, undefined, undefined, dropPoint, preset)
+  }
+  closePalette()
 }
 
 function addNodeFromPalette(type: DagNodeType) {
   if (paletteDragging.value) return
-  addNode(type)
-  paletteOpen.value = false
+  const connectSource = paletteConnectSource.value
+  if (connectSource) addNode(type, connectSource.sourceId, connectSource.port)
+  else addNode(type)
+  closePalette()
+}
+
+const FRAME_WIDTH = 420
+const FRAME_HEIGHT = 270
+const FRAME_OFFSET_X = NODE_WIDTH + 56
+const FRAME_OFFSET_Y = -28
+
+const containerFrames = computed(() => graph.value.nodes
+  .filter((node) => node.type === 'loop' || node.type === 'batch')
+  .map((node) => {
+    const pos = positions.value[node.id] || { x: 0, y: 0 }
+    return {
+      node,
+      x: pos.x + FRAME_OFFSET_X,
+      y: pos.y + FRAME_OFFSET_Y,
+      w: FRAME_WIDTH,
+      h: FRAME_HEIGHT,
+      label: node.type === 'loop' ? '循环体' : '批处理体',
+    }
+  }))
+
+function frameStyle(frame: { x: number; y: number; w: number; h: number }) {
+  return {
+    transform: `translate3d(${frame.x}px, ${frame.y}px, 0)`,
+    width: `${frame.w}px`,
+    height: `${frame.h}px`,
+  }
+}
+
+function openContainerAdd(node: DagNode, event?: Event) {
+  if (event) {
+    openPaletteFromEvent(event, { containerId: node.id })
+    return
+  }
+  containerAddForId.value = node.id
+  paletteConnectSource.value = null
+  paletteAnchorRect.value = null
+  paletteOpen.value = true
 }
 
 function selectEdge(edge: DagEdge) {
@@ -2063,7 +2264,7 @@ function onNodePointerDown(event: PointerEvent, node: DagNode) {
     return
   }
   const target = event.target as Element | null
-  if (target?.closest('.port, .port-add, .node-remove, .node-duplicate')) return
+  if (target?.closest('.port, .port-add, .node-test, .node-more')) return
   event.preventDefault()
   event.stopPropagation()
   if (event.shiftKey || event.metaKey || event.ctrlKey) {
@@ -2078,6 +2279,18 @@ function onNodePointerDown(event: PointerEvent, node: DagNode) {
   }
   const ids = [...selectedNodeIds.value]
   if (!ids.length) ids.push(node.id)
+  if ((node.type === 'loop' || node.type === 'batch') && !event.shiftKey && !event.metaKey && !event.ctrlKey) {
+    const queue = [node.id]
+    while (queue.length) {
+      const parentId = queue.shift() as string
+      for (const candidate of graph.value.nodes) {
+        if (candidate.config?.parentId === parentId && !ids.includes(candidate.id)) {
+          ids.push(candidate.id)
+          queue.push(candidate.id)
+        }
+      }
+    }
+  }
   const origins: Record<string, Point> = {}
   for (const id of ids) {
     const position = positions.value[id] || { x: 80, y: 80 }
@@ -2620,7 +2833,7 @@ function uniqueNodeId(type: DagNodeType): string {
 function defaultNodeConfig(type: DagNodeType): Record<string, any> {
   if (type === 'start') return { inputs: [] }
   if (type === 'end') return { outputs: [{ name: 'result', value: '' }] }
-  if (type === 'llm') return { modelInstanceId: '', systemPrompt: '', prompt: '', outputKey: 'text', temperature: 0.7, maxTokens: 2000, parseJson: false }
+  if (type === 'llm') return { modelInstanceId: '', systemPrompt: '', prompt: '', outputKey: 'output', responseFormat: 'text', temperature: 0.7, maxTokens: 2000, parseJson: false, skills: [], inputParameters: [], outputs: [{ name: 'output', type: 'string', description: '' }], settingOnError: {} }
   if (type === 'tool') return { capabilityRef: 'knowledge.search@v1', arguments: { query: '{{start.input}}' } }
   if (type === 'knowledge') return { capabilityRef: 'knowledge.search@v1', query: '{{start.input}}', topK: 5, scoreThreshold: 0.5 }
   if (type === 'subworkflow') return { workflow: '', arguments: {} }
@@ -2640,15 +2853,24 @@ function defaultNodeConfig(type: DagNodeType): Record<string, any> {
   return {}
 }
 
-function addNode(type: DagNodeType, sourceId?: string, sourcePort?: PortKey, dropPoint?: Point) {
+function addNode(
+  type: DagNodeType,
+  sourceId?: string,
+  sourcePort?: PortKey,
+  dropPoint?: Point,
+  preset?: { title?: string; config?: Record<string, any> },
+) {
   const id = uniqueNodeId(type)
-  const title = nodeTypeLabel(type)
-  const config = defaultNodeConfig(type)
+  const title = preset?.title || nodeTypeLabel(type)
+  const baseConfig = JSON.parse(JSON.stringify(defaultNodeConfig(type) || {}))
+  const config = { ...baseConfig, ...(preset?.config || {}) }
+  const containerSource = containerAddForId.value
+  if (containerSource) config.parentId = containerSource
   graph.value.nodes.push({ id, type, title, config })
 
   const startId = graph.value.nodes.find((node) => node.type === 'start')?.id || ''
-  let source = sourceId || selectedId.value || startId
-  if (graph.value.nodes.find((node) => node.id === source)?.type === 'end') source = startId
+  let source = containerSource || sourceId || selectedId.value || startId
+  if (!containerSource && graph.value.nodes.find((node) => node.id === source)?.type === 'end') source = startId
   const sourceNode = graph.value.nodes.find((node) => node.id === source)
   if (sourceNode && sourceNode.type !== 'end') {
     const port: PortKey = sourceNode.type === 'condition'
@@ -2666,6 +2888,14 @@ function addNode(type: DagNodeType, sourceId?: string, sourcePort?: PortKey, dro
       dropPoint.x - NODE_WIDTH / 2,
       dropPoint.y - NODE_HEIGHT / 2,
     )
+  } else if (containerSource) {
+    const base = positions.value[containerSource] || { x: 200, y: 200 }
+    const childCount = graph.value.nodes.filter((node) => node.config?.parentId === containerSource).length
+    const proposed = {
+      x: base.x + FRAME_OFFSET_X + 28 + (childCount % 2) * 196,
+      y: base.y + FRAME_OFFSET_Y + 56 + Math.floor(childCount / 2) * 62,
+    }
+    position = freePosition(proposed.x, proposed.y)
   } else {
     const base = source ? positions.value[source] : undefined
     const proposed = base ? { x: base.x + COLUMN_WIDTH, y: base.y } : { x: 200, y: 200 }
@@ -2829,6 +3059,18 @@ function removeNodes(ids: string[]): number {
     if (warnedEnd) message.warning(t('dagWorkflows.endRequired'))
     return 0
   }
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const node of graph.value.nodes) {
+      if (!set.has(node.id) && node.config?.parentId && set.has(node.config.parentId)) {
+        if (node.config.parentId && graph.value.nodes.some((parent) => parent.id === node.config.parentId && set.has(parent.id))) {
+          set.add(node.id)
+          grew = true
+        }
+      }
+    }
+  }
   graph.value.nodes = graph.value.nodes.filter((node) => !set.has(node.id))
   graph.value.edges = graph.value.edges.filter((edge) => !set.has(edge.source) && !set.has(edge.target))
   const nextPositions: Record<string, Point> = {}
@@ -2852,87 +3094,6 @@ function removeNodes(ids: string[]): number {
 function removeNode(node: DagNode) {
   removeNodes([node.id])
 }
-
-function addStartInput() {
-  const start = graph.value.nodes.find((node) => node.type === 'start')
-  if (!start) return
-  if (!Array.isArray(start.config.inputs)) start.config.inputs = []
-  start.config.inputs.push({ name: `input_${start.config.inputs.length + 1}`, type: 'string', required: false, description: '' })
-}
-
-function addEndOutput() {
-  const node = selectedNode.value
-  if (!node || (node.type !== 'end' && node.type !== 'output')) return
-  if (!Array.isArray(node.config.outputs)) node.config.outputs = []
-  node.config.outputs.push({ name: `output_${node.config.outputs.length + 1}`, value: '' })
-}
-
-function addIntent() {
-  intentList.value.push({ name: '', description: '' })
-}
-
-function addAssignment() {
-  setVariableList.value.push({ name: '', value: '' })
-}
-
-function addQuestionOption() {
-  questionOptionList.value.push('')
-}
-
-function commitObjectField(key: string, text: string) {
-  const node = selectedNode.value
-  if (!node) return
-  try {
-    const parsed = JSON.parse(text || '{}')
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not object')
-    node.config[key] = parsed
-  } catch {
-    message.error(t('dagWorkflows.jsonInvalid'))
-  }
-}
-
-function commitArguments() {
-  commitObjectField('arguments', argumentsText.value)
-}
-
-function commitHttpHeaders() {
-  commitObjectField('headers', httpHeadersText.value)
-}
-
-function commitDbFilters() {
-  commitObjectField('filters', dbFiltersText.value)
-}
-
-function commitDbData() {
-  commitObjectField('data', dbDataText.value)
-}
-
-function commitGenericConfig() {
-  try {
-    const parsed = JSON.parse(genericConfigText.value || '{}')
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not object')
-    if (selectedNode.value) selectedNode.value.config = parsed
-  } catch {
-    message.error(t('dagWorkflows.jsonInvalid'))
-  }
-}
-
-watch(selectedNode, (node) => {
-  if (!node) return
-  if (node.type === 'tool' || node.type === 'subworkflow') {
-    argumentsText.value = JSON.stringify(node.config.arguments || {}, null, 2)
-  }
-  if (node.type === 'http') {
-    httpHeadersText.value = JSON.stringify(node.config.headers || {}, null, 2)
-  }
-  if (node.type === 'database') {
-    dbFiltersText.value = JSON.stringify(node.config.filters || {}, null, 2)
-    dbDataText.value = JSON.stringify(node.config.data || {}, null, 2)
-  }
-  if (!STRUCTURED_CONFIG_TYPES.has(node.type)) {
-    genericConfigText.value = JSON.stringify(node.config || {}, null, 2)
-  }
-})
 
 watch(graph, scheduleHistoryPush, { deep: true })
 
@@ -3522,104 +3683,93 @@ onMounted(() => {
   overflow: hidden;
 }
 
+.palette-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: transparent;
+}
+
 .node-palette {
-  position: absolute;
-  top: 16px;
-  left: 16px;
-  z-index: 8;
-  width: 252px;
-  max-height: calc(100% - 32px);
+  position: fixed;
+  width: 445px;
   display: flex;
   flex-direction: column;
-  border: 1px solid #e6ebf5;
-  border-radius: 12px;
+  border-radius: 8px;
   background: #fff;
-  box-shadow: 0 18px 50px rgba(16, 38, 84, 0.16);
+  box-shadow: 0 12px 40px rgba(16, 38, 84, 0.22);
   overflow: hidden;
 }
 
-.palette-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 12px 12px 8px 14px;
-}
-
-.palette-title {
-  color: #17233d;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.palette-close {
-  width: 24px;
-  height: 24px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: #8a94a6;
-  font-size: 18px;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.palette-close:hover {
-  background: #f2f5fb;
-  color: #17233d;
-}
-
 .palette-search {
-  padding: 0 12px 10px;
-  border-bottom: 1px solid #f0f3f9;
+  flex: 0 0 auto;
+  padding: 12px 12px 8px;
+  background: #fff;
+}
+
+.palette-search .n-input {
+  height: 36px;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.palette-search .n-input .n-input__input-el {
+  font-size: 13px;
+}
+
+.palette-search-ico {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: #86909c;
+  stroke-width: 1.5;
+  stroke-linecap: round;
 }
 
 .palette-body {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 2px;
   min-height: 0;
   overflow: auto;
-  padding: 8px;
+  padding: 0 12px 14px;
+  background: #fff;
   scrollbar-width: thin;
 }
 
-.palette-group {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
+.palette-group-title {
+  padding: 14px 4px 6px;
+  color: #86909c;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
 }
 
-.palette-group-title {
-  padding: 8px 8px 4px;
-  color: #98a2b3;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+.palette-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 10px;
+  row-gap: 2px;
 }
 
 .palette-item {
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 100%;
-  height: 36px;
-  padding: 0 8px;
+  min-width: 0;
+  height: 38px;
+  padding: 0 6px;
   border: none;
-  border-radius: 8px;
+  border-radius: 6px;
   background: transparent;
   color: inherit;
   text-align: left;
-  cursor: grab;
+  cursor: pointer;
   transition: background-color 0.12s ease;
 }
 
 .palette-item:hover {
-  background: #f2f5fb;
+  background: #f2f3f5;
 }
 
 .palette-item:active {
@@ -3633,55 +3783,42 @@ onMounted(() => {
   height: 24px;
   place-items: center;
   border-radius: 6px;
-  background: var(--node-tint, #eaf0ff);
-  color: var(--node-accent, #2d63ff);
+  color: #fff;
 }
 
 .palette-item-icon svg {
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 2;
+  stroke-width: 1.9;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
 .palette-item-title {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
-  color: #17233d;
+  color: #1d2129;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 400;
+  line-height: 20px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.palette-item-add {
+.palette-premium {
   flex: 0 0 auto;
-  color: #a4afc1;
-  font-size: 16px;
-  line-height: 1;
-  opacity: 0;
-}
-
-.palette-item:hover .palette-item-add {
-  color: #4d53e8;
-  opacity: 1;
-}
-
-.palette-foot {
-  flex: 0 0 auto;
-  padding: 8px 14px;
-  border-top: 1px solid #f0f3f9;
-  color: #98a2b3;
-  font-size: 11px;
-  line-height: 1.4;
+  width: 11px;
+  height: 11px;
+  fill: rgba(78, 64, 229, 0.25);
+  stroke: #5b61ff;
+  stroke-width: 1.1;
 }
 
 .palette-empty {
-  padding: 24px 0;
+  padding: 30px 0;
   color: #98a2b3;
   font-size: 12px;
   text-align: center;
@@ -3733,7 +3870,7 @@ onMounted(() => {
   position: absolute;
   top: 0;
   left: 0;
-  z-index: 0;
+  z-index: 1;
   overflow: visible;
 }
 
@@ -3894,7 +4031,7 @@ onMounted(() => {
 
 .selection-box {
   position: absolute;
-  z-index: 2;
+  z-index: 3;
   border: 1px solid #4d53e8;
   border-radius: 2px;
   background: rgba(77, 83, 232, 0.08);
@@ -3920,7 +4057,7 @@ onMounted(() => {
   position: absolute;
   top: 0;
   left: 0;
-  z-index: 1;
+  z-index: 2;
   width: 260px;
   height: 84px;
   box-sizing: border-box;
@@ -3993,13 +4130,13 @@ onMounted(() => {
 
 .node-icon {
   flex: 0 0 auto;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   display: grid;
   place-items: center;
-  border-radius: 8px;
-  background: var(--node-tint, #eaf0ff);
-  color: var(--node-accent, #2d63ff);
+  border-radius: 6px;
+  background: var(--node-accent, #4d53e8);
+  color: #fff;
 }
 
 .node-icon svg {
@@ -4018,7 +4155,7 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding-right: 48px;
+  padding-right: 52px;
 }
 
 .node-type-label {
@@ -4048,8 +4185,8 @@ onMounted(() => {
   text-overflow: ellipsis;
 }
 
-.node-duplicate,
-.node-remove {
+.node-test,
+.node-more {
   position: absolute;
   top: 5px;
   width: 25px;
@@ -4058,49 +4195,102 @@ onMounted(() => {
   place-items: center;
   padding: 0;
   border: none;
-  border-radius: 7.5px;
+  border-radius: 6px;
   background: transparent;
-  color: #94a3b8;
-  font-size: 17.5px;
-  line-height: 1;
+  color: #6b7280;
   cursor: pointer;
   opacity: 0;
   transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease;
 }
 
-.node-duplicate {
-  right: 33px;
+.node-test {
+  right: 32px;
 }
 
-.node-duplicate svg {
-  width: 16.25px;
-  height: 16.25px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.node-remove {
+.node-more {
   right: 5px;
 }
 
-.node-card:hover .node-duplicate,
-.node-card.active .node-duplicate,
-.node-card:hover .node-remove,
-.node-card.active .node-remove {
+.node-test svg,
+.node-more svg {
+  width: 15px;
+  height: 15px;
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 1;
+}
+
+.node-test svg {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.node-card:hover .node-test,
+.node-card.active .node-test,
+.node-card:hover .node-more,
+.node-card.active .node-more {
   opacity: 1;
 }
 
-.node-duplicate:hover {
+.node-test:hover {
   background: #eef2ff;
   color: #4d53e8;
 }
 
-.node-remove:hover {
-  background: #fff1f2;
-  color: #e5484d;
+.node-more:hover {
+  background: #f2f3f5;
+  color: #1d2129;
+}
+
+.container-frame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  box-sizing: border-box;
+  border: 1px solid #d6dcf0;
+  border-radius: 12px;
+  background-color: rgba(246, 248, 255, 0.92);
+  background-image: radial-gradient(#dce3f4 1px, transparent 1px);
+  background-size: 16px 16px;
+  box-shadow: 0 2px 10px rgba(16, 38, 84, 0.04);
+}
+
+.container-frame.frame-batch {
+  border-color: #cfe8ec;
+  background-color: rgba(245, 252, 253, 0.92);
+}
+
+.container-frame-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 38px;
+  padding: 0 12px;
+  border-bottom: 1px dashed #d6dcf0;
+}
+
+.container-frame-title {
+  color: #4e5969;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.container-frame-add {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid #d6dcf0;
+  border-radius: 6px;
+  background: #fff;
+  color: #4e40e5;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.container-frame-add:hover {
+  background: #eef0ff;
+  border-color: #c7cbff;
 }
 
 .node-run-bar {
@@ -4541,14 +4731,14 @@ onMounted(() => {
 
 .side-panel {
   position: relative;
-  flex: 0 0 400px;
-  width: 400px;
-  min-width: 0;
+  flex: 0 0 360px;
+  width: 360px;
+  min-width: 360px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-left: 1px solid #edf1f7;
-  background: #fff;
+  border-left: 1px solid rgba(6, 7, 9, 0.12);
+  background: #fcfcff;
 }
 
 .side-panel-head {
@@ -4557,9 +4747,180 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  height: 64px;
+  min-height: 64px;
   padding: 0 14px 0 16px;
-  border-bottom: 1px solid #f0f3f9;
+  border-bottom: 1px solid rgba(6, 7, 9, 0.08);
+  background: #fcfcff;
+}
+
+.side-panel-resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 8;
+  width: 5px;
+  cursor: col-resize;
+}
+
+.side-panel-resize-handle:hover {
+  background: rgba(81, 71, 255, 0.12);
+}
+
+.side-panel-head.node-panel-head {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  min-height: 0;
+  height: auto;
+  padding: 0;
+  border-bottom: 1px solid #e5e6eb;
+  background: #fcfcff;
+}
+
+.node-head-title-row {
+  display: flex;
+  align-items: center;
+  padding: 12px 10px 8px 12px;
+  background: linear-gradient(180deg, var(--node-head-tint, #fcfcff) 0%, #fcfcff 100%);
+}
+
+.node-head-title-row .panel-head-icon {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  margin-right: 8px;
+  border-radius: 4px;
+}
+
+.node-head-title-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.node-title-text {
+  min-width: 0;
+  overflow: hidden;
+  color: #1d2129;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.node-head-extra-icons {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #86909c;
+}
+
+.node-head-extra-icons svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.node-head-title-row .panel-head-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.node-title-input {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #000;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 22px;
+}
+
+.node-title-input::placeholder {
+  color: rgba(28, 29, 35, 0.35);
+}
+
+.node-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  margin-left: 8px;
+}
+
+.panel-icon-btn {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(6, 7, 9, 0.5);
+  cursor: pointer;
+}
+
+.panel-icon-btn:hover {
+  background: rgba(6, 7, 9, 0.04);
+  color: rgba(6, 7, 9, 0.82);
+}
+
+.panel-icon-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+
+.node-head-description {
+  padding: 0 12px 10px;
+  background: #fcfcff;
+}
+
+.node-desc-input {
+  display: block;
+  width: 100%;
+  min-height: 18px;
+  padding: 0;
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: rgba(6, 7, 9, 0.55);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  overflow: hidden;
+  field-sizing: content;
+}
+
+.node-desc-input:hover {
+  color: rgba(6, 7, 9, 0.82);
+}
+
+.node-desc-input:focus {
+  color: rgba(6, 7, 9, 0.82);
+}
+
+.node-desc-input::placeholder {
+  color: transparent;
+}
+
+.node-desc-input:hover::placeholder,
+.node-desc-input:focus::placeholder {
+  color: rgba(28, 29, 35, 0.35);
 }
 
 .panel-heading {
@@ -4596,55 +4957,65 @@ onMounted(() => {
 
 .panel-close {
   flex: 0 0 auto;
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   display: grid;
   place-items: center;
   padding: 0;
   border: none;
-  border-radius: 7px;
+  border-radius: 6px;
   background: transparent;
-  color: #8a94a6;
-  font-size: 19px;
+  color: rgba(6, 7, 9, 0.65);
+  font-size: 18px;
   line-height: 1;
   cursor: pointer;
 }
 
+.panel-close svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
 .panel-close:hover {
-  background: #f2f5fb;
-  color: #17233d;
+  background: rgba(6, 7, 9, 0.04);
+  color: rgba(6, 7, 9, 0.82);
 }
 
 .panel-tabs {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 18px;
-  height: 44px;
-  padding: 0 16px;
-  border-bottom: 1px solid #f0f3f9;
+  gap: 16px;
+  height: 38px;
+  padding: 0 12px;
+  border-bottom: 1px solid rgba(6, 7, 9, 0.08);
+  background: #fcfcff;
 }
 
 .panel-tabs button {
-  height: 44px;
+  height: 38px;
   padding: 0;
   border: none;
   border-bottom: 2px solid transparent;
   background: transparent;
-  color: #7a8797;
-  font-size: 13px;
-  font-weight: 500;
+  color: rgba(6, 7, 9, 0.5);
+  font-size: 12px;
+  font-weight: 400;
   cursor: pointer;
 }
 
 .panel-tabs button:hover {
-  color: #17233d;
+  color: rgba(6, 7, 9, 0.82);
 }
 
 .panel-tabs button.active {
-  border-bottom-color: #4d53e8;
-  color: #4d53e8;
-  font-weight: 600;
+  border-bottom-color: #4e40e5;
+  color: #4e40e5;
+  font-weight: 500;
 }
 
 .side-panel-body {
@@ -4654,6 +5025,11 @@ onMounted(() => {
   padding: 16px;
   scrollbar-width: thin;
   scrollbar-color: #c8d7f0 transparent;
+}
+
+.side-panel-body.is-node-panel {
+  padding: 0;
+  background: #fcfcff;
 }
 
 .panel-footer {
@@ -4850,7 +5226,7 @@ onMounted(() => {
     right: 12px;
     bottom: 12px;
     z-index: 9;
-    width: 380px;
+    width: 360px;
     max-width: calc(100% - 24px);
     border: 1px solid #e6ebf5;
     border-radius: 12px;
@@ -4896,5 +5272,25 @@ onMounted(() => {
     width: auto;
     max-height: 74%;
   }
+}
+.rename-dialog {
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  padding: 20px;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 18px 50px rgba(16, 38, 84, 0.2);
+}
+.rename-dialog-title {
+  margin-bottom: 12px;
+  color: #1d2129;
+  font-size: 15px;
+  font-weight: 600;
+}
+.rename-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
 }
 </style>

@@ -190,6 +190,15 @@ export async function testRunDagWorkflow(
   return data
 }
 
+export async function optimizeDagPrompt(prompt: string, modelInstanceId = ''): Promise<{ prompt: string }> {
+  const { data } = await apiClient.post(
+    '/api/dag-workflows/prompt/optimize',
+    { prompt, modelInstanceId },
+    { timeout: 180_000 },
+  )
+  return data
+}
+
 export async function listDagRuns(definitionId?: string, limit = 50): Promise<DagRun[]> {
   const { data } = await apiClient.get('/api/dag-workflows/runs', { params: { definitionId, limit } })
   return data

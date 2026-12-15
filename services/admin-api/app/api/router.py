@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.api.routes import analytics, auth, dashboard, dag_runtime, deployment_status, directory, directory_import, directory_scope, dsh_automation, dsh_plugins, external_search, invite_history, invite_members, knowledge_directories, knowledge_documents, knowledge_settings, knowledge_source_settings, models, offline_packages, organizations, page_collection, personal_knowledge_internal, position_roles, presentation_settings, sandbox_images, sandbox_settings, setup, shortcut_settings, skill_lifecycle, skill_preparation_records, skills, system, system_audit, tools, traffic_allocations, topic_admission
+from app.api.routes import analytics, auth, dashboard, dag_runtime, data_sources, deployment_status, directory, directory_import, directory_scope, dsh_automation, dsh_plugins, external_search, invite_history, invite_members, knowledge_directories, knowledge_documents, knowledge_settings, knowledge_source_settings, models, offline_packages, organizations, page_collection, personal_knowledge_internal, position_roles, presentation_settings, sandbox_images, sandbox_settings, setup, shortcut_settings, skill_lifecycle, skill_preparation_records, skills, system, system_audit, tools, traffic_allocations, topic_admission
 
 api_router = APIRouter()
 api_router.include_router(system.router, tags=["system"])
@@ -35,6 +35,7 @@ api_router.include_router(skill_lifecycle.router, prefix="/skills", tags=["skill
 api_router.include_router(tools.router, prefix="/tools", tags=["tools"])
 api_router.include_router(external_search.router, prefix="/settings/external-search", tags=["external-search"])
 api_router.include_router(page_collection.router, prefix="/settings/page-collection", tags=["page-collection"])
+api_router.include_router(data_sources.router, prefix="/settings/data-sources", tags=["data-sources"])
 api_router.include_router(presentation_settings.router, prefix="/settings/presentation", tags=["presentation-settings"])
 api_router.include_router(shortcut_settings.router, prefix="/settings/shortcuts", tags=["shortcut-settings"])
 api_router.include_router(topic_admission.router, prefix="/settings/topic-admission", tags=["topic-admission"])

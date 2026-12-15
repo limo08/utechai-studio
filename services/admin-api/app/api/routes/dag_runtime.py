@@ -32,6 +32,12 @@ class TestRunPayload(BaseModel):
     modelInstanceId: str = ""
 
 
+class OptimizePromptPayload(BaseModel):
+    prompt: str = ""
+    modelInstanceId: str = ""
+    target: str = "system"
+
+
 def _forward(
     method: str,
     path: str,
@@ -132,6 +138,14 @@ async def enable_definition(definition_id: str, admin=Depends(get_current_admin_
 async def list_versions(definition_id: str, admin=Depends(get_current_admin_user)):
     path = f"/definitions/{urllib.parse.quote(definition_id, safe='')}/versions"
     return await asyncio.to_thread(_forward, "GET", path, str(admin["main_id"]))
+
+
+@router.post("/prompt/optimize")
+async def optimize_prompt(payload: OptimizePromptPayload, admin=Depends(get_current_admin_user)):
+    return await asyncio.to_thread(
+        _forward, "POST", "/prompt/optimize", str(admin["main_id"]),
+        payload.model_dump(exclude_unset=True),
+    )
 
 
 @router.post("/definitions/{definition_id}/test-run")

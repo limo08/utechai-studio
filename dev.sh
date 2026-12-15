@@ -74,6 +74,21 @@ kill_port() {
     fi
 }
 
+wait_for_http() {
+    local name="$1"
+    local url="$2"
+    local attempts="${3:-240}"
+    local i
+    for ((i = 1; i <= attempts; i++)); do
+        if curl --connect-timeout 1 --max-time 1 -fsS "$url" >/dev/null 2>&1; then
+            return 0
+        fi
+        sleep 0.5
+    done
+    echo "Warning: $name is not healthy at $url after $((attempts / 2))s; continuing..." >&2
+    return 0
+}
+
 cleanup_ports() {
     kill_port "$BACKEND_PORT"
     kill_port "$FRONTEND_PORT"
@@ -265,10 +280,12 @@ echo "Using Backend Python: $BACKEND_PYTHON_BIN"
 echo "Using Doc Processing Python: $DOC_PROCESSING_PYTHON_BIN"
 
 start_runtime_backend
-start_frontend
 start_admin_api
 start_document_processing_service
 start_document_worker
+wait_for_http "Backend" "http://127.0.0.1:$BACKEND_PORT/health"
+wait_for_http "Admin API" "http://127.0.0.1:$ADMIN_API_PORT/health"
+start_frontend
 start_admin_web
 start_plugin_ui_gateway
 

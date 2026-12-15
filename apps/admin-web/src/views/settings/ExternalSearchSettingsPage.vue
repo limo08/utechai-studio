@@ -80,6 +80,19 @@
         </svg>
         <span>{{ t('knowledgeSource.pageTitle') }}</span>
       </button>
+      <button
+        class="settings-nav-item"
+        :class="{ active: activeSection === 'data-sources' }"
+        type="button"
+        @click="switchSection('data-sources')"
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="nav-icon">
+          <ellipse cx="12" cy="5" rx="8" ry="3" />
+          <path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5" />
+          <path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" />
+        </svg>
+        <span>{{ t('datasources.title') }}</span>
+      </button>
       <button class="settings-nav-item" :class="{ active: activeSection === 'topic-admission' }" type="button" @click="switchSection('topic-admission')">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="nav-icon"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
         <span>{{ t('taskAdmission.title') }}</span>
@@ -403,6 +416,10 @@
       </n-spin>
     </main>
 
+    <main v-else-if="activeSection === 'data-sources'" class="settings-main">
+      <DataSourceSettingsPanel />
+    </main>
+
     <main v-else class="settings-main">
       <div class="settings-header">
         <div>
@@ -685,6 +702,7 @@ import ShortcutSchemeOverview from '@/components/settings/ShortcutSchemeOverview
 import TopicAdmissionPanel from '@/components/settings/TopicAdmissionPanel.vue';
 import SandboxStatusPanel from '@/components/settings/SandboxStatusPanel.vue';
 import KnowledgeSourceSettingsPanel from '@/components/settings/KnowledgeSourceSettingsPanel.vue';
+import DataSourceSettingsPanel from '@/components/settings/DataSourceSettingsPanel.vue';
 import {
   fetchExternalSearchProviders,
   saveExternalSearchProvider,
@@ -707,7 +725,7 @@ import {
 import adminProductUiExtension from '@utech-admin-product-extension';
 
 const message = useMessage();
-type SettingsSection = 'general' | 'shortcuts' | 'presentation' | 'external-search' | 'page-collection' | 'knowledge' | 'topic-admission' | 'sandbox';
+type SettingsSection = 'general' | 'shortcuts' | 'presentation' | 'external-search' | 'page-collection' | 'knowledge' | 'data-sources' | 'topic-admission' | 'sandbox';
 type ShortcutView = 'schemes' | 'default';
 
 const route = useRoute();
@@ -719,6 +737,7 @@ const sectionRouteMap: Record<SettingsSection, string> = {
   'external-search': '/settings/external-search',
   'page-collection': '/settings/page-collection',
   knowledge: '/settings/knowledge',
+  'data-sources': '/settings/data-sources',
   'topic-admission': '/settings/topic-admission',
   sandbox: '/settings/sandbox',
 };
@@ -758,6 +777,7 @@ function sectionFromPath(path: string): SettingsSection {
   if (path.includes('/settings/external-search')) return 'external-search';
   if (path.includes('/settings/page-collection')) return 'page-collection';
   if (path.includes('/settings/knowledge')) return 'knowledge';
+  if (path.includes('/settings/data-sources')) return 'data-sources';
   return 'general';
 }
 

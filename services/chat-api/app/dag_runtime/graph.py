@@ -26,7 +26,7 @@ PASSTHROUGH_NODE_TYPES = frozenset({
     "knowledge", "subworkflow", "code", "intent", "loop", "batch",
     "setvariable", "text", "json", "http", "database", "output", "question",
 })
-INPUT_TYPES = frozenset({"string", "number", "integer", "boolean", "object", "array"})
+INPUT_TYPES = frozenset({"string", "number", "integer", "boolean", "time", "file", "object", "array"})
 CONDITION_OPERATORS = frozenset({
     "equals", "not_equals", "contains", "not_contains",
     "is_empty", "is_not_empty", "gt", "gte", "lt", "lte",
@@ -48,6 +48,184 @@ def _safe_identifier(value: Any, *, field: str) -> str:
     if not text or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", text):
         raise DagGraphError(f"{field} must be a stable identifier")
     return text
+
+
+_GENERIC_TYPE_RE = re.compile(r"^(array|file)<([a-z_]+)>$")
+_INPUT_TYPE_ALIASES = {"str": "string", "int": "integer", "num": "number", "bool": "boolean"}
+_ELEMENT_TYPES = frozenset({"string", "integer", "number", "boolean", "time", "object", "array", "image", "video", "audio", "document", "other"})
+
+
+def normalize_input_type(raw: Any) -> str:
+    """Normalize an input parameter type while keeping Array<T>/File<T> detail."""
+    value = _text(raw, limit=32).lower().replace(" ", "") or "string"
+    value = _INPUT_TYPE_ALIASES.get(value, value)
+    if value in INPUT_TYPES:
+        return value
+    generic = _GENERIC_TYPE_RE.fullmatch(value)
+    if generic:
+        base, element = generic.groups()
+        if base == "file" and element in _ELEMENT_TYPES:
+            return f"file<{element}>"
+        if base == "array" and element in _ELEMENT_TYPES:
+            return f"array<{element}>"
+    raise DagGraphError(f"unsupported input type: {value}")
+
+
+def input_type_schema(value_type: str) -> dict[str, Any]:
+    """Convert an internal input type to a JSON-Schema compatible property."""
+    generic = _GENERIC_TYPE_RE.fullmatch(value_type)
+    if generic:
+        base, element = generic.groups()
+        if base == "array":
+            return {"type": "array", "items": input_type_schema(element)}
+        # File<T>: represented as a string URI/file descriptor to the model.
+        return {"type": "string"}
+    if value_type == "array":
+        return {"type": "array"}
+    if value_type == "time":
+        return {"type": "string", "format": "date-time"}
+    if value_type == "file":
+        return {"type": "string"}
+    if value_type in {"string", "integer", "number", "boolean", "object"}:
+        return {"type": value_type}
+    return {"type": "string"}
+
+
+_TYPE_ALIASES = {
+    "str": "string", "text": "string",
+    "int": "integer", "long": "integer", "int64": "integer",
+    "num": "number", "float": "number", "double": "number",
+    "bool": "boolean",
+    "datetime": "time", "date": "time",
+    "obj": "object", "json": "object", "map": "object",
+    "arr": "array", "list": "array",
+}
+_GENERIC_OUTPUT_RE = re.compile(r"^(array|file)<([a-z_]+)>$")
+
+
+def parse_param_type(raw: Any) -> tuple[str, str | None]:
+    """Return (base_type, element_type) for a persisted UI parameter type."""
+    value = _text(raw, limit=32).lower().replace(" ", "")
+    generic = _GENERIC_OUTPUT_RE.fullmatch(value)
+    if generic:
+        base, element = generic.groups()
+        if element in _INPUT_TYPE_ALIASES:
+            element = _INPUT_TYPE_ALIASES[element]
+        return base, element
+    if value in _INPUT_TYPE_ALIASES:
+        value = _INPUT_TYPE_ALIASES[value]
+    if value in _TYPE_ALIASES:
+        value = _TYPE_ALIASES[value]
+    if value == "{}":
+        return "object", None
+    if value == "array[]":
+        return "array", "object"
+    return value or "string", None
+
+
+def normalize_param_type(raw: Any, *, allow_file: bool = True, strict: bool = False) -> str:
+    """Canonicalise a page parameter type, optionally rejecting File outputs."""
+    value = _text(raw, limit=32)
+    if not value:
+        return ""
+    base, element = parse_param_type(value)
+    if base == "file":
+        if not allow_file:
+            raise DagGraphError("file output type is not supported")
+        if element:
+            return f"file<{element}>"
+        return "file"
+    if base == "array":
+        element = element or "object"
+        if element in _TYPE_ALIASES:
+            element = _TYPE_ALIASES[element]
+        return f"array<{element}>"
+    if base in INPUT_TYPES:
+        return base
+    if strict:
+        raise DagGraphError(f"unsupported parameter type: {value}")
+    return value
+
+
+def _normalize_param_rows(rows: Any, *, allow_file: bool = True, limit: int = 80) -> list[dict[str, Any]]:
+    if not isinstance(rows, list):
+        return []
+    result: list[dict[str, Any]] = []
+    for item in rows[:limit]:
+        if not isinstance(item, dict):
+            continue
+        row = dict(item)
+        row["name"] = _text(item.get("name"), limit=120)
+        if item.get("type") is not None:
+            row["type"] = normalize_param_type(item.get("type"), allow_file=allow_file)
+        if isinstance(item.get("children"), list):
+            row["children"] = _normalize_param_rows(item["children"], allow_file=False, limit=limit)
+        if "value" in row:
+            row["value"] = _limited_json(row.get("value"))
+        if "description" in row:
+            row["description"] = _text(row.get("description"), limit=500)
+        if "required" in row:
+            row["required"] = bool(row.get("required"))
+        result.append(row)
+    return result
+
+
+def _normalize_parameter_config(config: dict[str, Any]) -> dict[str, Any]:
+    """Keep page-authored parameter rows/types in sync with the backend contract."""
+    if not isinstance(config, dict):
+        return config
+    if isinstance(config.get("outputs"), list):
+        config["outputs"] = _normalize_param_rows(config["outputs"], allow_file=False)
+    for key in ("inputParameters", "variableParameters", "visionInputs", "assignments", "groups", "inputs"):
+        if isinstance(config.get(key), list):
+            config[key] = _normalize_param_rows(config[key], allow_file=True)
+    batch = config.get("batch")
+    if isinstance(batch, dict) and isinstance(batch.get("inputLists"), list):
+        batch["inputLists"] = _normalize_param_rows(batch["inputLists"], allow_file=True)
+    return config
+
+
+def output_param_schema(row: dict[str, Any]) -> dict[str, Any]:
+    """Build a nested JSON schema for one output parameter definition."""
+    raw_type = str(row.get("type") or "").strip()
+    children = row.get("children") if isinstance(row.get("children"), list) else []
+    base, element = parse_param_type(raw_type) if raw_type else ("", None)
+    if base == "array":
+        schema: dict[str, Any] = {"type": "array"}
+        if element == "object" and children:
+            item_schema = output_param_schema({"type": "object", "children": children})
+            schema["items"] = item_schema
+        elif element:
+            schema["items"] = output_param_schema({"type": element})
+        else:
+            schema["items"] = {"type": "object"}
+    elif base == "object":
+        if children:
+            props: dict[str, Any] = {}
+            required: list[str] = []
+            for child in children:
+                name = str(child.get("name") or "").strip()
+                if not name:
+                    continue
+                props[name] = output_param_schema(child)
+                if child.get("required"):
+                    required.append(name)
+            schema = {"type": "object", "properties": props}
+            if required:
+                schema["required"] = required
+        else:
+            schema = {"type": "object"}
+    elif base == "time":
+        schema = {"type": "string", "format": "date-time"}
+    elif base in {"string", "integer", "number", "boolean"}:
+        schema = {"type": base}
+    elif base == "file":
+        raise DagGraphError("file output type is not supported")
+    else:
+        schema = {"type": ["string", "number", "integer", "boolean", "object", "array", "null"]}
+    if row.get("description"):
+        schema["description"] = _text(row.get("description"), limit=500)
+    return schema
 
 
 def normalize_graph(raw: Any) -> dict[str, Any]:
@@ -126,6 +304,13 @@ def normalize_graph(raw: Any) -> dict[str, Any]:
 
 
 def normalize_node_config(node_type: str, config: dict[str, Any]) -> dict[str, Any]:
+    normalized = _normalize_node_config(node_type, config)
+    if isinstance(config, dict) and "description" in config:
+        normalized["description"] = _text(config.get("description"), limit=500)
+    return normalized
+
+
+def _normalize_node_config(node_type: str, config: dict[str, Any]) -> dict[str, Any]:
     if node_type == "start":
         inputs = []
         seen: set[str] = set()
@@ -136,9 +321,7 @@ def normalize_node_config(node_type: str, config: dict[str, Any]) -> dict[str, A
             if name in seen:
                 raise DagGraphError(f"duplicate start input: {name}")
             seen.add(name)
-            value_type = _text(item.get("type"), limit=16) or "string"
-            if value_type not in INPUT_TYPES:
-                raise DagGraphError(f"unsupported input type: {value_type}")
+            value_type = normalize_input_type(item.get("type"))
             inputs.append({
                 "name": name,
                 "type": value_type,
@@ -157,20 +340,49 @@ def normalize_node_config(node_type: str, config: dict[str, Any]) -> dict[str, A
             if name in seen:
                 raise DagGraphError(f"duplicate end output: {name}")
             seen.add(name)
-            outputs.append({
+            output_row: dict[str, Any] = {
                 "name": name,
+                "description": _text(item.get("description"), limit=500),
                 "value": _text(item.get("value"), limit=20000),
-            })
-        return {"outputs": outputs}
+            }
+            if item.get("type"):
+                output_row["type"] = normalize_param_type(item.get("type"), allow_file=False)
+            if isinstance(item.get("children"), list):
+                output_row["children"] = _normalize_param_rows(item["children"], allow_file=False)
+            outputs.append(output_row)
+        return {
+            "outputs": outputs,
+            "terminatePlan": _text(config.get("terminatePlan"), limit=32) or "returnVariables",
+            "content": _text(config.get("content"), limit=20000),
+            "streamingOutput": bool(config.get("streamingOutput")),
+            "settingOnError": _limited_json(config.get("settingOnError") or {}),
+        }
     if node_type == "llm":
+        outputs = _normalize_param_rows(config.get("outputs") or [], allow_file=False)
+        output_key = _text(config.get("outputKey"), limit=80)
+        if not output_key and outputs:
+            output_key = outputs[0].get("name") or ""
+        output_key = _safe_identifier(output_key or "text", field="llm.outputKey")
+        response_format = _text(config.get("responseFormat"), limit=16) or ("json" if config.get("parseJson") else "text")
+        if response_format not in {"text", "markdown", "json"}:
+            response_format = "text"
         return {
             "modelInstanceId": _text(config.get("modelInstanceId"), limit=128),
             "systemPrompt": _text(config.get("systemPrompt"), limit=20000),
             "prompt": _text(config.get("prompt"), limit=20000),
-            "outputKey": _safe_identifier(config.get("outputKey") or "text", field="llm.outputKey"),
+            "outputKey": output_key,
             "temperature": _bounded_number(config.get("temperature"), default=0.7, low=0.0, high=2.0),
             "maxTokens": int(_bounded_number(config.get("maxTokens"), default=2000, low=16, high=32000)),
-            "parseJson": bool(config.get("parseJson")),
+            "parseJson": bool(config.get("parseJson")) or response_format == "json",
+            "inputParameters": _normalize_param_rows(config.get("inputParameters") or [], allow_file=True),
+            "outputs": outputs,
+            "batchMode": _text(config.get("batchMode"), limit=16) or "single",
+            "batch": _normalize_parameter_config({"batch": _limited_json(config.get("batch") or {})}).get("batch", {}),
+            "skills": _limited_json(config.get("skills") or []),
+            "visionInputs": _normalize_param_rows(config.get("visionInputs") or [], allow_file=True),
+            "responseFormat": response_format,
+            "supportContinuation": bool(config.get("supportContinuation")),
+            "settingOnError": _limited_json(config.get("settingOnError") or {}),
         }
     if node_type == "tool":
         capability_ref = _text(config.get("capabilityRef"), limit=256)
@@ -186,6 +398,12 @@ def normalize_node_config(node_type: str, config: dict[str, Any]) -> dict[str, A
         return {
             "capabilityRef": capability_ref,
             "arguments": _limited_json(arguments),
+            "batchMode": _text(config.get("batchMode"), limit=16) or "single",
+            "batch": _normalize_parameter_config({"batch": _limited_json(config.get("batch") or {})}).get("batch", {}),
+            "uiKind": _text(config.get("uiKind"), limit=64),
+            "inputParameters": _normalize_param_rows(config.get("inputParameters") or [], allow_file=True),
+            "outputs": _normalize_param_rows(config.get("outputs") or [], allow_file=False),
+            "settingOnError": _limited_json(config.get("settingOnError") or {}),
         }
     if node_type == "condition":
         operator = _text(config.get("operator"), limit=32) or "equals"
@@ -195,14 +413,28 @@ def normalize_node_config(node_type: str, config: dict[str, Any]) -> dict[str, A
             "left": _text(config.get("left"), limit=20000),
             "operator": operator,
             "right": _text(config.get("right"), limit=20000),
+            "branches": _limited_json(config.get("branches") or []),
+            "outputs": _limited_json(config.get("outputs") or []),
+            "settingOnError": _limited_json(config.get("settingOnError") or {}),
         }
     if node_type == "variable":
+        groups = config.get("groups")
+        has_groups = isinstance(groups, list) and len(groups) > 0
+        name = _text(config.get("name"), limit=80)
+        if not has_groups:
+            name = _safe_identifier(name, field="variable.name")
         return {
-            "name": _safe_identifier(config.get("name"), field="variable.name"),
+            "name": name,
             "value": _text(config.get("value"), limit=20000),
+            "mode": _text(config.get("mode"), limit=16) or "set",
+            "strategy": _text(config.get("strategy"), limit=32) or "first_non_empty",
+            "groups": _normalize_param_rows(groups or [], allow_file=True),
+            "inputParameters": _normalize_param_rows(config.get("inputParameters") or [], allow_file=True),
+            "outputs": _normalize_param_rows(config.get("outputs") or [], allow_file=False),
+            "settingOnError": _limited_json(config.get("settingOnError") or {}),
         }
     if node_type == "parallel":
-        return {}
+        return _generic_node_config(config)
     if node_type in PASSTHROUGH_NODE_TYPES:
         return _generic_node_config(config)
     raise DagGraphError(f"unsupported node type: {node_type}")
@@ -217,7 +449,9 @@ def _generic_node_config(config: dict[str, Any]) -> dict[str, Any]:
     if len(encoded) > 20_000:
         raise DagGraphError("node config is too large")
     parsed = json.loads(encoded)
-    return parsed if isinstance(parsed, dict) else {}
+    if not isinstance(parsed, dict):
+        return {}
+    return _normalize_parameter_config(parsed)
 
 
 def _bounded_number(value: Any, *, default: float, low: float, high: float) -> float:
@@ -279,7 +513,7 @@ def input_schema(graph: dict[str, Any]) -> dict[str, Any]:
     properties: dict[str, Any] = {}
     required: list[str] = []
     for item in start["config"].get("inputs") or []:
-        prop: dict[str, Any] = {"type": item["type"]}
+        prop: dict[str, Any] = dict(input_type_schema(item["type"]))
         if item.get("description"):
             prop["description"] = item["description"]
         if item.get("default") is not None:
@@ -306,9 +540,12 @@ def output_schema(graph: dict[str, Any]) -> dict[str, Any]:
         for item in node["config"].get("outputs") or []:
             if item["name"] in properties:
                 continue
-            properties[item["name"]] = {
-                "type": ["string", "number", "integer", "boolean", "object", "array", "null"],
-            }
+            if item.get("type"):
+                properties[item["name"]] = output_param_schema(item)
+            else:
+                properties[item["name"]] = {
+                    "type": ["string", "number", "integer", "boolean", "object", "array", "null"],
+                }
             required.append(item["name"])
     schema: dict[str, Any] = {"type": "object", "properties": properties}
     if required:
