@@ -138,6 +138,33 @@
               管理员首次部署请先完成 <a href="/admin/setup">初始化设置</a>，再进入 <a href="/admin">管理后台</a>。
             </p>
 
+            <div class="demo-accounts" aria-label="演示测试账号">
+              <span class="demo-accounts-title">
+                <svg class="ic" aria-hidden="true"><use href="#i-key" /></svg>
+                演示测试账号
+              </span>
+              <ul class="demo-account-list">
+                <li class="demo-account">
+                  <span class="demo-role">测试用户</span>
+                  <span class="demo-cred"><span>账号</span><code>user01</code></span>
+                  <span class="demo-cred"><span>密码</span><code>User123456</code></span>
+                  <a class="demo-login" href="/">
+                    登录工作台
+                    <svg class="ic" aria-hidden="true"><use href="#i-arrow-right" /></svg>
+                  </a>
+                </li>
+                <li class="demo-account">
+                  <span class="demo-role demo-role-admin">测试管理员</span>
+                  <span class="demo-cred"><span>账号</span><code>admin01</code></span>
+                  <span class="demo-cred"><span>密码</span><code>Admin123456</code></span>
+                  <a class="demo-login" href="/admin">
+                    登录管理后台
+                    <svg class="ic" aria-hidden="true"><use href="#i-arrow-right" /></svg>
+                  </a>
+                </li>
+              </ul>
+            </div>
+
             <ul class="hero-pills" aria-label="平台核心特性">
               <li>RAG 企业知识</li>
               <li>工具与 MCP</li>
@@ -1114,6 +1141,11 @@
               </a>
             </div>
             <p class="cta-note">首次部署？前往 <a href="/admin/setup">初始化设置</a> 完成管理员配置。</p>
+            <p class="cta-note cta-demo">
+              测试账号：用户 <code>user01</code> / <code>User123456</code>
+              <span aria-hidden="true">·</span>
+              管理员 <code>admin01</code> / <code>Admin123456</code>
+            </p>
           </div>
         </div>
       </section>
