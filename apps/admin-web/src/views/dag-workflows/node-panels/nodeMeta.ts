@@ -2,6 +2,7 @@ import type { DagNode } from '@/api/dag-workflows';
 
 export type PanelKey =
   | 'start'
+  | 'input'
   | 'output'
   | 'llm'
   | 'tool'
@@ -14,6 +15,8 @@ export type PanelKey =
   | 'intent'
   | 'loop'
   | 'batch'
+  | 'break'
+  | 'continue'
   | 'variable'
   | 'setvariable'
   | 'asyncTask'
@@ -41,18 +44,21 @@ export interface NodeVisualMeta {
 
 const ICON_PATHS: Record<string, string> = {
   start: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm-4 9h7m-3-3 3 3-3 3',
+  input: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm-4 9h7m-3-3 3 3-3 3',
   output: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm-4 9h7m-3-3 3 3-3 3',
   llm: 'M12 3l1.9 4.7L18.8 9.6l-4.9 1.9L12 16.3l-1.9-4.8L5.2 9.6l4.9-1.9L12 3zM18.5 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z',
   tool: 'M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zm-8 4.5 8 4.5 8-4.5M12 12v9',
   subworkflow: 'M5 4h5v5H5zM14 15h5v5h-5zM10 6.5h2a2 2 0 0 1 2 2V15',
   code: 'M8.5 8 4 12l4.5 4M15.5 8 20 12l-4.5 4M13.5 6l-3 12',
-  condition: 'M5 5h9v3H5zM9 10h3v4H9zM9 12h3M12 10V9M7 14h10M14 11v6',
-  intent: 'M12 3a6 6 0 0 0-6 6c0 2.5 1.5 4.2 3 5.2V18h6v-3.8c1.5-1 3-2.7 3-5.2a6 6 0 0 0-6-6zM9.5 21h5',
+  condition: 'M6.5 6h2M7.5 6v12M6.5 18h2M12 6v12M12 6h6M12 12h4',
+  intent: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.5.4.9.9 1.1 1.5l.2 1.2h4.6l.2-1.2c.2-.6.6-1.1 1.1-1.5A6 6 0 0 0 12 3z',
   loop: 'M7 7h9a4 4 0 0 1 4 4v1M17 17H8a4 4 0 0 1-4-4v-1M5 9l2-2 2 2M19 15l-2 2-2-2',
   batch: 'M4 7l8-4 8 4-8 4-8-4zm0 5 8 4 8-4M4 17l8 4 8-4',
-  variable: 'M8 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2M16 4h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-2M9 12h6M12 9v6',
-  setvariable: 'M8 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2M16 4h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-2M8 12h8M12 8v8',
-  asyncTask: 'M6 4h11a2 2 0 0 1 2 2v9M9 8h7M9 12h5M4 20h16',
+  break: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9 9h6v6H9z',
+  continue: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9 8.5l3.5 3.5L9 15.5M13.5 8.5 17 12l-3.5 3.5',
+  variable: 'M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M5 5h14v14H5zM8.5 8.5l7 7M15.5 8.5l-7 7',
+  setvariable: 'M5 4h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-3M7.5 7l4 4M11.5 7l-4 4M17.5 14.5a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4zM17.5 15.4v.2M17.5 17.8v.2',
+  asyncTask: 'M6 3h9a2 2 0 0 1 2 2v7M6 3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7M7 7h6M7 11h5M18 14.5a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4zM18 15.4v.2M18 17.8v.2',
   text: 'M5 5h14M5 12h9M5 19h14M18 9l2 2-2 2',
   json: 'M9 4C6.5 4 7.5 9 6.5 12c1 3 0 8 2.5 8M15 4c2.5 0 1.5 5 2.5 8-1 3 0 8-2.5 8',
   http: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.5 2.5 15 0 18M12 3c-2.5 2.5-2.5 15 0 18',
@@ -68,7 +74,8 @@ const ICON_PATHS: Record<string, string> = {
 };
 
 export const NODE_VISUALS: Record<string, NodeVisualMeta> = {
-  start: { key: 'start', label: '输入', description: '支持中间过程的信息输入', color: '#5B61FF', tint: '#F1F2FF', icon: ICON_PATHS.start },
+  start: { key: 'start', label: '开始', description: '工作流的起始节点', color: '#5B61FF', tint: '#F1F2FF', icon: ICON_PATHS.start },
+  input: { key: 'input', label: '输入', description: '支持中间过程的信息输入', color: '#5B61FF', tint: '#F1F2FF', icon: ICON_PATHS.input },
   output: { key: 'output', label: '输出', description: '节点从“消息”更名为“输出”，支持中间过程的消息输出，支持流式和非流式两种方式', color: '#5B61FF', tint: '#F1F2FF', icon: ICON_PATHS.output },
   llm: { key: 'llm', label: '大模型', description: '调用大语言模型,使用变量和提示词生成回复', color: '#1D2129', tint: '#F3F4F6', icon: ICON_PATHS.llm },
   tool: { key: 'tool', label: '插件', description: '调用插件工具完成特定任务', color: '#7B61FF', tint: '#F3F0FF', icon: ICON_PATHS.tool },
@@ -78,8 +85,10 @@ export const NODE_VISUALS: Record<string, NodeVisualMeta> = {
   intent: { key: 'intent', label: '意图识别', description: '用于用户输入的意图识别，并将其与预设意图选项进行匹配。', color: '#00B2B2', tint: '#E8F8F8', icon: ICON_PATHS.intent },
   loop: { key: 'loop', label: '循环', description: '用于通过设定循环次数和逻辑，重复执行一系列任务', color: '#00B2B2', tint: '#E8F8F8', icon: ICON_PATHS.loop },
   batch: { key: 'batch', label: '批处理', description: '通过设定批量运行次数和逻辑，运行批处理体内的任务', color: '#00B2B2', tint: '#E8F8F8', icon: ICON_PATHS.batch },
+  break: { key: 'break', label: '终止循环', description: '立即终止当前循环体或批处理体的执行，退出循环后继续执行循环节点后续的流程', color: '#00B2B2', tint: '#E8F8F8', icon: ICON_PATHS.break },
+  continue: { key: 'continue', label: '继续循环', description: '跳过当前轮次剩余的节点，直接进入下一次循环或批处理', color: '#00B2B2', tint: '#E8F8F8', icon: ICON_PATHS.continue },
   variable: { key: 'variable', label: '变量聚合', description: '对多个分支的输出进行聚合处理', color: '#00B2B2', tint: '#E8F8F8', icon: ICON_PATHS.variable },
-  setvariable: { key: 'setvariable', label: '变量赋值', description: '设置指定变量的值', color: '#4B85F1', tint: '#EEF4FF', icon: ICON_PATHS.setvariable },
+  setvariable: { key: 'setvariable', label: '设置变量', description: '设置指定变量的值', color: '#00B2B2', tint: '#E8F8F8', icon: ICON_PATHS.setvariable },
   asyncTask: { key: 'asyncTask', label: '异步任务', description: '触发在任务中心预定义的异步任务，创建新的任务运行实例。不阻塞主工作流运行，可在任务中心查看对应的实例状态', color: '#00B2B2', tint: '#E8F8F8', icon: ICON_PATHS.asyncTask },
   text: { key: 'text', label: '文本处理', description: '用于处理多个字符串类型变量的格式', color: '#4B85F1', tint: '#EEF4FF', icon: ICON_PATHS.text },
   jsonStringify: { key: 'jsonStringify', label: 'JSON 序列化', description: '用于把变量转化为JSON字符串', color: '#00B2B2', tint: '#E8F8F8', icon: ICON_PATHS.json },
@@ -133,6 +142,7 @@ export function resolvePanelKey(node: { type: string; title?: string; config?: R
   const cfg = (node.config || {}) as Record<string, any>;
   const uiKind = String(cfg.uiKind || '');
   if (uiKind && NODE_VISUALS[uiKind]) return uiKind as PanelKey;
+  if (type === 'input') return 'input';
 
   const titleText = title.toLowerCase();
   if (/http\s*请求/.test(titleText)) return 'http';
@@ -142,6 +152,8 @@ export function resolvePanelKey(node: { type: string; title?: string; config?: R
   if (/异步执行|异步任务/.test(titleText)) return 'asyncTask';
   if (/循环/.test(titleText) && (/内容页|无限循环|循环次数|使用数据|^循环/.test(titleText))) return 'loop';
   if (/批处理/.test(titleText)) return 'batch';
+  if (/终止循环|结束循环/.test(titleText)) return 'break';
+  if (/继续循环/.test(titleText)) return 'continue';
   if (/意图识别/.test(titleText)) return 'intent';
   if (/插件内容页/.test(titleText)) return 'tool';
   if (/数据库写入|新增数据/.test(titleText)) return 'dbInsert';
@@ -165,6 +177,8 @@ export function resolvePanelKey(node: { type: string; title?: string; config?: R
   if (type === 'intent') return 'intent';
   if (type === 'loop') return 'loop';
   if (type === 'batch') return 'batch';
+  if (type === 'break') return 'break';
+  if (type === 'continue') return 'continue';
   if (type === 'question') return 'question';
   if (type === 'http') return 'http';
   if (type === 'text') return 'text';

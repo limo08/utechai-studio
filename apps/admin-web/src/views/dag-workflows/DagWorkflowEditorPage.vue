@@ -5,14 +5,19 @@
         <button class="back-button" type="button" :title="t('dagWorkflows.back')" @click="goBack">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
         </button>
-        <span class="flow-avatar" aria-hidden="true">
-          <svg viewBox="0 0 24 24">
+        <button
+          class="flow-avatar"
+          type="button"
+          :title="t('dagWorkflows.shareWorkflow')"
+          @click="openShareDialog"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
             <circle cx="6" cy="6" r="2.4" />
             <circle cx="18" cy="12" r="2.4" />
             <circle cx="6" cy="18" r="2.4" />
             <path d="M8.2 7.2 15.6 11M8.2 16.8 15.6 13" />
           </svg>
-        </span>
+        </button>
         <div class="head-title">
           <div class="title-row">
             <span class="title">{{ form.name || t('dagWorkflows.title') }}</span>
@@ -125,6 +130,13 @@
               </marker>
             </defs>
 
+            <path
+              v-for="link in containerLinks"
+              :key="link.key"
+              :d="link.path"
+              class="container-link-line"
+            />
+
             <g
               v-for="(edge, index) in graph.edges"
               :key="edgeKey(edge, index)"
@@ -189,86 +201,293 @@
               </g>
             </g>
 
+            <g
+              v-for="link in bodyEndLinks"
+              :key="link.key"
+              class="edge-group body-end-edge"
+              @pointerdown.stop
+              @click.stop
+            >
+              <path :d="link.path" class="edge-hit" />
+              <path
+                :d="link.path"
+                class="edge-path"
+                :class="link.sourcePort"
+                :marker-end="`url(#dag-arrow-${link.sourcePort === 'true' ? 'true' : link.sourcePort === 'false' ? 'false' : 'default'})`"
+              />
+              <g
+                class="edge-delete body-end-delete"
+                :transform="`translate(${link.mid.x}, ${link.mid.y})`"
+                @pointerdown.stop
+                @click.stop="removeBodyEndLink(link)"
+              >
+                <circle r="13.5" />
+                <path d="M-4.5 -4.5L4.5 4.5M4.5 -4.5L-4.5 4.5" />
+              </g>
+            </g>
+
             <path v-if="connecting" :d="tempEdgePath" class="edge-temp" :class="{ invalid: connectInvalidId }" />
+            <path v-else-if="pendingConnection" :d="pendingEdgePath" class="edge-temp pending" marker-end="url(#dag-arrow-default)" />
           </svg>
 
           <div
             v-for="frame in containerFrames"
             :key="`frame-${frame.node.id}`"
             class="container-frame"
-            :class="`frame-${frame.node.type}`"
+            :class="[`frame-${frame.node.type}`, { selected: selectedFrameId === frame.node.id, active: selectedFrameId !== frame.node.id && isActiveContainer(frame.node), dragging: draggingFrameId === frame.node.id }]"
             :style="frameStyle(frame)"
-            @pointerdown.stop
+            @pointerdown.stop="onFramePointerDown($event, frame.node)"
           >
-            <div class="container-frame-head">
+            <div class="container-frame-head" @pointerdown.stop.prevent="onFramePointerDown($event, frame.node)">
+              <span class="container-frame-icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="nodeIconForNode(frame.node)" /></svg>
+              </span>
               <span class="container-frame-title">{{ frame.label }}</span>
-              <button class="container-frame-add" type="button" @click.stop="openContainerAdd(frame.node, $event)">＋ {{ t('dagWorkflows.addNode') }}</button>
+              <span class="container-frame-info" :title="frame.info" @pointerdown.stop>
+                <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" /><path d="M8 7.4v4M8 4.9h.01" /></svg>
+              </span>
+              <button class="container-frame-add" type="button" @pointerdown.stop @click.stop="openContainerAdd(frame.node, $event)">＋ {{ t('dagWorkflows.addNode') }}</button>
             </div>
+            <div class="container-frame-body" @pointerdown.stop="onFramePointerDown($event, frame.node)">
+              <div class="container-frame-paper" />
+            </div>
+            <span class="container-top-dot" aria-hidden="true" />
+            <button
+              class="container-body-port start"
+              :class="{ linked: hasBodyStartLink(frame.node.id) }"
+              type="button"
+              :title="t('dagWorkflows.bodyStartPointHint')"
+              @pointerdown.stop.prevent="startBodyConnect($event, frame.node)"
+              @click.stop
+            >
+              <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2.2v7.6M2.2 6h7.6" /></svg>
+            </button>
+            <span
+              class="container-body-port end"
+              :class="{ linked: hasBodyEndLink(frame.node.id), 'drop-target': connectEndId === frame.node.id }"
+              :title="t('dagWorkflows.bodyEndPoint')"
+              aria-hidden="true"
+              @pointerdown.stop
+            />
           </div>
 
           <div
             v-for="node in graph.nodes"
             :key="node.id"
             class="node-card"
-            :class="[nodeClass(node), { active: isNodeSelected(node.id), 'connect-target': connectTargetId === node.id, 'connect-invalid': connectInvalidId === node.id, 'child-node': Boolean(node.config?.parentId) }]"
+            :class="[nodeClass(node), { active: isNodeSelected(node.id), 'connect-target': connectTargetId === node.id, 'connect-invalid': connectInvalidId === node.id, 'child-node': Boolean(node.config?.parentId), 'container-node-card': isContainerNode(node), 'unified-node-card': !isContainerNode(node), 'node-control-card': node.type === 'break' || node.type === 'continue', 'node-condition-card': node.type === 'condition' }]"
             :style="[nodeStyle(node), nodeAccentStyle(node)]"
             :data-node-id="node.id"
             @pointerdown="onNodePointerDown($event, node)"
           >
             <span v-if="nodeRunStatus[node.id]" class="node-run-bar" :class="`run-${nodeRunStatus[node.id]}`" />
-            <div class="node-top">
-              <span class="node-icon">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="nodeIconForNode(node)" /></svg>
-              </span>
-              <div class="node-copy">
-                <div class="node-title">{{ node.title || node.id }}</div>
-                <div class="node-type-label">{{ nodeVisual(node).label }}</div>
+            <template v-if="isContainerNode(node)">
+              <div class="cn-head">
+                <span class="node-icon cn-icon">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="nodeIconForNode(node)" /></svg>
+                </span>
+                <div class="cn-title">{{ node.title || nodeTypeLabel(node.type) }}</div>
+                <div class="cn-actions">
+                  <button class="node-test cn-icon-btn" type="button" :title="t('dagWorkflows.testNode')" @pointerdown.stop @click.stop="testNode(node)">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg>
+                  </button>
+                  <n-dropdown
+                    trigger="click"
+                    placement="bottom-end"
+                    :options="nodeCardMenuOptions"
+                    @select="(key: string) => onNodeCardMenuSelect(key, node)"
+                  >
+                    <button class="node-more cn-icon-btn" type="button" :title="t('dagWorkflows.actions')" @pointerdown.stop @click.stop>
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="5" cy="12" r="1.8" />
+                        <circle cx="12" cy="12" r="1.8" />
+                        <circle cx="19" cy="12" r="1.8" />
+                      </svg>
+                    </button>
+                  </n-dropdown>
+                </div>
               </div>
-              <button class="node-test" type="button" :title="t('dagWorkflows.testNode')" @pointerdown.stop @click.stop="testNode(node)">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg>
-              </button>
-              <n-dropdown
-                trigger="click"
-                placement="bottom-end"
-                :options="nodeCardMenuOptions"
-                @select="(key: string) => onNodeCardMenuSelect(key, node)"
-              >
-                <button class="node-more" type="button" :title="t('dagWorkflows.actions')" @pointerdown.stop @click.stop>
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <circle cx="5" cy="12" r="1.8" />
-                    <circle cx="12" cy="12" r="1.8" />
-                    <circle cx="19" cy="12" r="1.8" />
-                  </svg>
-                </button>
-              </n-dropdown>
-            </div>
-            <div class="node-subtitle">{{ nodeSummary(node) }}</div>
+              <div class="cn-rows">
+                <template v-if="node.type === 'loop'">
+                  <div class="cn-row">
+                    <span class="cn-label">{{ t('dagWorkflows.npLoopVariables') }}</span>
+                    <div class="cn-value">
+                      <span v-for="name in containerVariableNames(node)" :key="name" class="cn-pill variable">{{ name }}</span>
+                      <span v-if="!containerVariableNames(node).length" class="cn-placeholder">{{ t('dagWorkflows.cnUnsetLoopVariables') }}</span>
+                    </div>
+                  </div>
+                  <div class="cn-row">
+                    <span class="cn-label">{{ t('dagWorkflows.nodeOutput') }}</span>
+                    <div class="cn-value">
+                      <span v-for="name in containerOutputNames(node)" :key="name" class="cn-pill variable">
+                        <svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1.5" y="2" width="9" height="8" rx="1.4" /><path d="M4 4.7h4M4 7.3h3" /></svg>
+                        {{ name }}
+                      </span>
+                      <span v-if="!containerOutputNames(node).length" class="cn-placeholder">{{ t('dagWorkflows.cnUnsetOutput') }}</span>
+                    </div>
+                  </div>
+                </template>
+                <template v-else>
+                  <div class="cn-row">
+                    <span class="cn-label">{{ t('dagWorkflows.nodeInput') }}</span>
+                    <div class="cn-value">
+                      <span v-for="name in containerInputNames(node)" :key="name" class="cn-pill input">
+                        <svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.6" /><path d="M6 5.5v3M6 3.7h.01" /></svg>
+                        {{ name }}
+                      </span>
+                      <span v-if="!containerInputNames(node).length" class="cn-placeholder">{{ t('dagWorkflows.cnUnsetInput') }}</span>
+                    </div>
+                  </div>
+                  <div class="cn-row">
+                    <span class="cn-label">{{ t('dagWorkflows.nodeOutput') }}</span>
+                    <div class="cn-value">
+                      <span v-for="name in containerOutputNames(node)" :key="name" class="cn-pill variable">
+                        <svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1.5" y="2" width="9" height="8" rx="1.4" /><path d="M4 4.7h4M4 7.3h3" /></svg>
+                        {{ name }}
+                      </span>
+                      <span v-if="!containerOutputNames(node).length" class="cn-placeholder">{{ t('dagWorkflows.cnUnsetOutput') }}</span>
+                    </div>
+                  </div>
+                </template>
+              </div>
 
-            <span v-if="node.type !== 'start'" class="port port-in" :class="{ linked: hasIncoming(node.id) }" :title="t('dagWorkflows.nodeInput')" />
-            <template v-if="node.type !== 'end'">
-              <button
-                v-for="port in outputPorts(node)"
-                :key="port.key"
-                class="port port-out"
-                :class="[port.key, { linked: hasOutgoing(node.id, port.key) }]"
-                :style="{ top: port.top }"
-                :title="port.label"
-                type="button"
-                @pointerdown.stop.prevent="startConnect($event, node, port.key)"
-                @click.stop
-              />
-              <button
-                v-for="port in outputPorts(node)"
-                :key="`add-${port.key}`"
-                class="port-add"
-                :class="port.key"
-                :style="{ top: port.top }"
-                type="button"
-                :title="t('dagWorkflows.addNode')"
-                @pointerdown.stop
-                @click.stop="openPortAddPalette($event, node.id, port.key)"
-              >+</button>
+              <span v-if="node.type !== 'start'" class="port port-in" :class="{ linked: hasIncoming(node.id) }" :title="t('dagWorkflows.nodeInput')" />
+              <template v-if="!isTerminalNode(node)">
+                <button
+                  v-for="port in outputPorts(node)"
+                  :key="port.key"
+                  class="port port-out"
+                  :class="[port.key, { linked: hasOutgoing(node.id, port.key) }]"
+                  :style="{ top: port.top }"
+                  :title="port.label"
+                  type="button"
+                  @pointerdown.stop.prevent="startConnect($event, node, port.key)"
+                  @click.stop
+                />
+              </template>
+              <span class="port port-body-link" aria-hidden="true" />
             </template>
+            <template v-else>
+              <div class="cn-head">
+                <span class="node-icon cn-icon">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="nodeIconForNode(node)" /></svg>
+                </span>
+                <div class="cn-title">{{ node.title || node.id }}</div>
+                <div class="cn-actions">
+                  <button class="node-test cn-icon-btn" type="button" :title="t('dagWorkflows.testNode')" @pointerdown.stop @click.stop="testNode(node)">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg>
+                  </button>
+                  <n-dropdown
+                    trigger="click"
+                    placement="bottom-end"
+                    :options="nodeCardMenuOptions"
+                    @select="(key: string) => onNodeCardMenuSelect(key, node)"
+                  >
+                    <button class="node-more cn-icon-btn" type="button" :title="t('dagWorkflows.actions')" @pointerdown.stop @click.stop>
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="5" cy="12" r="1.8" />
+                        <circle cx="12" cy="12" r="1.8" />
+                        <circle cx="19" cy="12" r="1.8" />
+                      </svg>
+                    </button>
+                  </n-dropdown>
+                </div>
+              </div>
+              <div v-if="nodeCardDescription(node)" class="cn-desc">{{ nodeCardDescription(node) }}</div>
+              <template v-if="node.type === 'condition'">
+                <div class="cn-rows">
+                  <div class="cn-row">
+                    <span class="cn-label">{{ t('dagWorkflows.npConditionIf') }}</span>
+                    <div class="cn-value">
+                      <span v-if="conditionCardText(node)" class="cn-pill condition">{{ conditionCardText(node) }}</span>
+                      <span v-else class="cn-placeholder">{{ t('dagWorkflows.nodeUnset') }}</span>
+                    </div>
+                  </div>
+                  <div class="cn-row">
+                    <span class="cn-label">{{ t('dagWorkflows.npConditionElse') }}</span>
+                    <div class="cn-value"><span class="cn-condition-empty" /></div>
+                  </div>
+                </div>
+              </template>
+              <div v-else-if="!(node.type === 'break' || node.type === 'continue')" class="cn-rows">
+                <div v-if="showCardInputRow(node)" class="cn-row">
+                  <span class="cn-label">{{ t('dagWorkflows.nodeInput') }}</span>
+                  <div class="cn-value">
+                    <span v-for="row in nodeCardInputRows(node)" :key="`in-${row.name}`" class="cn-pill param">
+                      <em v-if="cardTypePrefix(row.type)" class="cn-pill-type">{{ cardTypePrefix(row.type) }}</em>{{ row.name }}
+                    </span>
+                    <span v-if="!nodeCardInputRows(node).length" class="cn-placeholder">{{ t('dagWorkflows.cnUnsetInput') }}</span>
+                  </div>
+                </div>
+                <div v-if="showCardOutputRow(node)" class="cn-row">
+                  <span class="cn-label">{{ t('dagWorkflows.nodeOutput') }}</span>
+                  <div class="cn-value">
+                    <span v-for="row in nodeCardOutputRows(node)" :key="`out-${row.name}`" class="cn-pill param">
+                      <em v-if="cardTypePrefix(row.type)" class="cn-pill-type">{{ cardTypePrefix(row.type) }}</em>{{ row.name }}
+                    </span>
+                    <span v-if="!nodeCardOutputRows(node).length" class="cn-placeholder">{{ t('dagWorkflows.cnUnsetOutput') }}</span>
+                  </div>
+                </div>
+              </div>
+
+              <span v-if="node.type !== 'start'" class="port port-in" :class="{ linked: hasIncoming(node.id) }" :title="t('dagWorkflows.nodeInput')" />
+              <template v-if="!isTerminalNode(node)">
+                <button
+                  v-for="port in outputPorts(node)"
+                  :key="port.key"
+                  class="port port-out"
+                  :class="[port.key, { linked: hasOutgoing(node.id, port.key) }]"
+                  :style="{ top: port.top }"
+                  :title="port.label"
+                  type="button"
+                  @pointerdown.stop.prevent="startConnect($event, node, port.key)"
+                  @click.stop
+                />
+              </template>
+            </template>
+          </div>
+
+          <div
+            v-for="frame in containerFrames"
+            :key="`frame-overlay-${frame.node.id}`"
+            class="container-frame-overlay"
+            :class="{ selected: selectedFrameId === frame.node.id }"
+            :style="frameStyle(frame)"
+          >
+            <span
+              class="container-resize-edge n"
+              @pointerdown.stop.prevent="startFrameResize($event, frame.node, 'n')"
+            />
+            <span
+              class="container-resize-edge e"
+              :title="t('dagWorkflows.resizeContainer')"
+              @pointerdown.stop.prevent="startFrameResize($event, frame.node, 'e')"
+            />
+            <span
+              class="container-resize-edge s"
+              @pointerdown.stop.prevent="startFrameResize($event, frame.node, 's')"
+            />
+            <span
+              class="container-resize-edge w"
+              @pointerdown.stop.prevent="startFrameResize($event, frame.node, 'w')"
+            />
+            <span
+              class="container-resize-corner nw"
+              @pointerdown.stop.prevent="startFrameResize($event, frame.node, 'nw')"
+            />
+            <span
+              class="container-resize-corner ne"
+              @pointerdown.stop.prevent="startFrameResize($event, frame.node, 'ne')"
+            />
+            <span
+              class="container-resize-corner sw"
+              @pointerdown.stop.prevent="startFrameResize($event, frame.node, 'sw')"
+            />
+            <span
+              class="container-resize-corner se"
+              :title="t('dagWorkflows.resizeContainer')"
+              @pointerdown.stop.prevent="startFrameResize($event, frame.node, 'se')"
+            />
           </div>
 
           <div v-if="selectionBoxStyle" class="selection-box" :style="selectionBoxStyle" />
@@ -405,7 +624,7 @@
           <template v-if="selectedNode && panelTab === 'config'">
             <div
               class="node-head-title-row"
-              :style="{ '--node-head-tint': nodeVisual(selectedNode).tint }"
+              :style="{ '--node-head-tint': nodeVisual(selectedNode).tint, '--node-tint-dark': darkTintHex(nodeVisual(selectedNode).color) }"
             >
               <span class="panel-head-icon" :style="{ background: nodeVisual(selectedNode).color, color: '#fff' }">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="nodeIconForNode(selectedNode)" /></svg>
@@ -567,6 +786,32 @@
       </aside>
     </div>
 
+    <n-modal v-model:show="shareModalOpen" :mask-closable="true">
+      <div class="share-dialog" @pointerdown.stop>
+        <div class="share-dialog-title">{{ t('dagWorkflows.shareWorkflow') }}</div>
+        <div v-if="shareLoading" class="share-dialog-loading">
+          <n-spin size="small" />
+          <span>{{ t('dagWorkflows.shareCreating') }}</span>
+        </div>
+        <template v-else-if="shareRecord && shareUrl">
+          <div class="share-dialog-hint">{{ t('dagWorkflows.shareWorkflowHint') }}</div>
+          <div class="share-dialog-row">
+            <n-input :value="shareUrl" size="small" readonly />
+            <n-button size="small" type="primary" @click="copyShareLink">{{ t('dagWorkflows.copyShareLink') }}</n-button>
+          </div>
+          <div v-if="shareRecord.expiresAt" class="share-dialog-meta">
+            {{ t('dagWorkflows.shareLinkExpires', { time: dateText(shareRecord.expiresAt) }) }}
+          </div>
+        </template>
+        <div v-else class="share-dialog-hint share-dialog-error">
+          {{ shareError || t('dagWorkflows.shareUnavailable') }}
+        </div>
+        <div class="rename-dialog-actions">
+          <n-button size="small" @click="shareModalOpen = false">{{ t('dagWorkflows.close') }}</n-button>
+        </div>
+      </div>
+    </n-modal>
+
     <n-modal v-model:show="renameModalOpen" :mask-closable="true">
       <div class="rename-dialog" @pointerdown.stop>
         <div class="rename-dialog-title">{{ t('dagWorkflows.renameNode') }}</div>
@@ -587,7 +832,9 @@ import { useMessage } from 'naive-ui'
 import { t } from '@/composables/i18n'
 import NodePanelHost from './node-panels/NodePanelHost.vue'
 import { NODE_VISUALS, getVisual, resolvePanelKey, visualForNode } from './node-panels/nodeMeta'
+import { typePrefix } from './node-panels/constants'
 import {
+  createDagWorkflowShare,
   getDagWorkflow,
   listDagWorkflowVersions,
   publishDagWorkflow,
@@ -598,6 +845,7 @@ import {
   type DagNode,
   type DagNodeType,
   type DagWorkflow,
+  type DagWorkflowShare,
   type DagWorkflowVersion,
 } from '@/api/dag-workflows'
 
@@ -613,6 +861,17 @@ const MIN_ZOOM = 0.2
 const MAX_ZOOM = 2
 const MINIMAP_WIDTH = 184
 const MINIMAP_HEIGHT = 112
+const FRAME_HEADER_HEIGHT = 36
+const FRAME_DEFAULTS: Record<string, { w: number; h: number; gap: number; padX: number }> = {
+  // Loop and batch bodies share the same initial canvas size, centered
+  // beneath their node.
+  loop: { w: 1300, h: 268, gap: 82, padX: 64 },
+  batch: { w: 1300, h: 268, gap: 40, padX: 64 },
+}
+const FRAME_MIN_SIZES: Record<string, { w: number; h: number }> = {
+  loop: { w: 520, h: 180 },
+  batch: { w: 260, h: 152 },
+}
 
 const route = useRoute()
 const router = useRouter()
@@ -638,6 +897,9 @@ const editorRef = ref<HTMLElement | null>(null)
 const isFullscreen = ref(false)
 const viewportRef = ref<HTMLElement | null>(null)
 const positions = ref<Record<string, Point>>({})
+interface FrameSize { w: number; h: number; offsetX?: number; offsetY?: number }
+const frameSizes = ref<Record<string, FrameSize>>({})
+const selectedFrameId = ref('')
 const pan = reactive<Point>({ x: 0, y: 0 })
 const zoom = ref(1)
 const panning = ref(false)
@@ -676,9 +938,11 @@ function startPanelResize(event: PointerEvent) {
 }
 const panelOpen = ref(false)
 const panelTab = ref<PanelTab>('config')
-const connecting = ref<{ sourceId: string; sourcePort: PortKey; reverseTargetId?: string } | null>(null)
+const connecting = ref<{ sourceId: string; sourcePort: PortKey; reverseTargetId?: string; bodyStartId?: string } | null>(null)
+const pendingConnection = ref<{ sourceId: string; sourcePort: PortKey; bodyStartId?: string; point: Point } | null>(null)
 const connectPointer = ref<Point>({ x: 0, y: 0 })
 const connectTargetId = ref('')
+const connectEndId = ref('')
 const stickyConnect = ref(false)
 const hoveredEdge = ref('')
 const nodeRunStatus = ref<Record<string, string>>({})
@@ -687,11 +951,68 @@ const paletteKeyword = ref('')
 const paletteDragging = ref(false)
 let paletteDragItem: PaletteItem | null = null
 const containerAddForId = ref('')
-const paletteConnectSource = ref<{ sourceId: string; port: PortKey } | null>(null)
+const paletteConnectSource = ref<{ sourceId: string; port: PortKey; bodyStartId?: string } | null>(null)
 const paletteAnchorRect = ref<{ left: number; right: number; top: number; bottom: number; width: number; height: number } | null>(null)
 const renameModalOpen = ref(false)
 const renameTargetId = ref('')
 const renameValue = ref('')
+const shareModalOpen = ref(false)
+const shareLoading = ref(false)
+const shareError = ref('')
+const shareRecord = ref<DagWorkflowShare | null>(null)
+const shareUrl = computed(() => {
+  const token = shareRecord.value?.token
+  if (!token || typeof window === 'undefined') return ''
+  const base = String(import.meta.env.BASE_URL || '/').replace(/\/?$/, '/')
+  return `${window.location.origin}${base}dag-workflows/shared/${encodeURIComponent(token)}`
+})
+
+async function openShareDialog() {
+  shareModalOpen.value = true
+  shareRecord.value = null
+  shareError.value = ''
+  if (!workflow.value) {
+    shareError.value = t('dagWorkflows.shareUnavailable')
+    return
+  }
+  shareLoading.value = true
+  try {
+    if (dirty.value) {
+      const saved = await save()
+      if (!saved) {
+        shareError.value = t('dagWorkflows.shareSaveFailed')
+        return
+      }
+    }
+    shareRecord.value = await createDagWorkflowShare(workflow.value.id, 30)
+  } catch (error) {
+    shareError.value = errorText(error)
+  } finally {
+    shareLoading.value = false
+  }
+}
+
+async function copyShareLink() {
+  const url = shareUrl.value
+  if (!url) return
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(url)
+    } else {
+      const input = document.createElement('textarea')
+      input.value = url
+      input.style.position = 'fixed'
+      input.style.opacity = '0'
+      document.body.appendChild(input)
+      input.select()
+      document.execCommand('copy')
+      input.remove()
+    }
+    message.success(t('dagWorkflows.shareLinkCopied'))
+  } catch {
+    message.error(t('dagWorkflows.shareLinkCopyFailed'))
+  }
+}
 const selectedEdge = ref<DagEdge | null>(null)
 const minimapOpen = ref(window.innerWidth >= 1280)
 const viewportWidth = ref(0)
@@ -807,6 +1128,7 @@ function defaultGraph(): DagGraph {
 function nodeTypeKey(type: DagNodeType): string {
   return ({
     start: 'nodeStart',
+    input: 'nodeInput',
     end: 'nodeEnd',
     llm: 'nodeLlm',
     tool: 'nodeTool',
@@ -817,6 +1139,8 @@ function nodeTypeKey(type: DagNodeType): string {
     intent: 'nodeIntent',
     loop: 'nodeLoop',
     batch: 'nodeBatch',
+    break: 'nodeBreak',
+    continue: 'nodeContinue',
     variable: 'nodeVariable',
     setvariable: 'nodeSetvariable',
     parallel: 'nodeParallel',
@@ -845,13 +1169,32 @@ function nodeIconForNode(node: Pick<DagNode, 'type' | 'title' | 'config'>): stri
   return nodeVisual(node).icon
 }
 
+function parseHexColor(value: string): [number, number, number] | null {
+  const raw = String(value || '').trim().replace('#', '')
+  const hex = raw.length === 3 ? raw.split('').map((char) => char + char).join('') : raw
+  if (!/^[0-9a-fA-F]{6}$/.test(hex)) return null
+  return [0, 2, 4].map((index) => Number.parseInt(hex.slice(index, index + 2), 16)) as [number, number, number]
+}
+
+function darkTintHex(color: string, ratio = 0.28): string {
+  const accent = parseHexColor(color) || [77, 83, 232]
+  const base = [25, 35, 51]
+  const mixed = accent.map((channel, index) => Math.round(channel * ratio + base[index] * (1 - ratio)))
+  return `#${mixed.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`
+}
+
 function nodeAccentStyle(node: Pick<DagNode, 'type' | 'title' | 'config'>): Record<string, string> {
   const visual = nodeVisual(node)
-  return { '--node-accent': visual.color, '--node-tint': visual.tint }
+  return {
+    '--node-accent': visual.color,
+    '--node-tint': visual.tint,
+    '--node-tint-dark': darkTintHex(visual.color),
+  }
 }
 
 const NODE_ICONS: Record<DagNodeType, string> = {
   start: 'M8 5l11 7-11 7z',
+  input: 'M8 5l11 7-11 7z',
   end: 'M6 4v16M6 5h12l-2 4 2 4H6',
   llm: 'M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8L12 3z',
   tool: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4L15.4 11l-2-2 1.3-2.7z',
@@ -862,6 +1205,8 @@ const NODE_ICONS: Record<DagNodeType, string> = {
   intent: 'M12 3a7 7 0 0 0-7 7c0 3 2 5 4 6v3M12 3a7 7 0 0 1 7 7c0 3-2 5-4 6v3M9 21h6',
   loop: 'M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6',
   batch: 'M4 7h9v9H4zM8 3h12v12M2 11v10h10',
+  break: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9 9h6v6H9z',
+  continue: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9 8.5l3.5 3.5L9 15.5M13.5 8.5 17 12l-3.5 3.5',
   variable: 'M8 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2M16 4h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-2M9 12h6',
   setvariable: 'M8 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2M16 4h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-2M8 12h8M12 8v8',
   parallel: 'M6 4v16M12 4v16M18 4v16',
@@ -957,12 +1302,14 @@ function isNodeSelected(id: string): boolean {
 }
 
 function selectOnlyNode(id: string): void {
+  selectedFrameId.value = ''
   selectedId.value = id
   selectedNodeIds.value = id ? [id] : []
   selectedEdge.value = null
 }
 
 function setNodeSelection(ids: string[], primary?: string): void {
+  selectedFrameId.value = ''
   const unique = [...new Set(ids.filter((id) => graph.value.nodes.some((node) => node.id === id)))]
   selectedNodeIds.value = unique
   selectedId.value = primary && unique.includes(primary) ? primary : (unique[unique.length - 1] || '')
@@ -1099,6 +1446,9 @@ const PALETTE_GROUPS: PaletteGroup[] = [
       makePaletteItem('condition', '选择器', 'condition'),
       makePaletteItem('intent', '意图识别', 'intent'),
       makePaletteItem('loop', '循环', 'loop'),
+      makePaletteItem('setvariable', '设置变量', 'setvariable'),
+      makePaletteItem('break', '终止循环', 'break'),
+      makePaletteItem('continue', '继续循环', 'continue'),
       makePaletteItem('batch', '批处理', 'batch'),
       makePaletteItem('variable', '变量聚合', 'variable'),
       makePaletteItem('parallel', '异步任务', 'parallel', { visualKey: 'asyncTask' }),
@@ -1108,8 +1458,8 @@ const PALETTE_GROUPS: PaletteGroup[] = [
     key: 'io',
     label: '输入&输出',
     items: [
-      makePaletteItem('start', '输入', 'start', { visualKey: 'start' }),
-      makePaletteItem('end', '输出', 'end', { visualKey: 'output' }),
+      makePaletteItem('input', '输入', 'input', { visualKey: 'input' }),
+      makePaletteItem('output', '输出', 'output', { visualKey: 'output' }),
     ],
   },
   {
@@ -1132,13 +1482,6 @@ const PALETTE_GROUPS: PaletteGroup[] = [
       makePaletteItem('knowledge_delete', '知识库删除', 'knowledge', { visualKey: 'knowledgeDelete', config: { kind: 'delete' } }),
       extraItem('longTermWrite', '长期记忆写入', { premium: true }),
       extraItem('longTermSearch', '长期记忆检索', { premium: true }),
-    ],
-  },
-  {
-    key: 'data',
-    label: '数据',
-    items: [
-      makePaletteItem('setvariable', '变量赋值', 'setvariable'),
     ],
   },
   {
@@ -1352,13 +1695,52 @@ function capturePaletteAnchor(target: EventTarget | null): void {
 
 function openPaletteFromEvent(
   event: Event,
-  options: { connectSource?: { sourceId: string; port: PortKey }; containerId?: string } = {},
+  options: { connectSource?: { sourceId: string; port: PortKey; bodyStartId?: string }; containerId?: string } = {},
 ): void {
   capturePaletteAnchor(event.currentTarget)
+  pendingConnection.value = null
   paletteConnectSource.value = options.connectSource || null
   containerAddForId.value = options.containerId || ''
   paletteKeyword.value = ''
   paletteOpen.value = true
+}
+
+function openPaletteAtPoint(
+  clientX: number,
+  clientY: number,
+  options: { connectSource?: { sourceId: string; port: PortKey; bodyStartId?: string }; containerId?: string } = {},
+): void {
+  paletteAnchorRect.value = {
+    left: clientX,
+    right: clientX,
+    top: clientY,
+    bottom: clientY,
+    width: 0,
+    height: 0,
+  }
+  paletteConnectSource.value = options.connectSource || null
+  containerAddForId.value = options.containerId || ''
+  paletteKeyword.value = ''
+  paletteOpen.value = true
+}
+
+function openPendingConnectPalette(
+  state: { sourceId: string; sourcePort: PortKey; bodyStartId?: string },
+  clientPoint: Point,
+): void {
+  const point = stagePoint(clientPoint.x, clientPoint.y)
+  lineAddMenuEdge.value = null
+  connectAddMenu.value = null
+  pendingConnection.value = {
+    sourceId: state.sourceId,
+    sourcePort: state.sourcePort,
+    bodyStartId: state.bodyStartId,
+    point,
+  }
+  openPaletteAtPoint(clientPoint.x, clientPoint.y, {
+    connectSource: { sourceId: state.sourceId, port: state.sourcePort, bodyStartId: state.bodyStartId },
+    containerId: state.bodyStartId || undefined,
+  })
 }
 
 function openToolbarPalette(event: Event): void {
@@ -1399,6 +1781,7 @@ function closePalette() {
   paletteConnectSource.value = null
   paletteAnchorRect.value = null
   paletteDragItem = null
+  pendingConnection.value = null
 }
 
 function togglePalette(event?: Event) {
@@ -1410,21 +1793,12 @@ function togglePalette(event?: Event) {
 function addNodeFromPaletteItem(item: PaletteItem, dropPoint?: Point) {
   if (paletteDragging.value) return
   const connectSource = paletteConnectSource.value
-  if (item.type === 'start') {
-    const start = graph.value.nodes.find((node) => node.type === 'start')
-    if (start) {
-      selectOnlyNode(start.id)
-      panelTab.value = 'config'
-      panelOpen.value = true
-      closePalette()
-      return
-    }
-  }
   const preset = { title: item.title || item.label, config: item.config }
+  const point = dropPoint || pendingConnection.value?.point
   if (connectSource) {
-    addNode(item.type, connectSource.sourceId, connectSource.port, dropPoint, preset)
+    addNode(item.type, connectSource.sourceId, connectSource.port, point, preset)
   } else {
-    addNode(item.type, undefined, undefined, dropPoint, preset)
+    addNode(item.type, undefined, undefined, point, preset)
   }
   closePalette()
 }
@@ -1432,35 +1806,692 @@ function addNodeFromPaletteItem(item: PaletteItem, dropPoint?: Point) {
 function addNodeFromPalette(type: DagNodeType) {
   if (paletteDragging.value) return
   const connectSource = paletteConnectSource.value
-  if (connectSource) addNode(type, connectSource.sourceId, connectSource.port)
-  else addNode(type)
+  const point = pendingConnection.value?.point
+  if (connectSource) addNode(type, connectSource.sourceId, connectSource.port, point)
+  else addNode(type, undefined, undefined, point)
   closePalette()
 }
 
-const FRAME_WIDTH = 420
-const FRAME_HEIGHT = 270
-const FRAME_OFFSET_X = NODE_WIDTH + 56
-const FRAME_OFFSET_Y = -28
+function isContainerNode(node: { type?: string } | null | undefined): boolean {
+  return node?.type === 'loop' || node?.type === 'batch'
+}
+
+function isTerminalNode(node: { type?: string } | null | undefined): boolean {
+  return node?.type === 'end' || node?.type === 'break' || node?.type === 'continue'
+}
+
+function activeContainerIdForSelection(): string {
+  if (containerAddForId.value) return containerAddForId.value
+  const nodes = graph.value.nodes
+  const findBy = (id: string) => nodes.find((node) => node.id === id)
+  if (selectedFrameId.value) {
+    const frameNode = findBy(selectedFrameId.value)
+    if (frameNode && isContainerNode(frameNode)) return frameNode.id
+  }
+  const primary = findBy(selectedId.value)
+    || selectedNodeIds.value.map(findBy).find((node): node is DagNode => Boolean(node))
+  if (!primary) return ''
+  if (isContainerNode(primary)) return primary.id
+  const parentId = String(primary.config?.parentId || '')
+  if (parentId && isContainerNode(findBy(parentId))) return parentId
+  return ''
+}
+
+function isActiveContainer(node: DagNode): boolean {
+  return activeContainerIdForSelection() === node.id
+}
+
+interface CardParamRow { name: string; type?: string }
+
+function cardTypePrefix(type?: string): string {
+  return type ? typePrefix(type) : ''
+}
+
+function cardParamRows(list: unknown): CardParamRow[] {
+  if (!Array.isArray(list)) return []
+  const rows: CardParamRow[] = []
+  for (const item of list) {
+    if (typeof item === 'string') {
+      if (item.trim()) rows.push({ name: item.trim() })
+      continue
+    }
+    if (!item || typeof item !== 'object') continue
+    const source = item as Record<string, any>
+    const name = String(source.name ?? source.key ?? '').trim()
+    if (!name) continue
+    rows.push({ name, type: String(source.type || '') })
+  }
+  return rows
+}
+
+function cardObjectRows(value: unknown): CardParamRow[] {
+  if (Array.isArray(value)) return cardParamRows(value)
+  if (value && typeof value === 'object') {
+    return Object.keys(value as Record<string, unknown>)
+      .map((name) => name.trim())
+      .filter(Boolean)
+      .map((name) => ({ name }))
+  }
+  return []
+}
+
+function dedupeCardRows(rows: CardParamRow[]): CardParamRow[] {
+  const seen = new Set<string>()
+  const result: CardParamRow[] = []
+  for (const row of rows) {
+    if (!row.name || seen.has(row.name)) continue
+    seen.add(row.name)
+    result.push(row)
+  }
+  return result
+}
+
+function nodeCardInputRows(node: DagNode): CardParamRow[] {
+  const config = node.config || {}
+  if (node.type === 'condition' || node.type === 'break' || node.type === 'continue') return []
+  if (node.type === 'start' || node.type === 'input') {
+    return dedupeCardRows(cardParamRows(config.inputs)).slice(0, 8)
+  }
+  if (node.type === 'end' || node.type === 'output') return []
+  if (node.type === 'variable') {
+    const groups = cardParamRows(config.groups)
+    if (groups.length) return groups.slice(0, 6)
+    return config.name ? [{ name: String(config.name), type: String(config.valueType || 'string') }] : []
+  }
+  if (node.type === 'setvariable') {
+    const rows = cardParamRows(config.assignments)
+    if (rows.length) return rows.slice(0, 6)
+    return config.name ? [{ name: String(config.name) }] : []
+  }
+  if (node.type === 'parallel') {
+    const tasks = cardObjectRows(config.tasks)
+    if (tasks.length) return tasks.slice(0, 6)
+    return []
+  }
+  if (node.type === 'database') {
+    return dedupeCardRows([
+      ...cardObjectRows(config.filters),
+      ...cardObjectRows(config.data),
+    ]).slice(0, 6)
+  }
+  return dedupeCardRows([
+    ...cardParamRows(config.inputParameters),
+    ...cardParamRows(config.inputs),
+    ...cardObjectRows(config.arguments),
+    ...cardObjectRows(config.params),
+    ...cardObjectRows(config.headers),
+    ...cardObjectRows(config.bodyForm),
+  ]).slice(0, 6)
+}
+
+function nodeCardOutputRows(node: DagNode): CardParamRow[] {
+  const config = node.config || {}
+  if (node.type === 'start' || node.type === 'condition' || node.type === 'break' || node.type === 'continue') return []
+  const outputs = cardParamRows(config.outputs)
+  if (outputs.length) return outputs.slice(0, 6)
+  if (node.type === 'end' || node.type === 'output') return []
+  if (node.type === 'llm') return [{ name: String(config.outputKey || 'output'), type: config.parseJson ? 'object' : 'string' }]
+  if (node.type === 'http') return [{ name: String(config.outputKey || 'response'), type: '' }]
+  if (node.type === 'json') {
+    return [{ name: String(config.outputKey || 'output'), type: '' }]
+  }
+  if (node.type === 'text') return [{ name: 'output', type: 'string' }]
+  if (node.type === 'intent') return [{ name: 'classificationId', type: 'integer' }]
+  if (node.type === 'tool' || node.type === 'knowledge') return [{ name: 'result', type: 'object' }]
+  if (node.type === 'subworkflow') return [{ name: 'output', type: 'string' }]
+  if (node.type === 'database') return [{ name: 'result', type: 'array' }]
+  if (node.type === 'question') return [{ name: String(config.variable || 'answer'), type: 'string' }]
+  if (node.type === 'parallel') {
+    return [
+      { name: 'taskId', type: 'string' },
+      { name: 'msg', type: 'string' },
+    ]
+  }
+  if (node.type === 'code') return [{ name: 'content', type: 'string' }]
+  if (node.type === 'variable') return [{ name: 'output', type: 'string' }]
+  if (node.type === 'setvariable') {
+    const names = cardParamRows(config.assignments).map((row) => row.name)
+    return names.length ? names.slice(0, 6).map((name) => ({ name, type: 'boolean' })) : [{ name: 'result', type: 'boolean' }]
+  }
+  return []
+}
+
+function showCardInputRow(node: DagNode): boolean {
+  return node.type !== 'end' && node.type !== 'output' && node.type !== 'break' && node.type !== 'continue'
+}
+
+function showCardOutputRow(node: DagNode): boolean {
+  return node.type !== 'start' && node.type !== 'input' && node.type !== 'break' && node.type !== 'continue'
+}
+
+function nodeCardDescription(node: DagNode): string {
+  const config = node.config || {}
+  const description = typeof config.description === 'string' ? config.description.trim() : ''
+  if (description) return description
+  if (node.type === 'break' || node.type === 'continue') return nodeVisual(node).description
+  if (node.type === 'tool' || node.type === 'knowledge') {
+    return String(config.capabilityRef || config.kind || '').trim()
+  }
+  if (node.type === 'subworkflow') return String(config.workflowName || config.workflow || '').trim()
+  if (node.type === 'code') return String(config.language || '').trim()
+  return ''
+}
+
+function conditionOperatorText(operator: string): string {
+  const labels: Record<string, string> = {
+    equals: '=', not_equals: '!=', contains: '包含', not_contains: '不包含',
+    is_empty: '为空', is_not_empty: '不为空', gt: '>', gte: '>=', lt: '<', lte: '<=',
+  }
+  return labels[operator] || operator || ''
+}
+
+function conditionCardText(node: DagNode): string {
+  const config = node.config || {}
+  if (Array.isArray(config.branches) && config.branches.length) {
+    const first = config.branches[0]
+    const condition = Array.isArray(first?.conditions) ? first.conditions[0] : null
+    if (condition) {
+      const left = String(condition.left || '').trim()
+      const right = String(condition.right || '').trim()
+      return [left, conditionOperatorText(String(condition.operator || '')), right].filter(Boolean).join(' ')
+    }
+  }
+  const left = String(config.left || '').trim()
+  const right = String(config.right || '').trim()
+  return [left, conditionOperatorText(String(config.operator || '')), right].filter(Boolean).join(' ')
+}
+
+function frameSizeKey(id: string): string {
+  return `utech:dagflow:frames:${id}`
+}
+
+function loadSavedFrameSizes(id: string): Record<string, FrameSize> {
+  try {
+    const raw = window.localStorage.getItem(frameSizeKey(id))
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object') return {}
+    const result: Record<string, FrameSize> = {}
+    for (const [nodeId, value] of Object.entries(parsed as Record<string, any>)) {
+      if (value && typeof value === 'object' && Number.isFinite(Number(value.w)) && Number.isFinite(Number(value.h))) {
+        result[nodeId] = {
+          w: Number(value.w),
+          h: Number(value.h),
+          offsetX: Number.isFinite(Number(value.offsetX)) ? Number(value.offsetX) : 0,
+          offsetY: Number.isFinite(Number(value.offsetY)) ? Number(value.offsetY) : 0,
+        }
+      }
+    }
+    return result
+  } catch {
+    return {}
+  }
+}
+
+function saveFrameSizes() {
+  if (!workflow.value) return
+  try {
+    window.localStorage.setItem(frameSizeKey(workflow.value.id), JSON.stringify(frameSizes.value))
+  } catch {
+    /* layout persistence is best effort */
+  }
+}
+
+function frameRectForNode(node: DagNode) {
+  const def = FRAME_DEFAULTS[node.type]
+  if (!def) return null
+  const pos = positions.value[node.id] || { x: 0, y: 0 }
+  const saved = frameSizes.value[node.id]
+  const min = FRAME_MIN_SIZES[node.type] || { w: 120, h: 120 }
+  const w = Math.max(min.w, Number(saved?.w) || def.w)
+  const h = Math.max(min.h, Number(saved?.h) || def.h)
+  const rawOffset = Number(saved?.offsetY) || 0
+  const offsetY = Math.max(8 - def.gap, rawOffset)
+  const offsetX = Number(saved?.offsetX) || 0
+  const gap = def.gap + offsetY
+  return {
+    x: pos.x + NODE_WIDTH / 2 - w / 2 + offsetX,
+    y: pos.y + NODE_HEIGHT + gap,
+    w,
+    h,
+    gap,
+    offsetX,
+    offsetY,
+  }
+}
 
 const containerFrames = computed(() => graph.value.nodes
-  .filter((node) => node.type === 'loop' || node.type === 'batch')
+  .filter((node) => isContainerNode(node))
   .map((node) => {
-    const pos = positions.value[node.id] || { x: 0, y: 0 }
+    const rect = frameRectForNode(node)
+    if (!rect) return null
     return {
       node,
-      x: pos.x + FRAME_OFFSET_X,
-      y: pos.y + FRAME_OFFSET_Y,
-      w: FRAME_WIDTH,
-      h: FRAME_HEIGHT,
-      label: node.type === 'loop' ? '循环体' : '批处理体',
+      type: node.type,
+      x: rect.x,
+      y: rect.y,
+      w: rect.w,
+      h: rect.h,
+      gap: rect.gap,
+      label: node.type === 'loop' ? t('dagWorkflows.loopBody') : t('dagWorkflows.batchBody'),
+      info: node.type === 'loop' ? t('dagWorkflows.loopBodyInfo') : t('dagWorkflows.batchBodyInfo'),
     }
-  }))
+  })
+  .filter((frame): frame is NonNullable<typeof frame> => Boolean(frame)))
 
-function frameStyle(frame: { x: number; y: number; w: number; h: number }) {
+function frameStyle(frame: { x: number; y: number; w: number; h: number; gap: number }) {
   return {
     transform: `translate3d(${frame.x}px, ${frame.y}px, 0)`,
     width: `${frame.w}px`,
     height: `${frame.h}px`,
+    '--frame-gap': `${frame.gap}px`,
+    '--node-tint-dark': darkTintHex('#00b2b2'),
+  }
+}
+
+function frameRectById(containerId: string) {
+  const node = graph.value.nodes.find((item) => item.id === containerId)
+  if (!node || !isContainerNode(node)) return null
+  return frameRectForNode(node)
+}
+
+function pointInFrameRect(containerId: string, point: Point): boolean {
+  const rect = frameRectById(containerId)
+  if (!rect) return false
+  return point.x >= rect.x && point.x <= rect.x + rect.w
+    && point.y >= rect.y && point.y <= rect.y + rect.h
+}
+
+function frameBodyPortPoint(nodeId: string, end: 'start' | 'end'): Point | null {
+  const node = graph.value.nodes.find((item) => item.id === nodeId)
+  if (!node || !isContainerNode(node)) return null
+  const rect = frameRectForNode(node)
+  if (!rect) return null
+  return {
+    x: end === 'start' ? rect.x : rect.x + rect.w,
+    y: rect.y + FRAME_HEADER_HEIGHT + (rect.h - FRAME_HEADER_HEIGHT) / 2,
+  }
+}
+
+function selectContainerFrame(node: DagNode) {
+  selectedFrameId.value = node.id
+  selectedId.value = ''
+  selectedNodeIds.value = []
+  selectedEdge.value = null
+  lineAddMenuEdge.value = null
+}
+
+function hasBodyStartLink(containerId: string): boolean {
+  return graph.value.edges.some((edge) => {
+    if (edge.source !== containerId) return false
+    const target = graph.value.nodes.find((node) => node.id === edge.target)
+    return target?.config?.parentId === containerId
+  })
+}
+
+function hasBodyEndLink(containerId: string): boolean {
+  const node = graph.value.nodes.find((item) => item.id === containerId)
+  const links = Array.isArray(node?.config?.bodyEndLinks) ? node.config.bodyEndLinks : []
+  return links.some((link: any) => (
+    link && link.source && canConnectSourceToBodyEnd(String(link.source), containerId)
+  ))
+}
+
+function isDescendantOfContainer(nodeId: string, containerId: string): boolean {
+  let current = graph.value.nodes.find((node) => node.id === nodeId)
+  const seen = new Set<string>()
+  while (current && !seen.has(current.id)) {
+    seen.add(current.id)
+    const parentId = String(current.config?.parentId || '')
+    if (!parentId) return false
+    if (parentId === containerId) return true
+    current = graph.value.nodes.find((node) => node.id === parentId)
+  }
+  return false
+}
+
+function canConnectSourceToBodyEnd(sourceId: string, containerId: string): boolean {
+  if (!sourceId || sourceId === containerId) return false
+  const source = graph.value.nodes.find((node) => node.id === sourceId)
+  if (!source || isTerminalNode(source)) return false
+  return isDescendantOfContainer(sourceId, containerId)
+}
+
+function nearestEndPortAt(clientX: number, clientY: number): string {
+  if (!pointInViewport(clientX, clientY)) return ''
+  const stage = stagePoint(clientX, clientY)
+  const pad = 28 / zoom.value
+  let best = ''
+  let bestDistance = Infinity
+  for (const frame of containerFrames.value) {
+    const point = frameBodyPortPoint(frame.node.id, 'end')
+    if (!point) continue
+    const distance = Math.hypot(stage.x - point.x, stage.y - point.y)
+    if (distance <= pad && distance < bestDistance) {
+      best = frame.node.id
+      bestDistance = distance
+    }
+  }
+  return best
+}
+
+function addBodyEndLink(containerId: string, source: string, sourcePort: PortKey) {
+  const container = graph.value.nodes.find((node) => node.id === containerId)
+  if (!container) return false
+  const links = Array.isArray(container.config.bodyEndLinks) ? container.config.bodyEndLinks : []
+  const exists = links.some((link: any) => (
+    link && String(link.source || '') === source && (link.sourcePort || 'default') === sourcePort
+  ))
+  if (exists) return false
+  container.config.bodyEndLinks = [...links, { source, sourcePort }]
+  return true
+}
+
+function connectToBodyEnd(containerId: string) {
+  const state = connecting.value
+  if (!state || state.reverseTargetId) return
+  if (!canConnectSourceToBodyEnd(state.sourceId, containerId)) return
+  const sourceNode = graph.value.nodes.find((node) => node.id === state.sourceId)
+  if (!sourceNode) return
+  const port: PortKey = sourceNode.type === 'condition'
+    ? (state.sourcePort === 'false' ? 'false' : 'true')
+    : 'default'
+  addBodyEndLink(containerId, sourceNode.id, port)
+}
+
+function moveEdgeToBodyEnd(edge: DagEdge, containerId: string): boolean {
+  if (!canConnectSourceToBodyEnd(edge.source, containerId)) return false
+  const index = graph.value.edges.indexOf(edge)
+  if (index >= 0) graph.value.edges.splice(index, 1)
+  if (selectedEdge.value === edge) selectedEdge.value = null
+  addBodyEndLink(containerId, edge.source, edge.sourcePort || 'default')
+  pushHistory()
+  return true
+}
+
+function removeBodyEndLink(link: { containerId: string; index: number }) {
+  const container = graph.value.nodes.find((node) => node.id === link.containerId)
+  const links = Array.isArray(container?.config?.bodyEndLinks) ? container!.config.bodyEndLinks : null
+  if (!container || !links) return
+  container.config.bodyEndLinks = links.filter((_: any, index: number) => index !== link.index)
+}
+
+const bodyEndLinks = computed(() => {
+  const result: Array<{
+    key: string
+    containerId: string
+    index: number
+    source: string
+    sourcePort: PortKey
+    path: string
+    mid: Point
+  }> = []
+  for (const frame of containerFrames.value) {
+    const rawLinks = Array.isArray(frame.node.config?.bodyEndLinks) ? frame.node.config.bodyEndLinks : []
+    rawLinks.forEach((raw: any, index: number) => {
+      const source = String(raw?.source || '')
+      const sourcePort: PortKey = raw?.sourcePort === 'true'
+        ? 'true'
+        : raw?.sourcePort === 'false'
+          ? 'false'
+          : 'default'
+      if (!source || !canConnectSourceToBodyEnd(source, frame.node.id)) return
+      const from = outputPoint(source, sourcePort)
+      const to = frameBodyPortPoint(frame.node.id, 'end')
+      if (!from || !to) return
+      result.push({
+        key: `body-end-${frame.node.id}-${source}-${sourcePort}-${index}`,
+        containerId: frame.node.id,
+        index,
+        source,
+        sourcePort,
+        path: bezierPath(from, to),
+        mid: { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 },
+      })
+    })
+  }
+  return result
+})
+
+const containerLinks = computed(() => containerFrames.value.map((frame) => {
+  const pos = positions.value[frame.node.id]
+  if (!pos) return null
+  const from = { x: pos.x + NODE_WIDTH / 2, y: pos.y + NODE_HEIGHT }
+  const to = { x: frame.x + frame.w / 2, y: frame.y }
+  if (Math.abs(to.x - from.x) < 0.5) {
+    return { key: `container-link-${frame.node.id}`, path: `M ${from.x} ${from.y} L ${to.x} ${to.y}` }
+  }
+  const curve = Math.max(40, Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y)) * 0.5)
+  return {
+    key: `container-link-${frame.node.id}`,
+    path: `M ${from.x} ${from.y} C ${from.x} ${from.y + curve}, ${to.x} ${to.y - curve}, ${to.x} ${to.y}`,
+  }
+}).filter((link): link is NonNullable<typeof link> => Boolean(link)))
+
+function namedEntryNames(list: unknown): string[] {
+  if (!Array.isArray(list)) return []
+  return list
+    .map((item: any) => String(item?.name ?? '').trim())
+    .filter((name: string) => Boolean(name))
+}
+
+function containerVariableNames(node: DagNode): string[] {
+  return namedEntryNames(node.config?.variableParameters)
+}
+
+function containerInputNames(node: DagNode): string[] {
+  return namedEntryNames(node.config?.inputParameters)
+}
+
+function containerOutputNames(node: DagNode): string[] {
+  return namedEntryNames(node.config?.outputs)
+}
+
+type FrameResizeDir = 'n' | 'e' | 's' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
+let frameResize: {
+  nodeId: string
+  pointerId: number
+  startClient: Point
+  startW: number
+  startH: number
+  startOffsetX: number
+  startOffsetY: number
+  startY: number
+  startBottom: number
+  dir: FrameResizeDir
+} | null = null
+
+function startFrameResize(event: PointerEvent, node: DagNode, dir: FrameResizeDir = 'se') {
+  if (event.button !== 0) return
+  selectedFrameId.value = node.id
+  selectedId.value = ''
+  selectedNodeIds.value = []
+  selectedEdge.value = null
+  const rect = frameRectForNode(node)
+  if (!rect) return
+  frameResize = {
+    nodeId: node.id,
+    pointerId: event.pointerId,
+    startClient: { x: event.clientX, y: event.clientY },
+    startW: rect.w,
+    startH: rect.h,
+    startOffsetX: rect.offsetX,
+    startOffsetY: rect.offsetY,
+    startY: rect.y,
+    startBottom: rect.y + rect.h,
+    dir,
+  }
+  window.addEventListener('pointermove', onFrameResizeMove)
+  window.addEventListener('pointerup', onFrameResizeUp)
+  window.addEventListener('pointercancel', onFrameResizeUp)
+}
+
+function onFrameResizeMove(event: PointerEvent) {
+  if (!frameResize || event.pointerId !== frameResize.pointerId) return
+  if (event.buttons === 0) {
+    onFrameResizeUp(event)
+    return
+  }
+  const node = graph.value.nodes.find((item) => item.id === frameResize?.nodeId)
+  if (!node || !isContainerNode(node)) return
+  const min = FRAME_MIN_SIZES[node.type] || { w: 120, h: 120 }
+  const def = FRAME_DEFAULTS[node.type] || FRAME_DEFAULTS.loop
+  const dx = (event.clientX - frameResize.startClient.x) / zoom.value
+  const dy = (event.clientY - frameResize.startClient.y) / zoom.value
+  let w = frameResize.startW
+  let h = frameResize.startH
+  let offsetX = frameResize.startOffsetX
+  let offsetY = frameResize.startOffsetY
+  // Resize freely along each axis while keeping the opposite corner/edge fixed.
+  if (frameResize.dir.includes('e')) w = frameResize.startW + dx
+  if (frameResize.dir.includes('w')) w = frameResize.startW - dx
+  w = Math.max(min.w, Math.round(w))
+  if (frameResize.dir.includes('e')) {
+    offsetX = frameResize.startOffsetX + (w - frameResize.startW) / 2
+  } else if (frameResize.dir.includes('w')) {
+    offsetX = frameResize.startOffsetX + (frameResize.startW - w) / 2
+  }
+  if (frameResize.dir.includes('s')) h = frameResize.startH + dy
+  if (frameResize.dir.includes('n')) {
+    const pos = positions.value[node.id] || { x: 0, y: 0 }
+    const minGap = 8
+    const minTop = pos.y + NODE_HEIGHT + minGap
+    const maxTop = frameResize.startBottom - min.h
+    const top = Math.min(maxTop, Math.max(minTop, frameResize.startY + dy))
+    h = frameResize.startBottom - top
+    offsetY = top - (pos.y + NODE_HEIGHT + def.gap)
+  }
+  h = Math.max(min.h, Math.round(h))
+  frameSizes.value = {
+    ...frameSizes.value,
+    [frameResize.nodeId]: {
+      w,
+      h,
+      offsetX: Math.round(offsetX),
+      offsetY: Math.round(offsetY),
+    },
+  }
+}
+
+function onFrameResizeUp(event?: PointerEvent) {
+  if (event && frameResize && event.pointerId !== frameResize.pointerId) return
+  frameResize = null
+  window.removeEventListener('pointermove', onFrameResizeMove)
+  window.removeEventListener('pointerup', onFrameResizeUp)
+  window.removeEventListener('pointercancel', onFrameResizeUp)
+  saveFrameSizes()
+}
+
+type FrameDragState = {
+  nodeId: string
+  pointerId: number
+  startClient: Point
+  originOffsetX: number
+  originOffsetY: number
+  startW: number
+  startH: number
+  origins: Record<string, Point>
+  moved: boolean
+}
+let frameDrag: FrameDragState | null = null
+const draggingFrameId = ref('')
+
+function collectBodyDescendantIds(containerId: string): string[] {
+  const result: string[] = []
+  const queue = [containerId]
+  while (queue.length) {
+    const parentId = queue.shift() as string
+    for (const node of graph.value.nodes) {
+      if (node.config?.parentId === parentId && !result.includes(node.id)) {
+        result.push(node.id)
+        queue.push(node.id)
+      }
+    }
+  }
+  return result
+}
+
+function onFramePointerDown(event: PointerEvent, node: DagNode) {
+  if (event.button !== 0) return
+  const target = event.target as Element | null
+  if (target?.closest('.container-resize-edge, .container-resize-corner, .container-body-port, .container-top-dot, .container-frame-add')) return
+  event.preventDefault()
+  event.stopPropagation()
+  selectContainerFrame(node)
+  const rect = frameRectForNode(node)
+  if (!rect) return
+  const ids = collectBodyDescendantIds(node.id)
+  const origins: Record<string, Point> = {}
+  for (const id of ids) {
+    const point = positions.value[id]
+    if (point) origins[id] = { x: point.x, y: point.y }
+  }
+  frameDrag = {
+    nodeId: node.id,
+    pointerId: event.pointerId,
+    startClient: { x: event.clientX, y: event.clientY },
+    originOffsetX: rect.offsetX,
+    originOffsetY: rect.offsetY,
+    startW: rect.w,
+    startH: rect.h,
+    origins,
+    moved: false,
+  }
+  draggingFrameId.value = node.id
+  window.addEventListener('pointermove', onFrameDragMove)
+  window.addEventListener('pointerup', onFrameDragUp)
+  window.addEventListener('pointercancel', onFrameDragUp)
+}
+
+function onFrameDragMove(event: PointerEvent) {
+  if (!frameDrag || event.pointerId !== frameDrag.pointerId) return
+  if (event.buttons === 0) {
+    onFrameDragUp(event)
+    return
+  }
+  const clientDx = event.clientX - frameDrag.startClient.x
+  const clientDy = event.clientY - frameDrag.startClient.y
+  if (!frameDrag.moved && Math.hypot(clientDx, clientDy) < DRAG_THRESHOLD) return
+  frameDrag.moved = true
+  const node = graph.value.nodes.find((item) => item.id === frameDrag?.nodeId)
+  if (!node || !isContainerNode(node)) return
+  const def = FRAME_DEFAULTS[node.type] || FRAME_DEFAULTS.loop
+  const pos = positions.value[node.id] || { x: 0, y: 0 }
+  const dx = clientDx / zoom.value
+  const dy = clientDy / zoom.value
+  const minOffsetY = 8 - def.gap
+  const nextOffsetX = frameDrag.originOffsetX + dx
+  const nextOffsetY = Math.max(minOffsetY, frameDrag.originOffsetY + dy)
+  const appliedDy = nextOffsetY - frameDrag.originOffsetY
+  const nextPositions = { ...positions.value }
+  for (const [id, origin] of Object.entries(frameDrag.origins)) {
+    nextPositions[id] = { x: origin.x + dx, y: origin.y + appliedDy }
+  }
+  positions.value = nextPositions
+  frameSizes.value = {
+    ...frameSizes.value,
+    [frameDrag.nodeId]: {
+      ...(frameSizes.value[frameDrag.nodeId] || {}),
+      w: frameDrag.startW,
+      h: frameDrag.startH,
+      offsetX: Math.round(nextOffsetX),
+      offsetY: Math.round(nextOffsetY),
+    },
+  }
+}
+
+function onFrameDragUp(event?: PointerEvent) {
+  if (event && frameDrag && event.pointerId !== frameDrag.pointerId) return
+  const drag = frameDrag
+  frameDrag = null
+  draggingFrameId.value = ''
+  window.removeEventListener('pointermove', onFrameDragMove)
+  window.removeEventListener('pointerup', onFrameDragUp)
+  window.removeEventListener('pointercancel', onFrameDragUp)
+  if (drag?.moved) {
+    savePositions()
+    saveFrameSizes()
+    pushHistory()
   }
 }
 
@@ -1476,6 +2507,7 @@ function openContainerAdd(node: DagNode, event?: Event) {
 }
 
 function selectEdge(edge: DagEdge) {
+  selectedFrameId.value = ''
   selectedEdge.value = edge
   selectedId.value = ''
   selectedNodeIds.value = []
@@ -1483,6 +2515,7 @@ function selectEdge(edge: DagEdge) {
 }
 
 function clearSelection() {
+  selectedFrameId.value = ''
   selectedId.value = ''
   selectedNodeIds.value = []
   selectedEdge.value = null
@@ -1512,7 +2545,7 @@ function outputPorts(node: DagNode): Array<{ key: PortKey; top: string; label: s
 
 function nodeSummary(node: DagNode): string {
   const config = node.config || {}
-  if (node.type === 'start') return t('dagWorkflows.nodeSummaryInputs', { count: (config.inputs || []).length })
+  if (node.type === 'start' || node.type === 'input') return t('dagWorkflows.nodeSummaryInputs', { count: (config.inputs || []).length })
   if (node.type === 'end' || node.type === 'output') return t('dagWorkflows.nodeSummaryOutputs', { count: (config.outputs || []).length })
   if (node.type === 'llm') {
     const model = config.modelInstanceId || t('dagWorkflows.defaultModel')
@@ -1529,7 +2562,7 @@ function nodeSummary(node: DagNode): string {
   if (node.type === 'text') return String(config.text || '').slice(0, 24) || nodeTypeLabel(node.type)
   if (node.type === 'json') return config.mode ? String(config.mode) : nodeTypeLabel(node.type)
   if (node.type === 'question') return String(config.question || '').slice(0, 24) || nodeTypeLabel(node.type)
-  if (node.type === 'parallel' || node.type === 'intent' || node.type === 'loop' || node.type === 'batch') {
+  if (node.type === 'parallel' || node.type === 'intent' || node.type === 'loop' || node.type === 'batch' || node.type === 'break' || node.type === 'continue') {
     return nodeTypeLabel(node.type)
   }
   return node.id
@@ -1540,15 +2573,23 @@ function nodeStyle(node: DagNode) {
   return { transform: `translate3d(${pos.x}px, ${pos.y}px, 0)` }
 }
 
-const stageWidth = computed(() => Math.max(1800, ...Object.values(positions.value).map((pos) => pos.x + NODE_WIDTH + 500)))
-const stageHeight = computed(() => Math.max(1200, ...Object.values(positions.value).map((pos) => pos.y + NODE_HEIGHT + 400)))
+const stageWidth = computed(() => {
+  const widths = [1800, ...Object.values(positions.value).map((pos) => pos.x + NODE_WIDTH + 500)]
+  for (const frame of containerFrames.value) widths.push(frame.x + frame.w + 300)
+  return Math.max(...widths)
+})
+const stageHeight = computed(() => {
+  const heights = [1200, ...Object.values(positions.value).map((pos) => pos.y + NODE_HEIGHT + 400)]
+  for (const frame of containerFrames.value) heights.push(frame.y + frame.h + 300)
+  return Math.max(...heights)
+})
 const stageStyle = computed(() => ({
   width: `${stageWidth.value}px`,
   height: `${stageHeight.value}px`,
   transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom.value})`,
 }))
 const viewportStyle = computed(() => {
-  const size = 18 * zoom.value
+  const size = 14 * zoom.value
   return {
     backgroundSize: `${size}px ${size}px`,
     backgroundPosition: `${pan.x}px ${pan.y}px`,
@@ -1606,10 +2647,11 @@ const minimapView = computed(() => {
     }
   }
   const pad = 36
-  const minX = Math.min(...values.map((pos) => pos.x)) - pad
-  const minY = Math.min(...values.map((pos) => pos.y)) - pad
-  const maxX = Math.max(...values.map((pos) => pos.x + NODE_WIDTH)) + pad
-  const maxY = Math.max(...values.map((pos) => pos.y + NODE_HEIGHT)) + pad
+  const frames = containerFrames.value
+  const minX = Math.min(...values.map((pos) => pos.x), ...frames.map((frame) => frame.x)) - pad
+  const minY = Math.min(...values.map((pos) => pos.y), ...frames.map((frame) => frame.y)) - pad
+  const maxX = Math.max(...values.map((pos) => pos.x + NODE_WIDTH), ...frames.map((frame) => frame.x + frame.w)) + pad
+  const maxY = Math.max(...values.map((pos) => pos.y + NODE_HEIGHT), ...frames.map((frame) => frame.y + frame.h)) + pad
   const spanX = Math.max(1, maxX - minX)
   const spanY = Math.max(1, maxY - minY)
   const scale = Math.min(MINIMAP_WIDTH / spanX, MINIMAP_HEIGHT / spanY)
@@ -1621,6 +2663,17 @@ const minimapView = computed(() => {
   })
 
   const nodes: Array<{ id: string; x: number; y: number; w: number; h: number; cls: string }> = []
+  for (const frame of frames) {
+    const point = map({ x: frame.x, y: frame.y })
+    nodes.push({
+      id: `frame-${frame.node.id}`,
+      x: point.x,
+      y: point.y,
+      w: frame.w * scale,
+      h: frame.h * scale,
+      cls: 'mm-frame',
+    })
+  }
   for (const node of graph.value.nodes) {
     const pos = positions.value[node.id]
     if (!pos) continue
@@ -1637,7 +2690,7 @@ const minimapView = computed(() => {
 
   const edges: Array<{ path: string; port: string }> = []
   for (const edge of graph.value.edges) {
-    const from = outputPoint(edge.source, edge.sourcePort)
+    const from = edgeSourcePoint(edge)
     const to = inputPoint(edge.target)
     if (!from || !to) continue
     edges.push({ path: bezierPath(map(from), map(to)), port: edge.sourcePort })
@@ -1783,12 +2836,96 @@ function freePosition(x: number, y: number): Point {
   const candidate = { x, y }
   let guard = 0
   while (guard < 60 && Object.values(positions.value).some((pos) => (
-    Math.abs(pos.x - candidate.x) < NODE_WIDTH * 0.9 && Math.abs(pos.y - candidate.y) < NODE_HEIGHT * 0.9
+    Math.abs(pos.x - candidate.x) < NODE_WIDTH && Math.abs(pos.y - candidate.y) < NODE_HEIGHT
   ))) {
     candidate.y += ROW_HEIGHT
     guard += 1
   }
   return candidate
+}
+
+const NODE_PLACEMENT_GAP = 24
+
+function visibleStageRect(marginClient = 24) {
+  const el = viewportRef.value
+  if (!el) {
+    return { left: 0, top: 0, right: 1800, bottom: 1200, width: 1800, height: 1200, centerX: 900, centerY: 600 }
+  }
+  const margin = Math.max(4, marginClient) / zoom.value
+  const left = -pan.x / zoom.value + margin
+  const top = -pan.y / zoom.value + margin
+  const right = (el.clientWidth - pan.x) / zoom.value - margin
+  const bottom = (el.clientHeight - pan.y) / zoom.value - margin
+  return {
+    left,
+    top,
+    right,
+    bottom,
+    width: Math.max(0, right - left),
+    height: Math.max(0, bottom - top),
+    centerX: (left + right) / 2,
+    centerY: (top + bottom) / 2,
+  }
+}
+
+function isPositionFree(x: number, y: number): boolean {
+  return !Object.values(positions.value).some((pos) => (
+    Math.abs(pos.x - x) < NODE_WIDTH && Math.abs(pos.y - y) < NODE_HEIGHT
+  ))
+}
+
+function isPositionVisible(x: number, y: number, marginClient = 8): boolean {
+  const view = visibleStageRect(marginClient)
+  return x >= view.left && y >= view.top && x + NODE_WIDTH <= view.right && y + NODE_HEIGHT <= view.bottom
+}
+
+function findGridFreePosition(bounds: { left: number; top: number; right: number; bottom: number }): Point | null {
+  const width = bounds.right - bounds.left
+  const height = bounds.bottom - bounds.top
+  if (width < NODE_WIDTH || height < NODE_HEIGHT) return null
+  const cols = Math.max(1, Math.floor((width + NODE_PLACEMENT_GAP) / (NODE_WIDTH + NODE_PLACEMENT_GAP)))
+  const rows = Math.max(1, Math.floor((height + NODE_PLACEMENT_GAP) / (NODE_HEIGHT + NODE_PLACEMENT_GAP)))
+  const totalWidth = cols * NODE_WIDTH + (cols - 1) * NODE_PLACEMENT_GAP
+  const totalHeight = rows * NODE_HEIGHT + (rows - 1) * NODE_PLACEMENT_GAP
+  const originX = bounds.left + Math.max(0, (width - totalWidth) / 2)
+  const originY = bounds.top + Math.max(0, (height - totalHeight) / 2)
+  const centerX = bounds.left + width / 2
+  const centerY = bounds.top + height / 2
+  const cells: Array<{ x: number; y: number; distance: number }> = []
+  for (let row = 0; row < rows; row += 1) {
+    for (let col = 0; col < cols; col += 1) {
+      const x = originX + col * (NODE_WIDTH + NODE_PLACEMENT_GAP)
+      const y = originY + row * (NODE_HEIGHT + NODE_PLACEMENT_GAP)
+      cells.push({
+        x,
+        y,
+        distance: Math.hypot(x + NODE_WIDTH / 2 - centerX, y + NODE_HEIGHT / 2 - centerY),
+      })
+    }
+  }
+  cells.sort((a, b) => a.distance - b.distance)
+  const free = cells.find((cell) => isPositionFree(cell.x, cell.y))
+  return free ? { x: free.x, y: free.y } : null
+}
+
+function findVisibleFreePosition(): Point {
+  const view = visibleStageRect(28)
+  const found = findGridFreePosition(view)
+  if (found) return found
+  return freePosition(view.centerX - NODE_WIDTH / 2, view.centerY - NODE_HEIGHT / 2)
+}
+
+function findVisibleContainerPosition(containerId: string): Point | null {
+  const rect = frameRectById(containerId)
+  if (!rect) return null
+  const view = visibleStageRect(24)
+  const bounds = {
+    left: Math.max(view.left, rect.x + 20),
+    top: Math.max(view.top, rect.y + FRAME_HEADER_HEIGHT + 12),
+    right: Math.min(view.right, rect.x + rect.w - 20),
+    bottom: Math.min(view.bottom, rect.y + rect.h - 12),
+  }
+  return findGridFreePosition(bounds)
 }
 
 function outputPoint(nodeId: string, port: PortKey): Point | null {
@@ -1804,20 +2941,36 @@ function inputPoint(nodeId: string): Point | null {
   return { x: pos.x, y: pos.y + NODE_HEIGHT / 2 }
 }
 
+/**
+ * Edges from a loop/batch container into its own child nodes start at the body
+ * frame's left "start point" dot instead of the container card's output port.
+ */
+function edgeSourcePoint(edge: DagEdge): Point | null {
+  const sourceNode = graph.value.nodes.find((node) => node.id === edge.source)
+  if (sourceNode && isContainerNode(sourceNode)) {
+    const targetNode = graph.value.nodes.find((node) => node.id === edge.target)
+    if (targetNode?.config?.parentId === sourceNode.id) {
+      const start = frameBodyPortPoint(sourceNode.id, 'start')
+      if (start) return start
+    }
+  }
+  return outputPoint(edge.source, edge.sourcePort)
+}
+
 function bezierPath(from: Point, to: Point): string {
   const dx = Math.max(60, Math.abs(to.x - from.x) * 0.5)
   return `M ${from.x} ${from.y} C ${from.x + dx} ${from.y}, ${to.x - dx} ${to.y}, ${to.x} ${to.y}`
 }
 
 function edgePath(edge: DagEdge): string {
-  const from = outputPoint(edge.source, edge.sourcePort)
+  const from = edgeSourcePoint(edge)
   const to = inputPoint(edge.target)
   if (!from || !to) return ''
   return bezierPath(from, to)
 }
 
 function edgeLabel(edge: DagEdge): Point {
-  const from = outputPoint(edge.source, edge.sourcePort)
+  const from = edgeSourcePoint(edge)
   const to = inputPoint(edge.target)
   if (!from || !to) return { x: 0, y: 0 }
   return { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }
@@ -1826,13 +2979,18 @@ function edgeLabel(edge: DagEdge): Point {
 type EdgeEnd = 'source' | 'target'
 
 function edgeHandles(edge: DagEdge): Array<{ end: EdgeEnd; x: number; y: number }> {
-  const from = outputPoint(edge.source, edge.sourcePort)
+  const from = edgeSourcePoint(edge)
   const to = inputPoint(edge.target)
   const handles: Array<{ end: EdgeEnd; x: number; y: number }> = []
   // Keep the source grip clear of the node's edge (+ button sits up to 26px out).
   if (from) handles.push({ end: 'source', x: from.x + 34, y: from.y })
   if (to) handles.push({ end: 'target', x: to.x - 12, y: to.y })
   return handles
+}
+
+function connectionSourcePoint(sourceId: string, sourcePort: PortKey, bodyStartId?: string): Point | null {
+  if (bodyStartId) return frameBodyPortPoint(bodyStartId, 'start')
+  return outputPoint(sourceId, sourcePort)
 }
 
 const tempEdgePath = computed(() => {
@@ -1851,7 +3009,7 @@ const tempEdgePath = computed(() => {
     }
     return bezierPath(from, to)
   }
-  const from = outputPoint(state.sourceId, state.sourcePort)
+  const from = connectionSourcePoint(state.sourceId, state.sourcePort, state.bodyStartId)
   if (!from) return ''
   let to = connectPointer.value
   if (connectTargetId.value) {
@@ -1859,6 +3017,14 @@ const tempEdgePath = computed(() => {
     if (targetPos) to = { x: targetPos.x, y: targetPos.y + NODE_HEIGHT / 2 }
   }
   return bezierPath(from, to)
+})
+
+const pendingEdgePath = computed(() => {
+  const pending = pendingConnection.value
+  if (!pending) return ''
+  const from = connectionSourcePoint(pending.sourceId, pending.sourcePort, pending.bodyStartId)
+  if (!from) return ''
+  return bezierPath(from, pending.point)
 })
 
 function edgeKey(edge: DagEdge, index: number): string {
@@ -1951,7 +3117,19 @@ function insertNodeOnLine(type: DagNodeType): void {
   }
   graph.value.edges.splice(index, 1)
   const id = uniqueNodeId(type)
-  graph.value.nodes.push({ id, type, title: nodeTypeLabel(type), config: defaultNodeConfig(type) })
+  const newConfig = defaultNodeConfig(type)
+  const sourceNode = graph.value.nodes.find((node) => node.id === sourceId)
+  const targetNode = graph.value.nodes.find((node) => node.id === targetId)
+  const inheritedParent = String(
+    sourceNode?.config?.parentId
+    || targetNode?.config?.parentId
+    || activeContainerIdForSelection()
+    || '',
+  )
+  if (inheritedParent && isContainerNode(graph.value.nodes.find((node) => node.id === inheritedParent))) {
+    newConfig.parentId = inheritedParent
+  }
+  graph.value.nodes.push({ id, type, title: nodeTypeLabel(type), config: newConfig })
   positions.value = { ...positions.value, [id]: position }
   graph.value.edges.push({ source: sourceId, target: id, sourcePort })
   graph.value.edges.push({ source: id, target: targetId, sourcePort: type === 'condition' ? 'true' : 'default' })
@@ -2274,6 +3452,7 @@ function onNodePointerDown(event: PointerEvent, node: DagNode) {
   const collapseOnClick = selectedNodeIds.value.length > 1 && isNodeSelected(node.id)
   if (!isNodeSelected(node.id)) selectOnlyNode(node.id)
   else {
+    selectedFrameId.value = ''
     selectedId.value = node.id
     selectedEdge.value = null
   }
@@ -2333,6 +3512,35 @@ function onNodeDragMove(event: PointerEvent) {
   requestAutoPan()
 }
 
+function containerIdAtNodeCenter(nodeId: string): string {
+  const pos = positions.value[nodeId]
+  if (!pos) return ''
+  const center = { x: pos.x + NODE_WIDTH / 2, y: pos.y + NODE_HEIGHT / 2 }
+  const candidates = containerFrames.value
+    .filter((frame) => (
+      frame.node.id !== nodeId
+      && center.x >= frame.x && center.x <= frame.x + frame.w
+      && center.y >= frame.y && center.y <= frame.y + frame.h
+    ))
+    .sort((a, b) => (a.w * a.h) - (b.w * b.h))
+  return candidates[0]?.node.id || ''
+}
+
+function syncDraggedNodesContainer(ids: string[]): boolean {
+  let changed = false
+  for (const id of ids) {
+    const node = graph.value.nodes.find((item) => item.id === id)
+    if (!node || isContainerNode(node) || node.type === 'start') continue
+    const targetParent = containerIdAtNodeCenter(id)
+    const currentParent = String(node.config?.parentId || '')
+    if (targetParent === currentParent) continue
+    if (targetParent) node.config.parentId = targetParent
+    else delete node.config.parentId
+    changed = true
+  }
+  return changed
+}
+
 function onNodeDragUp(event?: PointerEvent) {
   if (event && nodeDrag && event.pointerId !== nodeDrag.pointerId) return
   const drag = nodeDrag
@@ -2342,6 +3550,7 @@ function onNodeDragUp(event?: PointerEvent) {
   detachNodeDrag()
   if (!connecting.value) stopAutoPan()
   if (drag?.moved) {
+    syncDraggedNodesContainer(drag.ids)
     savePositions()
     pushHistory()
   } else if (drag) {
@@ -2354,10 +3563,13 @@ function onNodeDragUp(event?: PointerEvent) {
 function isConnectCandidate(node: DagNode): boolean {
   const state = connecting.value
   if (!state) return false
+  if (state.bodyStartId) {
+    return node.config?.parentId === state.bodyStartId && node.id !== state.sourceId && node.type !== 'start'
+  }
   if (state.reverseTargetId) {
     // Reconnecting the head: the fixed tail cannot be the new source, and an
     // end node has no output port.
-    return node.id !== state.reverseTargetId && node.type !== 'end'
+    return node.id !== state.reverseTargetId && !isTerminalNode(node)
   }
   return node.id !== state.sourceId && node.type !== 'start'
 }
@@ -2402,8 +3614,19 @@ function updateConnectTarget(clientX: number, clientY: number): void {
   if (!state) {
     connectTargetId.value = ''
     connectInvalidId.value = ''
+    connectEndId.value = ''
     return
   }
+  if (!state.reverseTargetId && state.sourceId) {
+    const nearEnd = nearestEndPortAt(clientX, clientY)
+    if (nearEnd && canConnectSourceToBodyEnd(state.sourceId, nearEnd)) {
+      connectEndId.value = nearEnd
+      connectTargetId.value = ''
+      connectInvalidId.value = ''
+      return
+    }
+  }
+  connectEndId.value = ''
   const hovered = connectNodeAt(clientX, clientY)
   let target = ''
   let invalid = ''
@@ -2432,6 +3655,7 @@ function cancelStickyConnect(): void {
   connecting.value = null
   connectTargetId.value = ''
   connectInvalidId.value = ''
+  connectEndId.value = ''
   connectPointerId = -1
   connectStartClient = null
   connectMoved = false
@@ -2450,15 +3674,16 @@ function onStickyConnectMove(event: PointerEvent) {
   updateConnectTarget(event.clientX, event.clientY)
 }
 
-function startConnect(event: PointerEvent, node: DagNode, port: PortKey) {
+function startConnect(event: PointerEvent, node: DagNode, port: PortKey, bodyStartId?: string) {
   if (event.button !== 0) return
   if (stickyConnect.value) cancelStickyConnect()
   connectAddMenu.value = null
-  const from = outputPoint(node.id, port)
+  const from = bodyStartId ? frameBodyPortPoint(bodyStartId, 'start') : outputPoint(node.id, port)
   connectPointer.value = from || { x: 0, y: 0 }
-  connecting.value = { sourceId: node.id, sourcePort: port }
+  connecting.value = { sourceId: node.id, sourcePort: port, bodyStartId }
   connectTargetId.value = ''
   connectInvalidId.value = ''
+  connectEndId.value = ''
   connectPointerId = event.pointerId
   connectStartClient = { x: event.clientX, y: event.clientY }
   connectMoved = false
@@ -2467,6 +3692,10 @@ function startConnect(event: PointerEvent, node: DagNode, port: PortKey) {
   window.addEventListener('pointermove', onConnectMove)
   window.addEventListener('pointerup', onConnectUp)
   window.addEventListener('pointercancel', onConnectUp)
+}
+
+function startBodyConnect(event: PointerEvent, node: DagNode) {
+  startConnect(event, node, 'default', node.id)
 }
 
 function updateConnectingPointer(clientX: number, clientY: number) {
@@ -2500,8 +3729,12 @@ function onConnectUp(event?: PointerEvent) {
   const cancelled = event?.type === 'pointercancel'
   if (connecting.value && event && !cancelled) updateConnectTarget(event.clientX, event.clientY)
   const targetId = connectTargetId.value
+  const endId = connectEndId.value
+  const originState = connecting.value
   if (connecting.value && targetId && !cancelled) {
     connectTo(targetId)
+  } else if (connecting.value && endId && !cancelled) {
+    connectToBodyEnd(endId)
   } else if (connecting.value && !cancelled && !connectMoved && !stickyConnect.value) {
     // A simple click on a port switches to click-to-connect mode: the next
     // node click completes the link. This is more forgiving than dragging on
@@ -2514,21 +3747,22 @@ function onConnectUp(event?: PointerEvent) {
     window.addEventListener('pointermove', onStickyConnectMove)
     return
   } else if (
-    connecting.value && !cancelled && connectMoved && !stickyConnect.value
-    && connecting.value.sourceId && !connecting.value.reverseTargetId
+    originState && !cancelled && connectMoved && !stickyConnect.value
+    && originState.sourceId && !originState.reverseTargetId
     && !connectInvalidId.value
   ) {
-    // Like Coze: dropping a fresh line on empty canvas opens the node panel so
-    // the user can create the destination node and connect it in one gesture.
+    // Dropping a fresh line on empty canvas keeps the line and opens the same
+    // node selector as "add node"; picking an item creates the node and edge.
     const point = event ? { x: event.clientX, y: event.clientY } : lastClientPoint
     const rect = viewportRef.value?.getBoundingClientRect()
     if (point && rect && point.x >= rect.left && point.x <= rect.right && point.y >= rect.top && point.y <= rect.bottom) {
-      openConnectAddMenu(connecting.value.sourceId, connecting.value.sourcePort, point.x, point.y)
+      openPendingConnectPalette(originState, point)
     }
   }
   connecting.value = null
   connectTargetId.value = ''
   connectInvalidId.value = ''
+  connectEndId.value = ''
   connectPointerId = -1
   connectStartClient = null
   connectMoved = false
@@ -2563,6 +3797,7 @@ function beginEdgeRelink(event: PointerEvent): void {
   connectPointer.value = stagePoint(event.clientX, event.clientY)
   connectTargetId.value = ''
   connectInvalidId.value = ''
+  connectEndId.value = ''
   connectPointerId = edgeDrag.pointerId
   selectedEdge.value = edgeDrag.edge
   selectedId.value = ''
@@ -2573,7 +3808,7 @@ function beginEdgeRelink(event: PointerEvent): void {
 
 function nearestEdgeEnd(edge: DagEdge, clientX: number, clientY: number): EdgeEnd {
   const point = stagePoint(clientX, clientY)
-  const from = outputPoint(edge.source, edge.sourcePort)
+  const from = edgeSourcePoint(edge)
   const to = inputPoint(edge.target)
   if (!from) return 'target'
   if (!to) return 'source'
@@ -2628,7 +3863,7 @@ function onEdgeDragMove(event: PointerEvent) {
 function rewireEdge(edge: DagEdge, targetId: string): void {
   const sourceNode = graph.value.nodes.find((node) => node.id === edge.source)
   const targetNode = graph.value.nodes.find((node) => node.id === targetId)
-  if (!sourceNode || !targetNode || sourceNode.type === 'end' || edge.target === targetId) return
+  if (!sourceNode || !targetNode || isTerminalNode(sourceNode) || edge.target === targetId) return
   if (targetNode.type === 'start') {
     message.warning(t('dagWorkflows.connectToStart'))
     return
@@ -2651,7 +3886,7 @@ function rewireEdge(edge: DagEdge, targetId: string): void {
 
 function rewireEdgeSource(edge: DagEdge, sourceId: string, sourcePort: PortKey): void {
   const sourceNode = graph.value.nodes.find((node) => node.id === sourceId)
-  if (!sourceNode || sourceNode.type === 'end' || sourceId === edge.target) return
+  if (!sourceNode || isTerminalNode(sourceNode) || sourceId === edge.target) return
   const port: PortKey = sourceNode.type === 'condition'
     ? (sourcePort === 'false' ? 'false' : 'true')
     : 'default'
@@ -2686,13 +3921,20 @@ function onEdgeDragUp(event?: PointerEvent) {
   const cancelled = event?.type === 'pointercancel'
   if (event && !cancelled) updateConnectTarget(event.clientX, event.clientY)
   const targetId = connectTargetId.value
+  const endId = connectEndId.value
   const state = connecting.value
   connecting.value = null
   connectTargetId.value = ''
   connectInvalidId.value = ''
+  connectEndId.value = ''
   connectPointerId = -1
   if (!nodeDrag) stopAutoPan()
-  if (cancelled || !targetId) return
+  if (cancelled) return
+  if (endId && !state?.reverseTargetId) {
+    moveEdgeToBodyEnd(drag.edge, endId)
+    return
+  }
+  if (!targetId) return
   if (state?.reverseTargetId) {
     rewireEdgeSource(drag.edge, targetId, state.sourcePort)
   } else {
@@ -2738,7 +3980,8 @@ function connectTo(targetId: string) {
   if (!state) return
   const sourceNode = graph.value.nodes.find((node) => node.id === state.sourceId)
   const targetNode = graph.value.nodes.find((node) => node.id === targetId)
-  if (!sourceNode || !targetNode || sourceNode.type === 'end' || targetId === state.sourceId) return
+  if (!sourceNode || !targetNode || isTerminalNode(sourceNode) || targetId === state.sourceId) return
+  if (state.bodyStartId && targetNode.config?.parentId !== state.bodyStartId) return
   if (targetNode.type === 'start') {
     message.warning(t('dagWorkflows.connectToStart'))
     return
@@ -2795,10 +4038,16 @@ function fitView() {
   const el = viewportRef.value
   const values = Object.values(positions.value)
   if (!el || !values.length) return
-  const minX = Math.min(...values.map((pos) => pos.x))
-  const minY = Math.min(...values.map((pos) => pos.y))
-  const maxX = Math.max(...values.map((pos) => pos.x + NODE_WIDTH))
-  const maxY = Math.max(...values.map((pos) => pos.y + NODE_HEIGHT))
+  let minX = Math.min(...values.map((pos) => pos.x))
+  let minY = Math.min(...values.map((pos) => pos.y))
+  let maxX = Math.max(...values.map((pos) => pos.x + NODE_WIDTH))
+  let maxY = Math.max(...values.map((pos) => pos.y + NODE_HEIGHT))
+  for (const frame of containerFrames.value) {
+    minX = Math.min(minX, frame.x)
+    minY = Math.min(minY, frame.y)
+    maxX = Math.max(maxX, frame.x + frame.w)
+    maxY = Math.max(maxY, frame.y + frame.h)
+  }
   const width = Math.max(1, maxX - minX)
   const height = Math.max(1, maxY - minY)
   const padding = 90
@@ -2832,6 +4081,7 @@ function uniqueNodeId(type: DagNodeType): string {
 
 function defaultNodeConfig(type: DagNodeType): Record<string, any> {
   if (type === 'start') return { inputs: [] }
+  if (type === 'input') return { inputs: [] }
   if (type === 'end') return { outputs: [{ name: 'result', value: '' }] }
   if (type === 'llm') return { modelInstanceId: '', systemPrompt: '', prompt: '', outputKey: 'output', responseFormat: 'text', temperature: 0.7, maxTokens: 2000, parseJson: false, skills: [], inputParameters: [], outputs: [{ name: 'output', type: 'string', description: '' }], settingOnError: {} }
   if (type === 'tool') return { capabilityRef: 'knowledge.search@v1', arguments: { query: '{{start.input}}' } }
@@ -2839,17 +4089,19 @@ function defaultNodeConfig(type: DagNodeType): Record<string, any> {
   if (type === 'subworkflow') return { workflow: '', arguments: {} }
   if (type === 'code') return { language: 'python', code: '' }
   if (type === 'condition') return { left: '{{start.input}}', operator: 'contains', right: '' }
-  if (type === 'intent') return { prompt: '{{start.input}}', intents: [] }
-  if (type === 'loop') return { loopType: 'array', items: '{{start.input}}', maxIterations: 10 }
-  if (type === 'batch') return { items: '{{start.input}}', batchSize: 10, concurrency: 1 }
-  if (type === 'variable') return { name: 'value', value: '' }
-  if (type === 'setvariable') return { assignments: [{ name: 'value', value: '' }] }
+  if (type === 'intent') return { mode: 'fast', modelInstanceId: '', inputParameters: [{ name: 'query', value: '{{start.input}}', type: 'string' }], intents: [{ name: '' }], outputs: [{ name: 'classificationId', type: 'integer' }] }
+  if (type === 'loop') return { loopType: 'array', items: '{{start.input}}', maxIterations: 10, variableParameters: [], outputs: [{ name: 'output', value: '', type: 'string' }] }
+  if (type === 'batch') return { items: '{{start.input}}', batchSize: 10, concurrency: 1, inputParameters: [{ name: 'input', value: '{{start.input}}', type: 'string' }], outputs: [] }
+  if (type === 'variable') return { strategy: 'first_non_empty', groups: [{ name: 'Group1', value: '', type: 'string' }, { name: 'Group2', value: '', type: 'string' }] }
+  if (type === 'setvariable') return { assignments: [{ name: 'var_1', value: '', type: 'string' }] }
+  if (type === 'break' || type === 'continue') return {}
   if (type === 'text') return { operation: 'template', text: '{{start.input}}', find: '', replace: '' }
   if (type === 'json') return { mode: 'parse', input: '{{start.input}}', outputKey: 'data' }
   if (type === 'http') return { method: 'GET', url: '', headers: {}, body: '', outputKey: 'response' }
   if (type === 'database') return { operation: 'query', collection: '', filters: {}, data: {} }
   if (type === 'output') return { outputs: [{ name: 'result', value: '' }] }
   if (type === 'question') return { question: '', variable: 'answer', options: [] }
+  if (type === 'parallel') return { tasks: [] }
   return {}
 }
 
@@ -2864,15 +4116,103 @@ function addNode(
   const title = preset?.title || nodeTypeLabel(type)
   const baseConfig = JSON.parse(JSON.stringify(defaultNodeConfig(type) || {}))
   const config = { ...baseConfig, ...(preset?.config || {}) }
-  const containerSource = containerAddForId.value
+  const isInputStart = type === 'start'
+  if (isInputStart && (!Array.isArray(config.inputs) || !config.inputs.length)) {
+    const usedNames = new Set<string>()
+    for (const node of graph.value.nodes) {
+      if (node.type !== 'start') continue
+      for (const item of Array.isArray(node.config?.inputs) ? node.config.inputs : []) {
+        const name = String(item?.name || '').trim()
+        if (name) usedNames.add(name)
+      }
+    }
+    let inputName = 'input'
+    let index = 2
+    while (usedNames.has(inputName)) {
+      inputName = `input_${index}`
+      index += 1
+    }
+    config.inputs = [{ name: inputName, type: 'string', required: false, description: '', default: '' }]
+  }
+  let containerSource = containerAddForId.value
+  if (dropPoint) {
+    // Manual drag/drop decides membership purely by where the node lands:
+    // inside a body frame -> child of that frame, outside -> not parented.
+    const hit = containerFrames.value
+      .filter((frame) => (
+        dropPoint.x >= frame.x && dropPoint.x <= frame.x + frame.w
+        && dropPoint.y >= frame.y && dropPoint.y <= frame.y + frame.h
+      ))
+      .sort((a, b) => (a.w * a.h) - (b.w * b.h))[0]
+    containerSource = hit ? hit.node.id : ''
+  } else if (!containerSource) {
+    if (sourceId) {
+      const sourceCandidate = graph.value.nodes.find((node) => node.id === sourceId)
+      if (sourceCandidate && !isContainerNode(sourceCandidate)) {
+        const parentId = String(sourceCandidate.config?.parentId || '')
+        if (parentId && isContainerNode(graph.value.nodes.find((node) => node.id === parentId))) {
+          containerSource = parentId
+        }
+      }
+    } else {
+      containerSource = activeContainerIdForSelection()
+    }
+  }
+  if (isInputStart) containerSource = ''
   if (containerSource) config.parentId = containerSource
   graph.value.nodes.push({ id, type, title, config })
 
   const startId = graph.value.nodes.find((node) => node.type === 'start')?.id || ''
-  let source = containerSource || sourceId || selectedId.value || startId
-  if (!containerSource && graph.value.nodes.find((node) => node.id === source)?.type === 'end') source = startId
+  const onlyStartAndEnd = graph.value.nodes.every((node) => (
+    node.type === 'start' || node.type === 'end'
+  ))
+  let source = isInputStart ? '' : (containerSource || sourceId || selectedId.value || '')
+  if (!isInputStart && !sourceId && !containerSource) {
+    if (source === startId && !onlyStartAndEnd) source = ''
+    if (source && isTerminalNode(graph.value.nodes.find((node) => node.id === source))) {
+      source = onlyStartAndEnd ? startId : ''
+    }
+    if (!source && onlyStartAndEnd && startId) source = startId
+  }
+  // Input/output nodes added on their own should not be auto-wired from the
+  // start node; the user connects them explicitly when needed.
+  if ((type === 'input' || type === 'output') && !sourceId && !containerSource && source === startId) {
+    source = ''
+  }
+  if (!isInputStart && containerSource && !sourceId) {
+    let siblings = graph.value.nodes.filter((node) => node.id !== id && node.config?.parentId === containerSource)
+    if (!siblings.length) {
+      // Fallback for legacy/imported body children that were never tagged with
+      // parentId: any node visually inside the frame still counts as existing.
+      const frameRect = frameRectById(containerSource)
+      if (frameRect) {
+        siblings = graph.value.nodes.filter((node) => {
+          if (node.id === id || node.id === containerSource) return false
+          const pos = positions.value[node.id]
+          if (!pos) return false
+          const centerX = pos.x + NODE_WIDTH / 2
+          const centerY = pos.y + NODE_HEIGHT / 2
+          return centerX >= frameRect.x && centerX <= frameRect.x + frameRect.w
+            && centerY >= frameRect.y && centerY <= frameRect.y + frameRect.h
+        })
+      }
+    }
+    if (!siblings.length) {
+      // The first node inside a body is automatically wired from its start point.
+      source = containerSource
+    } else {
+      const last = siblings[siblings.length - 1]
+      // Once the body already has nodes, never fall back to the body start point.
+      source = last && !isTerminalNode(last) && last.type !== 'condition' ? last.id : ''
+    }
+  }
+  // Loop-control nodes dropped into a body must not be auto-wired from the
+  // body's start point; they are connected explicitly from a branch/node.
+  if ((type === 'break' || type === 'continue') && !sourceId && source === containerSource) {
+    source = ''
+  }
   const sourceNode = graph.value.nodes.find((node) => node.id === source)
-  if (sourceNode && sourceNode.type !== 'end') {
+  if (!isInputStart && sourceNode && !isTerminalNode(sourceNode)) {
     const port: PortKey = sourceNode.type === 'condition'
       ? (sourcePort === 'false' ? 'false' : 'true')
       : 'default'
@@ -2883,23 +4223,56 @@ function addNode(
   }
 
   let position: Point
-  if (dropPoint) {
-    position = freePosition(
-      dropPoint.x - NODE_WIDTH / 2,
-      dropPoint.y - NODE_HEIGHT / 2,
-    )
-  } else if (containerSource) {
-    const base = positions.value[containerSource] || { x: 200, y: 200 }
-    const childCount = graph.value.nodes.filter((node) => node.config?.parentId === containerSource).length
-    const proposed = {
-      x: base.x + FRAME_OFFSET_X + 28 + (childCount % 2) * 196,
-      y: base.y + FRAME_OFFSET_Y + 56 + Math.floor(childCount / 2) * 62,
+  const fromPendingArrow = Boolean(pendingConnection.value && dropPoint)
+  const useDropPoint = Boolean(
+    dropPoint && (fromPendingArrow || !containerSource || pointInFrameRect(containerSource, dropPoint)),
+  )
+  if (dropPoint && useDropPoint) {
+    if (fromPendingArrow) {
+      // The pending connection arrow tip becomes the new node's input port so
+      // the line stays anchored exactly where the user released it.
+      position = freePosition(dropPoint.x, dropPoint.y - NODE_HEIGHT / 2)
+    } else {
+      position = freePosition(
+        dropPoint.x - NODE_WIDTH / 2,
+        dropPoint.y - NODE_HEIGHT / 2,
+      )
     }
-    position = freePosition(proposed.x, proposed.y)
+  } else if (containerSource) {
+    const containerNode = graph.value.nodes.find((node) => node.id === containerSource)
+    const baseRect = containerNode ? frameRectForNode(containerNode) : null
+    if (containerNode && baseRect) {
+      const existing = graph.value.nodes.filter((node) => node.id !== id && node.config?.parentId === containerSource)
+      const def = FRAME_DEFAULTS[containerNode.type] || FRAME_DEFAULTS.loop
+      const slotGap = NODE_WIDTH + 40
+      const requiredW = Math.max(baseRect.w, def.padX * 2 + existing.length * slotGap + NODE_WIDTH)
+      const centerX = baseRect.x + baseRect.w / 2
+      const frameX = centerX - requiredW / 2
+      if (requiredW > baseRect.w) {
+        const deltaX = frameX - baseRect.x
+        const nextPositions = { ...positions.value }
+        for (const child of existing) {
+          const point = nextPositions[child.id]
+          if (point) nextPositions[child.id] = { x: point.x + deltaX, y: point.y }
+        }
+        positions.value = nextPositions
+        frameSizes.value = { ...frameSizes.value, [containerSource]: { ...(frameSizes.value[containerSource] || {}), w: requiredW, h: baseRect.h } }
+        saveFrameSizes()
+      }
+      position = {
+        x: frameX + def.padX + existing.length * slotGap,
+        y: baseRect.y + FRAME_HEADER_HEIGHT + Math.max(6, (baseRect.h - FRAME_HEADER_HEIGHT - NODE_HEIGHT) / 2),
+      }
+      if (!isPositionVisible(position.x, position.y)) {
+        const visibleSpot = findVisibleContainerPosition(containerSource)
+        if (visibleSpot) position = visibleSpot
+      }
+    } else {
+      const base = positions.value[containerSource] || { x: 200, y: 200 }
+      position = freePosition(base.x + 40, base.y + 140)
+    }
   } else {
-    const base = source ? positions.value[source] : undefined
-    const proposed = base ? { x: base.x + COLUMN_WIDTH, y: base.y } : { x: 200, y: 200 }
-    position = freePosition(proposed.x, proposed.y)
+    position = findVisibleFreePosition()
   }
   positions.value = { ...positions.value, [id]: position }
 
@@ -2917,7 +4290,11 @@ function duplicateNode(node: DagNode): void {
   if (node.type === 'start') return
   const id = uniqueNodeId(node.type)
   const base = positions.value[node.id] || { x: 80, y: 80 }
-  const position = freePosition(base.x + 40, base.y + 40)
+  const proposedX = base.x + 40
+  const proposedY = base.y + 40
+  const position = isPositionVisible(proposedX, proposedY)
+    ? freePosition(proposedX, proposedY)
+    : findVisibleFreePosition()
   graph.value.nodes.push({
     id,
     type: node.type,
@@ -3073,12 +4450,20 @@ function removeNodes(ids: string[]): number {
   }
   graph.value.nodes = graph.value.nodes.filter((node) => !set.has(node.id))
   graph.value.edges = graph.value.edges.filter((edge) => !set.has(edge.source) && !set.has(edge.target))
+  for (const node of graph.value.nodes) {
+    if (!isContainerNode(node) || !Array.isArray(node.config?.bodyEndLinks)) continue
+    node.config.bodyEndLinks = node.config.bodyEndLinks.filter((link: any) => (
+      link && link.source && !set.has(String(link.source))
+      && canConnectSourceToBodyEnd(String(link.source), node.id)
+    ))
+  }
   const nextPositions: Record<string, Point> = {}
   for (const [id, position] of Object.entries(positions.value)) {
     if (!set.has(id)) nextPositions[id] = position
   }
   positions.value = nextPositions
   selectedNodeIds.value = selectedNodeIds.value.filter((id) => !set.has(id))
+  if (set.has(selectedFrameId.value)) selectedFrameId.value = ''
   selectedId.value = selectedNodeIds.value.includes(selectedId.value)
     ? selectedId.value
     : (selectedNodeIds.value[selectedNodeIds.value.length - 1] || '')
@@ -3123,6 +4508,7 @@ function hydrate(row: DagWorkflow) {
   form.timeoutMs = row.timeoutMs || 300000
   graph.value = normalizeLoaded(row.editorGraph || row.graph)
   positions.value = { ...computeAutoLayout(), ...loadSavedPositions(row.id) }
+  frameSizes.value = loadSavedFrameSizes(row.id)
   ensurePositions()
   clearSelection()
   lineAddMenuEdge.value = null
@@ -3545,9 +4931,18 @@ onMounted(() => {
   height: 36px;
   display: grid;
   place-items: center;
+  padding: 0;
+  border: none;
   border-radius: 10px;
   background: linear-gradient(135deg, #eef0ff, #e9f3ff);
   color: #4d53e8;
+  cursor: pointer;
+  transition: box-shadow 0.15s ease, filter 0.15s ease;
+}
+
+.flow-avatar:hover {
+  filter: brightness(0.97);
+  box-shadow: 0 0 0 3px rgba(77, 83, 232, 0.12);
 }
 
 .flow-avatar svg {
@@ -3835,8 +5230,8 @@ onMounted(() => {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background-color: #f8faff;
-  background-image: radial-gradient(#d9e2f2 1.1px, transparent 1.1px);
+  background-color: #f2f3f5;
+  background-image: radial-gradient(#d9dce2 1px, transparent 1.1px);
   cursor: grab;
   touch-action: none;
 }
@@ -3872,6 +5267,7 @@ onMounted(() => {
   left: 0;
   z-index: 1;
   overflow: visible;
+  pointer-events: none;
 }
 
 .edge-hit {
@@ -3942,6 +5338,7 @@ onMounted(() => {
 
 .edge-add {
   cursor: pointer;
+  pointer-events: auto;
 }
 
 .edge-add circle {
@@ -3964,6 +5361,7 @@ onMounted(() => {
 
 .edge-delete {
   cursor: pointer;
+  pointer-events: auto;
 }
 
 .edge-delete circle {
@@ -4029,6 +5427,12 @@ onMounted(() => {
   stroke: #ff5dc8;
 }
 
+.edge-temp.pending {
+  stroke: #4d53e8;
+  stroke-width: 2;
+  stroke-dasharray: none;
+}
+
 .selection-box {
   position: absolute;
   z-index: 3;
@@ -4063,12 +5467,13 @@ onMounted(() => {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 9px 12px 8px;
-  border: 1px solid #dfe5f0;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #dfe2ea;
   border-radius: 10px;
-  background: #fff;
-  box-shadow: 0 2px 6px rgba(16, 38, 84, 0.04), 0 6px 16px rgba(16, 38, 84, 0.05);
+  background: linear-gradient(180deg, var(--node-tint, #eef1f7) 0px, var(--node-tint, #eef1f7) 14px, #fcfcff 40px);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 4px 12px rgba(16, 24, 40, 0.05);
   cursor: grab;
   user-select: none;
   touch-action: none;
@@ -4101,6 +5506,7 @@ onMounted(() => {
 }
 
 .node-start { --node-accent: #0f9964; --node-tint: #e8f8ef; }
+.node-input { --node-accent: #5b61ff; --node-tint: #f1f2ff; }
 .node-end { --node-accent: #e5484d; --node-tint: #fff1f2; }
 .node-llm { --node-accent: #4d53e8; --node-tint: #eef0ff; }
 .node-tool { --node-accent: #0ea5e9; --node-tint: #e8f6fd; }
@@ -4108,12 +5514,15 @@ onMounted(() => {
 .node-subworkflow { --node-accent: #7c3aed; --node-tint: #f3ecff; }
 .node-code { --node-accent: #475569; --node-tint: #eef2f6; }
 .node-condition { --node-accent: #d9860a; --node-tint: #fff2df; }
-.node-intent { --node-accent: #c026d3; --node-tint: #fbeaff; }
-.node-loop { --node-accent: #0d9488; --node-tint: #e6faf7; }
-.node-batch { --node-accent: #0891b2; --node-tint: #e6f7fb; }
+.node-intent { --node-accent: #00b2b2; --node-tint: #e8f8f8; }
+.node-loop { --node-accent: #00b2b2; --node-tint: #e8f8f8; }
+.node-batch { --node-accent: #00b2b2; --node-tint: #e8f8f8; }
+.node-break { --node-accent: #00b2b2; --node-tint: #e8f8f8; }
+.node-continue { --node-accent: #00b2b2; --node-tint: #e8f8f8; }
 .node-variable { --node-accent: #7456e0; --node-tint: #f0ebff; }
-.node-setvariable { --node-accent: #6d5bd0; --node-tint: #f0ebff; }
-.node-parallel { --node-accent: #14b8a6; --node-tint: #e6faf7; }
+.node-setvariable { --node-accent: #00b2b2; --node-tint: #e8f8f8; }
+.node-parallel { --node-accent: #00b2b2; --node-tint: #e8f8f8; }
+.node-asyncTask { --node-accent: #00b2b2; --node-tint: #e8f8f8; }
 .node-text { --node-accent: #2563eb; --node-tint: #eaf1ff; }
 .node-json { --node-accent: #b45309; --node-tint: #fff4e5; }
 .node-http { --node-accent: #0284c7; --node-tint: #e6f5fd; }
@@ -4243,54 +5652,637 @@ onMounted(() => {
   color: #1d2129;
 }
 
+/* Loop / batch container cards: Coze-style compact card with a tinted header
+   and input/output variable rows. */
+.node-card.container-node-card {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #dfe2ea;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #ecf9fa 0px, #f7fbfc 24px, #fcfcff 40px);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 4px 12px rgba(16, 24, 40, 0.05);
+}
+
+.node-card.container-node-card:hover {
+  border-color: #cfd6e2;
+  box-shadow: 0 2px 4px rgba(16, 24, 40, 0.06), 0 8px 20px rgba(16, 24, 40, 0.08);
+}
+
+.node-card.container-node-card.active {
+  border-color: #4d53e8;
+  box-shadow: 0 0 0 3px rgba(77, 83, 232, 0.13), 0 10px 24px rgba(77, 83, 232, 0.12);
+}
+
+.cn-head {
+  display: flex;
+  flex: 0 0 36px;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 8px 0 10px;
+}
+
+.cn-head .cn-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  background: var(--node-accent, #00b2b2);
+}
+
+.cn-head .cn-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.cn-title {
+  flex: 1;
+  min-width: 0;
+  color: #1d2129;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cn-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 1px;
+}
+
+.node-card .cn-icon-btn {
+  position: static;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  color: #4b5563;
+  opacity: 1;
+}
+
+.node-card .cn-icon-btn.node-test svg {
+  width: 11px;
+  height: 11px;
+}
+
+.node-card .cn-icon-btn.node-more svg {
+  width: 14px;
+  height: 14px;
+}
+
+.node-card .cn-icon-btn:hover {
+  background: rgba(0, 0, 0, 0.05);
+  color: #1d2129;
+}
+
+.cn-rows {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 0;
+  padding: 0 10px 9px;
+}
+
+.cn-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 18px;
+}
+
+.cn-label {
+  flex: 0 0 44px;
+  color: #86909c;
+  font-size: 11px;
+  line-height: 16px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.cn-value {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.cn-placeholder {
+  color: #a9b0bd;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.cn-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 3px;
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.cn-pill svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.cn-pill.variable {
+  background: #f0f1f8;
+  color: #3b4252;
+}
+
+.cn-pill.variable svg {
+  color: #8f96a6;
+}
+
+.cn-pill.input {
+  background: #fff2e8;
+  color: #ff7a22;
+}
+
+.cn-pill.param {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: #f0f1f8;
+  color: #1d2129;
+}
+
+.cn-pill-type {
+  flex: 0 0 auto;
+  color: #86909c;
+  font-style: normal;
+  font-size: 10px;
+  margin-right: 2px;
+}
+
+.cn-pill.condition {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: #fff;
+  border: 1px solid #e5e7ee;
+  color: #1d2129;
+}
+
+.cn-condition-empty {
+  flex: 1;
+  min-width: 80px;
+  height: 16px;
+  border: 1px solid #e5e7ee;
+  border-radius: 3px;
+  background: #fff;
+}
+
+.cn-desc {
+  padding: 0 10px 2px;
+  color: #86909c;
+  font-size: 10.5px;
+  line-height: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Every node uses the loop-node visual language: tinted header, compact
+   title row and input/output variable rows. */
+.node-card.unified-node-card {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #dfe2ea;
+  border-radius: 10px;
+  background: linear-gradient(180deg, var(--node-tint, #eef1f7) 0px, var(--node-tint, #eef1f7) 14px, #fcfcff 40px);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 4px 12px rgba(16, 24, 40, 0.05);
+}
+
+.node-card.unified-node-card:hover {
+  border-color: #cfd6e2;
+  box-shadow: 0 2px 4px rgba(16, 24, 40, 0.06), 0 8px 20px rgba(16, 24, 40, 0.08);
+}
+
+.node-card.unified-node-card.active {
+  border-color: #4d53e8;
+  box-shadow: 0 0 0 3px rgba(77, 83, 232, 0.13), 0 10px 24px rgba(77, 83, 232, 0.12);
+}
+
+.node-card.unified-node-card .cn-head {
+  flex: 0 0 30px;
+  height: 30px;
+  padding: 0 7px 0 10px;
+}
+
+.node-card.unified-node-card .cn-rows {
+  justify-content: center;
+  gap: 1px;
+  padding: 0 10px 5px;
+}
+
+.node-card.unified-node-card .cn-row {
+  min-height: 15px;
+}
+
+.node-card.unified-node-card .cn-label {
+  flex-basis: 40px;
+  font-size: 10.5px;
+  line-height: 15px;
+}
+
+.node-card.unified-node-card .cn-placeholder {
+  font-size: 10.5px;
+  line-height: 15px;
+}
+
+.node-card.unified-node-card .cn-pill {
+  height: 15px;
+  padding: 0 4px;
+  font-size: 10.5px;
+}
+
+.node-card.unified-node-card .cn-pill svg {
+  width: 9px;
+  height: 9px;
+}
+
+.node-control-card .cn-rows {
+  display: none;
+}
+
+.node-control-card .cn-desc {
+  padding-top: 2px;
+}
+
 .container-frame {
   position: absolute;
   top: 0;
   left: 0;
-  z-index: 0;
+  z-index: auto;
   box-sizing: border-box;
-  border: 1px solid #d6dcf0;
-  border-radius: 12px;
-  background-color: rgba(246, 248, 255, 0.92);
-  background-image: radial-gradient(#dce3f4 1px, transparent 1px);
-  background-size: 16px 16px;
-  box-shadow: 0 2px 10px rgba(16, 38, 84, 0.04);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #d5d8e2;
+  border-radius: 10px;
+  background: #fcfcff;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.05), 0 6px 18px rgba(16, 24, 40, 0.04);
 }
 
-.container-frame.frame-batch {
-  border-color: #cfe8ec;
-  background-color: rgba(245, 252, 253, 0.92);
+.container-link-line {
+  fill: none;
+  stroke: #4d53e8;
+  stroke-width: 2;
+  pointer-events: none;
+}
+
+.container-frame.active {
+  border-color: #b9bdf5;
+}
+
+.container-frame.selected {
+  border-color: #4d53e8;
+  box-shadow: 0 0 0 3px rgba(77, 83, 232, 0.13), 0 10px 24px rgba(77, 83, 232, 0.12);
 }
 
 .container-frame-head {
   display: flex;
+  flex: 0 0 36px;
   align-items: center;
-  justify-content: space-between;
-  height: 38px;
+  gap: 8px;
+  height: 36px;
   padding: 0 12px;
-  border-bottom: 1px dashed #d6dcf0;
+  border-radius: 10px 10px 0 0;
+  background: linear-gradient(180deg, #ebf9f9 0%, #f5fbfc 55%, #fcfcff 100%);
+  cursor: grab;
+  user-select: none;
+}
+
+.container-frame.dragging .container-frame-head,
+.container-frame.dragging .container-frame-body {
+  cursor: grabbing;
+}
+
+.container-frame-icon {
+  display: grid;
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  border-radius: 4px;
+  background: #00b2b2;
+  color: #fff;
+}
+
+.container-frame-icon svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .container-frame-title {
-  color: #4e5969;
-  font-size: 12px;
+  color: #1d2129;
+  font-size: 13px;
   font-weight: 600;
+  line-height: 1.2;
+}
+
+.container-frame-info {
+  display: inline-flex;
+  color: #9aa1ae;
+  cursor: help;
+}
+
+.container-frame-info svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .container-frame-add {
-  height: 24px;
+  margin-left: auto;
+  height: 22px;
   padding: 0 8px;
-  border: 1px solid #d6dcf0;
-  border-radius: 6px;
+  border: 1px solid #d5d8e2;
+  border-radius: 5px;
   background: #fff;
-  color: #4e40e5;
+  color: #4d53e8;
   font-size: 11px;
   cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.container-frame:hover .container-frame-add,
+.container-frame:focus-within .container-frame-add {
+  opacity: 1;
 }
 
 .container-frame-add:hover {
   background: #eef0ff;
   border-color: #c7cbff;
+}
+
+.container-frame-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  padding: 0 5px 5px;
+  cursor: grab;
+}
+
+.container-frame-paper {
+  flex: 1;
+  min-height: 0;
+  border: 1px solid #e8eaef;
+  border-radius: 6px;
+  background-color: #f2f3f5;
+  background-image: radial-gradient(#d6d9e0 1px, transparent 1.1px);
+  background-size: 14px 14px;
+}
+
+.container-top-dot {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #4d53e8;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.container-body-port {
+  position: absolute;
+  top: calc(36px + (100% - 36px) / 2);
+  z-index: 2;
+  box-sizing: border-box;
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: #4d53e8;
+  transform: translate(-50%, -50%);
+}
+
+.container-body-port.start {
+  left: 0;
+  display: grid;
+  place-items: center;
+  cursor: crosshair;
+  transition: width 0.12s ease, height 0.12s ease, background-color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease, transform 0.12s ease;
+}
+
+.container-body-port.start::before {
+  content: '';
+  position: absolute;
+  inset: -9px;
+  border-radius: 50%;
+}
+
+.container-body-port.start svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: #4d53e8;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+
+.container-body-port.start:hover {
+  width: 18px;
+  height: 18px;
+  border: 1px solid #c8d7f0;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(16, 24, 40, 0.14);
+  transform: translate(-50%, -50%);
+}
+
+.container-body-port.start:hover svg {
+  opacity: 1;
+}
+
+.container-body-port.end {
+  left: 100%;
+  cursor: default;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.container-body-port.end.linked {
+  box-shadow: 0 0 0 3px rgba(77, 83, 232, 0.18);
+}
+
+.container-body-port.end.drop-target {
+  background: #4d53e8;
+  box-shadow: 0 0 0 5px rgba(77, 83, 232, 0.22);
+  transform: translate(-50%, -50%) scale(1.55);
+}
+
+.body-end-edge .edge-delete {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+
+.body-end-edge:hover .edge-delete {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.container-resize-edge {
+  position: absolute;
+  z-index: 4;
+}
+
+.container-resize-edge.n {
+  top: -4px;
+  right: 18px;
+  left: 18px;
+  height: 8px;
+  cursor: ns-resize;
+}
+
+.container-resize-edge.e {
+  top: 18px;
+  right: -4px;
+  bottom: 18px;
+  width: 8px;
+  cursor: ew-resize;
+}
+
+.container-resize-edge.s {
+  right: 18px;
+  bottom: -4px;
+  left: 18px;
+  height: 8px;
+  cursor: ns-resize;
+}
+
+.container-resize-edge.w {
+  top: 18px;
+  bottom: 18px;
+  left: -4px;
+  width: 8px;
+  cursor: ew-resize;
+}
+
+.container-resize-corner {
+  position: absolute;
+  z-index: 6;
+  width: 22px;
+  height: 22px;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.container-resize-corner.nw {
+  top: -5px;
+  left: -5px;
+  cursor: nwse-resize;
+}
+
+.container-resize-corner.ne {
+  top: -5px;
+  right: -5px;
+  cursor: nesw-resize;
+}
+
+.container-resize-corner.se {
+  right: -5px;
+  bottom: -5px;
+  cursor: nwse-resize;
+}
+
+.container-resize-corner.sw {
+  bottom: -5px;
+  left: -5px;
+  cursor: nesw-resize;
+}
+
+.container-resize-corner::after {
+  content: '';
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  opacity: 0;
+  transition: opacity 0.15s ease, border-color 0.15s ease;
+}
+
+.container-resize-corner.nw::after {
+  top: 4px;
+  left: 4px;
+  border-top: 2px solid #98a2b3;
+  border-left: 2px solid #98a2b3;
+  border-radius: 3px 0 0 0;
+}
+
+.container-resize-corner.ne::after {
+  top: 4px;
+  right: 4px;
+  border-top: 2px solid #98a2b3;
+  border-right: 2px solid #98a2b3;
+  border-radius: 0 3px 0 0;
+}
+
+.container-resize-corner.se::after {
+  right: 4px;
+  bottom: 4px;
+  border-right: 2px solid #98a2b3;
+  border-bottom: 2px solid #98a2b3;
+  border-radius: 0 0 3px 0;
+}
+
+.container-resize-corner.sw::after {
+  bottom: 4px;
+  left: 4px;
+  border-bottom: 2px solid #98a2b3;
+  border-left: 2px solid #98a2b3;
+  border-radius: 0 0 0 3px;
+}
+
+.container-frame-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.container-frame-overlay .container-resize-edge,
+.container-frame-overlay .container-resize-corner {
+  pointer-events: auto;
+}
+
+.container-frame-overlay.selected .container-resize-corner::after,
+.container-frame-overlay .container-resize-corner:hover::after {
+  border-color: #4d53e8;
+  opacity: 1;
 }
 
 .node-run-bar {
@@ -4309,19 +6301,20 @@ onMounted(() => {
 .port {
   position: absolute;
   z-index: 3;
-  width: 13px;
-  height: 13px;
+  box-sizing: border-box;
+  width: 7px;
+  height: 7px;
   padding: 0;
+  border: none;
   border-radius: 50%;
-  border: 2px solid #94a3b8;
-  background: #fff;
+  background: #4d53e8;
   touch-action: none;
 }
 
 .port::before {
   content: '';
   position: absolute;
-  inset: -10px;
+  inset: -9px;
   border-radius: 50%;
 }
 
@@ -4333,26 +6326,49 @@ onMounted(() => {
 }
 
 .port-out {
+  --port-color: #4d53e8;
   right: 0;
-  border-color: #4d53e8;
+  background: var(--port-color);
   transform: translate(50%, -50%);
   cursor: crosshair;
-  transition: background-color 0.15s ease, transform 0.12s ease, box-shadow 0.12s ease;
+  transition: width 0.12s ease, height 0.12s ease, background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease, box-shadow 0.12s ease;
 }
 
+.port-out::after {
+  content: '+';
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--port-color);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+
+.port-out.true { --port-color: #0f9964; }
+.port-out.false { --port-color: #d9860a; }
+
 .port-out:hover {
-  background: #4d53e8;
-  transform: translate(50%, -50%) scale(1.3);
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--port-color);
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(16, 24, 40, 0.14);
+  transform: translate(50%, -50%);
+}
+
+.port-out:hover::after {
+  opacity: 1;
 }
 
 .canvas-viewport.connecting .port-out {
   box-shadow: 0 0 0 4px rgba(77, 83, 232, 0.14);
-  transform: translate(50%, -50%) scale(1.2);
+  transform: translate(50%, -50%);
 }
-.port-out.true { border-color: #0f9964; }
-.port-out.true:hover { background: #0f9964; }
-.port-out.false { border-color: #d9860a; }
-.port-out.false:hover { background: #d9860a; }
 
 .port-in.linked {
   border-color: #4d53e8;
@@ -4360,24 +6376,30 @@ onMounted(() => {
 }
 
 .port-out.linked {
-  background: #4d53e8;
+  background: var(--port-color);
 }
 .port-out.linked.true {
-  border-color: #0f9964;
-  background: #0f9964;
+  --port-color: #0f9964;
 }
 .port-out.linked.false {
-  border-color: #d9860a;
-  background: #d9860a;
+  --port-color: #d9860a;
+}
+
+.port-body-link {
+  left: 50%;
+  bottom: 0;
+  top: auto;
+  transform: translate(-50%, 50%);
+  pointer-events: none;
 }
 
 .node-card:hover .port-out {
   box-shadow: 0 0 0 4px rgba(77, 83, 232, 0.1);
-  transform: translate(50%, -50%) scale(1.18);
 }
 
 .node-card:hover .port-out:hover {
-  transform: translate(50%, -50%) scale(1.45);
+  transform: translate(50%, -50%);
+  box-shadow: 0 2px 6px rgba(16, 24, 40, 0.14);
 }
 
 .port-add {
@@ -4715,13 +6737,19 @@ onMounted(() => {
   fill: #c9cdf7;
 }
 
-.minimap-node.mm-start { fill: #a9e0c2; }
+.minimap-node.mm-start, .minimap-node.mm-input { fill: #a9e0c2; }
 .minimap-node.mm-end { fill: #f6b7bb; }
 .minimap-node.mm-llm { fill: #b9bdf1; }
 .minimap-node.mm-tool { fill: #a9def6; }
 .minimap-node.mm-condition { fill: #f3d19a; }
 .minimap-node.mm-variable { fill: #cfc2f5; }
 .minimap-node.mm-parallel { fill: #a9e6df; }
+.minimap-node.mm-break, .minimap-node.mm-continue { fill: #a9e6df; }
+.minimap-node.mm-frame {
+  fill: rgba(0, 178, 178, 0.1);
+  stroke: rgba(0, 178, 178, 0.4);
+  stroke-width: 0.5;
+}
 
 .minimap-viewport {
   fill: rgba(77, 83, 232, 0.08);
@@ -5293,4 +7321,205 @@ onMounted(() => {
   gap: 8px;
   margin-top: 14px;
 }
+
+.share-dialog {
+  width: 460px;
+  max-width: calc(100vw - 32px);
+  padding: 20px;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 18px 50px rgba(16, 38, 84, 0.2);
+}
+
+.share-dialog-title {
+  margin-bottom: 8px;
+  color: #1d2129;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.share-dialog-hint {
+  margin-bottom: 12px;
+  color: #86909c;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.share-dialog-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.share-dialog-row .n-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.share-dialog-loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 64px;
+  color: #86909c;
+  font-size: 12px;
+}
+
+.share-dialog-meta {
+  margin-top: 8px;
+  color: #86909c;
+  font-size: 11px;
+}
+
+.share-dialog-error {
+  color: #d03050;
+}
+
+/* ---- Dark theme node styling ----
+   Light pastel/--node-tint values are meant for the light canvas. In dark
+   mode derive header gradients from each node's accent so cards, frames and
+   side-panel headers keep readable contrast instead of showing pale strips. */
+html.dark .node-card,
+html.dark .node-card.unified-node-card,
+html.dark .node-card.container-node-card {
+  border-color: #354359;
+  background: linear-gradient(180deg, var(--node-tint-dark, #26364a) 0px, var(--node-tint-dark, #26364a) 14px, #192333 40px);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28), 0 6px 16px rgba(0, 0, 0, 0.24);
+}
+
+html.dark .node-card:hover,
+html.dark .node-card.unified-node-card:hover,
+html.dark .node-card.container-node-card:hover {
+  border-color: #4a5a72;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35), 0 10px 24px rgba(0, 0, 0, 0.3);
+}
+
+html.dark .node-card.active,
+html.dark .node-card.unified-node-card.active,
+html.dark .node-card.container-node-card.active {
+  border-color: #6f77ff;
+  box-shadow: 0 0 0 3px rgba(111, 119, 255, 0.22), 0 10px 24px rgba(0, 0, 0, 0.32);
+}
+
+html.dark .node-card.node-llm .cn-icon {
+  background: #4b5563;
+}
+
+html.dark .cn-title {
+  color: #e7edf7;
+}
+
+html.dark .cn-label,
+html.dark .cn-placeholder,
+html.dark .cn-desc {
+  color: #aebdd1;
+}
+
+html.dark .cn-pill.param,
+html.dark .cn-pill.variable,
+html.dark .cn-pill.input {
+  background: #1e2b3d;
+  color: #e7edf7;
+}
+
+html.dark .cn-pill.input {
+  color: #ffb286;
+}
+
+html.dark .cn-pill.variable svg,
+html.dark .cn-pill.input svg {
+  color: #aebdd1;
+}
+
+html.dark .cn-pill-type {
+  color: #8b9bb2;
+}
+
+html.dark .cn-pill.condition {
+  border-color: #354359;
+  background: #1e2b3d;
+  color: #e7edf7;
+}
+
+html.dark .cn-condition-empty {
+  border-color: #354359;
+  background: #1e2b3d;
+}
+
+html.dark .node-card .cn-icon-btn {
+  color: #aebdd1;
+}
+
+html.dark .node-card .cn-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #e7edf7;
+}
+
+html.dark .container-frame {
+  border-color: #354359;
+  background: #192333;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 8px 20px rgba(0, 0, 0, 0.24);
+}
+
+html.dark .container-frame.active {
+  border-color: #6f77ff;
+}
+
+html.dark .container-frame.selected {
+  border-color: #6f77ff;
+  box-shadow: 0 0 0 3px rgba(111, 119, 255, 0.24), 0 10px 24px rgba(0, 0, 0, 0.32);
+}
+
+html.dark .container-frame-head {
+  background: linear-gradient(180deg, var(--node-tint-dark, #123d4f) 0%, #192333 100%);
+}
+
+html.dark .container-frame-title {
+  color: #e7edf7;
+}
+
+html.dark .container-frame-info {
+  color: #aebdd1;
+}
+
+html.dark .container-frame-add {
+  border-color: #354359;
+  background: #1e2b3d;
+  color: #9ab9ff;
+}
+
+html.dark .container-frame-add:hover {
+  border-color: #4a5a72;
+  background: #26364a;
+}
+
+html.dark .container-frame-paper {
+  border-color: #2a3a52;
+  background-color: #1e2b3d;
+  background-image: radial-gradient(#2f4259 1px, transparent 1.1px);
+}
+
+html.dark .container-body-port.start:hover {
+  border-color: #4d53e8;
+  background: #26364a;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+html.dark .container-body-port.start svg {
+  stroke: #9ab9ff;
+}
+
+html.dark .node-head-title-row {
+  background: linear-gradient(180deg, var(--node-tint-dark, #26364a) 0%, #192333 100%);
+}
+
+html.dark .panel-head-icon {
+  background: #26364a;
+  color: #e7edf7;
+}
+
+html.dark .node-head-description {
+  background: #192333;
+}
+
 </style>

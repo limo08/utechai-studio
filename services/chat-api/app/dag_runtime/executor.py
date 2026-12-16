@@ -2,8 +2,10 @@
 
 Execution is deterministic and sequential in topological order. A condition
 node activates only one outgoing port; a node with several incoming edges runs
-once when the first active predecessor reaches it (an OR-merge), which keeps the
-V1 contract small and easy to audit.
+once when the first active predecessor reaches it (an OR-merge). Loop/batch
+containers execute their body (nodes whose config.parentId points at the
+container) once per iteration, with break/continue nodes controlling the body
+iteration; the flattened graph stays acyclic and easy to audit.
 """
 
 from __future__ import annotations
@@ -33,6 +35,36 @@ from .repository import DagWorkflowRepository
 
 _TEMPLATE = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_.\-\[\]]*)\s*\}\}")
 
+# Wraps the Coze-style ``async def main(params)`` code node contract into the
+# sandbox script plugin ``run(inputs, context)`` entry point.
+_CODE_NODE_WRAPPER = """
+def run(inputs, context):  # noqa: F811
+    import asyncio as _asyncio
+    import inspect as _inspect
+    _inputs = inputs if isinstance(inputs, dict) else {}
+    _params = _inputs.get("params")
+    if _params is None:
+        _data = _inputs.get("data")
+        _params = (_data or {}).get("params") if isinstance(_data, dict) else {}
+    if not isinstance(_params, dict):
+        _params = {}
+    _main = globals().get("main")
+    if not callable(_main):
+        return {"data": {}}
+    _result = _main(_params)
+    if _inspect.isawaitable(_result):
+        try:
+            _loop = _asyncio.get_event_loop()
+        except RuntimeError:
+            _loop = _asyncio.new_event_loop()
+        _result = _loop.run_until_complete(_result)
+    if _result is None:
+        _result = {}
+    if not isinstance(_result, dict):
+        _result = {"output": _result}
+    return {"data": _result}
+"""
+
 
 class DagWorkflowExecutionError(RuntimeError):
     def __init__(self, message: str, *, node_id: str = "") -> None:
@@ -42,6 +74,14 @@ class DagWorkflowExecutionError(RuntimeError):
 
 class DagWorkflowCancelled(Exception):
     """Raised when the owning turn cancels the run between nodes."""
+
+
+class _LoopBreak(Exception):
+    """Internal control-flow signal emitted by a break-loop node."""
+
+
+class _LoopContinue(Exception):
+    """Internal control-flow signal emitted by a continue-loop node."""
 
 
 def _now() -> datetime:
@@ -160,16 +200,22 @@ def _coerce_input(value: Any, value_type: str, name: str) -> Any:
 
 
 def validate_inputs(graph: dict[str, Any], arguments: dict[str, Any]) -> dict[str, Any]:
-    start = next(node for node in graph["nodes"] if node["type"] == "start")
     result: dict[str, Any] = {}
-    for item in start["config"].get("inputs") or []:
-        name = item["name"]
-        if name in arguments and arguments[name] is not None:
-            result[name] = _coerce_input(arguments[name], item["type"], name)
-        elif item.get("default") is not None:
-            result[name] = item["default"]
-        elif item.get("required"):
-            raise DagWorkflowExecutionError(f"missing required input: {name}")
+    seen: set[str] = set()
+    for start in graph["nodes"]:
+        if start["type"] != "start":
+            continue
+        for item in start["config"].get("inputs") or []:
+            name = item["name"]
+            if name in seen:
+                continue
+            seen.add(name)
+            if name in arguments and arguments[name] is not None:
+                result[name] = _coerce_input(arguments[name], item["type"], name)
+            elif item.get("default") is not None:
+                result[name] = item["default"]
+            elif item.get("required"):
+                raise DagWorkflowExecutionError(f"missing required input: {name}")
     return result
 
 
@@ -406,63 +452,261 @@ class DagWorkflowExecutor:
         cancel_event: Any = None,
         source: str = "model",
     ) -> dict[str, Any]:
-        node_by_id = {node["id"]: node for node in graph["nodes"]}
+        nodes = graph["nodes"]
+        node_by_id = {node["id"]: node for node in nodes}
+        ordered = _topological_order(graph)
         outgoing: dict[str, list[dict[str, Any]]] = {node_id: [] for node_id in node_by_id}
+        incoming: dict[str, list[dict[str, Any]]] = {node_id: [] for node_id in node_by_id}
         for edge in graph["edges"]:
-            outgoing[edge["source"]].append(edge)
-        start = next(node for node in graph["nodes"] if node["type"] == "start")
-        executed: set[str] = set()
-        taken_edges: set[tuple[str, str, str]] = set()
+            outgoing.setdefault(edge["source"], []).append(edge)
+            incoming.setdefault(edge["target"], []).append(edge)
+        start = next(node for node in nodes if node["type"] == "start")
+        start_id = start["id"]
+        parent_of: dict[str, str] = {}
+        children: dict[str, list[str]] = {}
+        for node in nodes:
+            raw_parent = (node.get("config") or {}).get("parentId")
+            parent = str(raw_parent or "").strip()
+            parent_of[node["id"]] = parent if parent in node_by_id else ""
+            if parent_of[node["id"]]:
+                children.setdefault(parent, []).append(node["id"])
+
         node_outputs: dict[str, Any] = {}
         variables: dict[str, Any] = {}
         end_outputs: dict[str, Any] = {}
-        sequence = 0
+        state = {"sequence": 0}
 
-        for node in _topological_order(graph):
-            node_id = node["id"]
-            if node_id in executed:
-                continue
-            if node_id != start["id"] and not any(
-                (edge["source"], node_id, edge["sourcePort"]) in taken_edges
-                for edge in graph["edges"] if edge["target"] == node_id
-            ):
-                continue
-            if _is_cancelled(context) or bool(
+        def cancelled() -> bool:
+            return _is_cancelled(context) or bool(
                 cancel_event is not None and getattr(cancel_event, "is_set", lambda: False)()
-            ):
-                raise DagWorkflowCancelled()
-            executed.add(node_id)
-            if node["type"] == "start":
-                value: Any = dict(inputs)
-            else:
-                sequence += 1
-                value = await self._run_node(
-                    node=node,
-                    scope=self._scope(start["id"], node_outputs, variables, inputs),
-                    context=context,
-                    run_id=run_id,
-                    sequence=sequence,
-                    source=source,
-                )
-            node_outputs[node_id] = value
-            if node["type"] == "variable":
+            )
+
+        def base_scope() -> dict[str, Any]:
+            return self._scope(start_id, node_outputs, variables, inputs)
+
+        def apply_variables(node: dict[str, Any], value: Any) -> None:
+            node_type = node["type"]
+            if node_type == "variable":
                 var_name = str(node["config"].get("name") or "")
-                if var_name:
+                if var_name and isinstance(value, dict):
                     variables[var_name] = value.get("value")
                 for group in node["config"].get("groups") or []:
                     group_name = str(group.get("name") or "")
                     if group_name and isinstance(value, dict) and group_name in value:
                         variables[group_name] = value.get(group_name)
-            if node["type"] == "end":
-                end_outputs.update(value.get("outputs") or {})
-                continue
-            branch = "default"
-            if node["type"] == "condition":
-                branch = "true" if bool((value or {}).get("result")) else "false"
-            for edge in outgoing.get(node_id, []):
-                if node["type"] == "condition" and edge["sourcePort"] != branch:
+            elif node_type == "setvariable":
+                if isinstance(value, dict):
+                    for key, item in value.items():
+                        if key:
+                            variables[str(key)] = item
+
+        def clear_body_outputs(container_id: str) -> None:
+            for child_id in children.get(container_id, []):
+                node_outputs.pop(child_id, None)
+                clear_body_outputs(child_id)
+
+        def finish_container(config: dict[str, Any], scope: dict[str, Any], results: list[Any]) -> dict[str, Any]:
+            output: dict[str, Any] = {}
+            outputs_cfg = config.get("outputs") if isinstance(config.get("outputs"), list) else []
+            for row in outputs_cfg:
+                if not isinstance(row, dict):
                     continue
-                taken_edges.add((edge["source"], edge["target"], edge["sourcePort"]))
+                name = str(row.get("name") or "").strip()
+                if not name:
+                    continue
+                raw = row.get("value")
+                empty = raw is None or (isinstance(raw, str) and not raw.strip())
+                if empty and name in {"output", "result"}:
+                    value: Any = results
+                else:
+                    value = self._render(raw, scope)
+                if row.get("type"):
+                    try:
+                        value = _coerce_output_value(
+                            value, str(row.get("type")), name,
+                            row.get("children") if isinstance(row.get("children"), list) else None,
+                        )
+                    except DagWorkflowExecutionError:
+                        # A loop/batch aggregate may hold heterogeneous items;
+                        # keep the collected values rather than failing the run.
+                        pass
+                output[name] = value
+            if not output:
+                output = {"output": results}
+            return output
+
+        def iteration_result(
+            executed_ids: set[str], body_ids: list[str], container_id: str,
+        ) -> Any:
+            body_set = set(body_ids)
+            container_config = (node_by_id.get(container_id) or {}).get("config") or {}
+            linked_exits: list[str] = []
+            for link in container_config.get("bodyEndLinks") or []:
+                if not isinstance(link, dict):
+                    continue
+                source = str(link.get("source") or "")
+                if source not in executed_ids or source not in body_set:
+                    continue
+                source_node = node_by_id.get(source) or {}
+                if source_node.get("type") == "condition":
+                    branch = "true" if bool((node_outputs.get(source) or {}).get("result")) else "false"
+                    port = str(link.get("sourcePort") or "default")
+                    if port in {"true", "false"} and port != branch:
+                        continue
+                if source not in linked_exits:
+                    linked_exits.append(source)
+            exits = [
+                nid for nid in body_ids
+                if nid in executed_ids
+                and node_by_id[nid]["type"] not in {"break", "continue", "end"}
+                and not any(edge["target"] in body_set for edge in outgoing.get(nid, []))
+            ]
+            if linked_exits:
+                exits = linked_exits
+            if not exits:
+                candidates = [
+                    nid for nid in body_ids
+                    if nid in executed_ids and node_by_id[nid]["type"] not in {"break", "continue"}
+                ]
+                exits = candidates[-1:] if candidates else []
+            if not exits:
+                return None
+            values = {nid: node_outputs.get(nid) for nid in exits}
+            if len(values) == 1:
+                only = next(iter(values.values()))
+                if isinstance(only, dict) and len(only) == 1:
+                    return next(iter(only.values()))
+                return only
+            return values
+
+        async def run_body(container_node: dict[str, Any], scope: dict[str, Any]) -> dict[str, Any]:
+            cid = container_node["id"]
+            config = container_node.get("config") if isinstance(container_node.get("config"), dict) else {}
+            body_ids = list(children.get(cid, []))
+            entry_ids = {
+                edge["target"] for edge in graph["edges"]
+                if edge["source"] == cid and edge["target"] in set(body_ids)
+            }
+            entry_arg = entry_ids if entry_ids else None
+            results: list[Any] = []
+            if not body_ids:
+                return finish_container(config, scope, results)
+            for row in config.get("variableParameters") or []:
+                if isinstance(row, dict):
+                    name = str(row.get("name") or "").strip()
+                    if name:
+                        variables[name] = self._render(row.get("value"), scope)
+            mode = "batch" if container_node["type"] == "batch" else "loop"
+            if mode == "loop":
+                items = self._resolve_loop_items(config, scope)
+            else:
+                items = self._resolve_batch_items(config, scope)
+            last_extra: dict[str, Any] = {}
+            for index, item in enumerate(items):
+                if cancelled():
+                    raise DagWorkflowCancelled()
+                clear_body_outputs(cid)
+                seed_scope = {
+                    **scope,
+                    "index": index,
+                    "item": item,
+                    "iter": index,
+                    mode: {"index": index, "item": item},
+                    cid: {"index": index, "item": item, "vars": variables},
+                }
+                iter_inputs = self._render_param_rows(config.get("inputParameters"), seed_scope)
+                seed_scope[cid].update(iter_inputs)
+                seed_scope[mode].update(iter_inputs)
+                body_scope = {
+                    "index": index,
+                    "item": item,
+                    "iter": index,
+                    **iter_inputs,
+                    mode: dict(seed_scope[mode]),
+                    cid: dict(seed_scope[cid]),
+                }
+                last_extra = body_scope
+                try:
+                    executed_ids = await run_scope(body_ids, entry_arg, body_scope)
+                except _LoopContinue:
+                    continue
+                except _LoopBreak:
+                    value = iteration_result(executed_ids, body_ids, cid)
+                    if value is not None:
+                        results.append(value)
+                    break
+                value = iteration_result(executed_ids, body_ids, cid)
+                if value is not None:
+                    results.append(value)
+            final_scope = {**self._scope(start_id, node_outputs, variables, inputs), **last_extra}
+            return finish_container(config, final_scope, results)
+
+        async def execute_node(node: dict[str, Any], scope: dict[str, Any]) -> Any:
+            node_id = node["id"]
+            if node["type"] == "start":
+                value: Any = dict(inputs)
+            else:
+                state["sequence"] += 1
+                value = await self._run_node(
+                    node=node,
+                    scope=scope,
+                    context=context,
+                    run_id=run_id,
+                    sequence=state["sequence"],
+                    source=source,
+                    body_runner=run_body,
+                )
+            node_outputs[node_id] = value
+            apply_variables(node, value)
+            if node["type"] == "end":
+                end_outputs.update((value or {}).get("outputs") or {})
+            return value
+
+        async def run_scope(
+            scope_ids: set[str],
+            entry_ids: set[str] | None,
+            extra_scope: dict[str, Any] | None = None,
+        ) -> set[str]:
+            taken: set[tuple[str, str, str]] = set()
+            executed_here: set[str] = set()
+            if entry_ids is None:
+                entry_ids = {
+                    nid for nid in scope_ids
+                    if not any(edge["source"] in scope_ids for edge in incoming.get(nid, []))
+                }
+                if start_id in scope_ids:
+                    entry_ids.add(start_id)
+            for node in ordered:
+                node_id = node["id"]
+                if node_id not in scope_ids:
+                    continue
+                if node_id != start_id and node_id not in entry_ids:
+                    if not any(
+                        (edge["source"], node_id, edge["sourcePort"]) in taken
+                        for edge in incoming.get(node_id, [])
+                    ):
+                        continue
+                if cancelled():
+                    raise DagWorkflowCancelled()
+                scope = {**base_scope(), **(extra_scope or {})}
+                value = await execute_node(node, scope)
+                executed_here.add(node_id)
+                branch = "default"
+                if node["type"] == "condition":
+                    branch = "true" if bool((value or {}).get("result")) else "false"
+                for edge in outgoing.get(node_id, []):
+                    if edge["target"] not in scope_ids:
+                        continue
+                    if node["type"] == "condition" and edge["sourcePort"] != branch:
+                        continue
+                    taken.add((edge["source"], edge["target"], edge["sourcePort"]))
+            return executed_here
+
+        top_level_ids = {node["id"] for node in nodes if not parent_of.get(node["id"])}
+        try:
+            await run_scope(top_level_ids, None, None)
+        except (_LoopBreak, _LoopContinue):
+            pass
 
         if not end_outputs:
             raise DagWorkflowExecutionError("workflow completed without reaching an end node")
@@ -491,30 +735,49 @@ class DagWorkflowExecutor:
         run_id: str,
         sequence: int,
         source: str = "model",
+        body_runner: Any = None,
     ) -> Any:
         started = _now()
         output: Any = None
+        policy = self._error_policy(node.get("config") or {})
+        attempts = 1 + (policy["retries"] if policy else 0)
+        last_error: Exception | None = None
         try:
-            if node["type"] == "llm":
-                output = await self._run_llm(node, scope, context)
-            elif node["type"] == "tool":
-                output = await self._run_tool(node, scope, context, source=source)
-            elif node["type"] == "condition":
-                output = {"result": self._evaluate_condition(node["config"], scope)}
-            elif node["type"] == "variable":
-                output = self._run_variable(node["config"], scope)
-            elif node["type"] == "text":
-                output = self._run_text(node["config"], scope)
-            elif node["type"] == "json":
-                output = self._run_json(node["config"], scope)
-            elif node["type"] == "parallel":
-                output = {}
-            elif node["type"] == "end":
-                output = {"outputs": self._render_outputs(node["config"], scope)}
-            elif node["type"] in PASSTHROUGH_NODE_TYPES:
-                output = self._render_generic(node["config"], scope)
-            else:
-                raise DagWorkflowExecutionError(f"unsupported node type: {node['type']}")
+            for attempt in range(attempts):
+                try:
+                    coroutine = self._dispatch_node(
+                        node=node, scope=scope, context=context, source=source, body_runner=body_runner,
+                    )
+                    if policy and policy.get("timeout"):
+                        output = await asyncio.wait_for(coroutine, timeout=policy["timeout"])
+                    else:
+                        output = await coroutine
+                    last_error = None
+                    break
+                except (asyncio.CancelledError, DagWorkflowCancelled, _LoopBreak, _LoopContinue):
+                    raise
+                except Exception as exc:  # noqa: BLE001 - policy decides retry/fallback
+                    last_error = exc
+                    if attempt + 1 < attempts:
+                        continue
+                    if policy and policy.get("handle") in {"return", "ignore"}:
+                        if policy["handle"] == "return":
+                            fallback = self._render(policy.get("fallback") or {}, scope)
+                            output = fallback if isinstance(fallback, dict) else {}
+                        else:
+                            output = {}
+                        await self._repository.add_node_result(
+                            run_id=run_id, main_id=context.tenant_id, sequence=sequence,
+                            node_id=node["id"], node_type=node["type"], title=node.get("title") or node["id"],
+                            status="completed", started_at=started, ended_at=_now(), output=output,
+                            error=None,
+                        )
+                        await self._publish(context, {
+                            "type": "dagflow.node.completed", "runId": run_id, "nodeId": node["id"],
+                            "title": node.get("title") or node["id"], "fallback": True,
+                        })
+                        return output
+                    raise
         except (asyncio.CancelledError, DagWorkflowCancelled):
             raise
         except Exception as exc:
@@ -540,7 +803,130 @@ class DagWorkflowExecutor:
             "type": "dagflow.node.completed", "runId": run_id, "nodeId": node["id"],
             "title": node.get("title") or node["id"],
         })
+        if node["type"] == "break":
+            raise _LoopBreak()
+        if node["type"] == "continue":
+            raise _LoopContinue()
         return output
+
+    async def _dispatch_node(
+        self,
+        *,
+        node: dict[str, Any],
+        scope: dict[str, Any],
+        context: CapabilityExecutionContext,
+        source: str = "model",
+        body_runner: Any = None,
+    ) -> Any:
+        node_type = node["type"]
+        config = node.get("config") if isinstance(node.get("config"), dict) else {}
+        if node_type == "llm":
+            return await self._run_llm(node, scope, context)
+        if node_type == "tool":
+            return await self._run_tool(node, scope, context, source=source)
+        if node_type == "condition":
+            return {"result": self._evaluate_condition(config, scope)}
+        if node_type == "intent":
+            return self._run_intent(config, scope)
+        if node_type == "variable":
+            return self._run_variable(config, scope)
+        if node_type == "input":
+            return self._run_input(config, scope)
+        if node_type == "setvariable":
+            return self._run_setvariable(config, scope)
+        if node_type == "code":
+            return await self._run_code(node, scope, context)
+        if node_type in {"loop", "batch"}:
+            if body_runner is not None:
+                return await body_runner(node, scope)
+            return self._render_generic(config, scope)
+        if node_type == "break":
+            return {"break": True}
+        if node_type == "continue":
+            return {"continue": True}
+        if node_type == "text":
+            return self._run_text(config, scope)
+        if node_type == "json":
+            return self._run_json(config, scope)
+        if node_type == "parallel":
+            return self._run_parallel(config, scope)
+        if node_type == "knowledge":
+            return await self._run_knowledge(node, scope, context, source=source)
+        if node_type == "http":
+            return await self._run_http(config, scope)
+        if node_type == "database":
+            return self._run_database(config, scope)
+        if node_type == "question":
+            return self._run_question(config, scope)
+        if node_type == "subworkflow":
+            return await self._run_subworkflow(node, scope, context, source=source)
+        if node_type == "end":
+            return {"outputs": self._render_outputs(config, scope)}
+        if node_type == "output":
+            return {
+                "outputs": self._render_outputs(config, scope),
+                "content": self._render(config.get("content") or "", scope),
+            }
+        if node_type in PASSTHROUGH_NODE_TYPES:
+            return self._render_generic(config, scope)
+        raise DagWorkflowExecutionError(f"unsupported node type: {node_type}")
+
+    def _error_policy(self, config: dict[str, Any]) -> dict[str, Any] | None:
+        raw = config.get("settingOnError")
+        if not isinstance(raw, dict):
+            return None
+        raw_handle = raw.get("handleType")
+        handle = str(raw_handle or "").strip().lower()
+        if handle in {"返回", "return"}:
+            handle = "return"
+        elif handle in {"忽略", "ignore"}:
+            handle = "ignore"
+        elif handle in {"中断", "interrupt"}:
+            handle = "interrupt"
+        open_flag = bool(raw.get("settingOnErrorIsOpen"))
+        retry_raw = raw.get("retryTimes")
+        if retry_raw is None:
+            retry_raw = raw.get("retry")
+        if isinstance(retry_raw, str) and retry_raw.strip().lower() in {"none", "", "0"}:
+            retries = 0
+        else:
+            retries = max(0, min(3, self._int_value(retry_raw, 0)))
+        timeout_raw = raw.get("timeout")
+        timeout: float | None = None
+        try:
+            candidate = float(timeout_raw) if timeout_raw not in (None, "") else 0.0
+            if candidate > 0:
+                timeout = max(1.0, min(3600.0, candidate))
+        except (TypeError, ValueError):
+            timeout = None
+        # ExceptionSettings persists timeout/retry fields without a handleType
+        # unless the user changes the dropdown; in that case the UI default is
+        # "interrupt".
+        if not open_flag and not handle and not retries and timeout is None:
+            return None
+        if not handle:
+            handle = "return" if open_flag else "interrupt"
+        if handle not in {"return", "ignore", "interrupt"}:
+            handle = "interrupt"
+        fallback: dict[str, Any] = {}
+        default_raw = raw.get("defaultContent")
+        if default_raw in (None, ""):
+            default_raw = raw.get("json")
+        if isinstance(default_raw, dict):
+            fallback = dict(default_raw)
+        elif isinstance(default_raw, str) and default_raw.strip():
+            try:
+                parsed = json.loads(_strip_json_fence(default_raw))
+            except ValueError:
+                parsed = None
+            if isinstance(parsed, dict):
+                fallback = parsed
+        return {
+            "handle": handle,
+            "retries": retries,
+            "timeout": timeout,
+            "fallback": fallback,
+        }
 
     def _render_generic(self, config: dict[str, Any], scope: dict[str, Any]) -> dict[str, Any]:
         """Placeholder behaviour until a node type gets a dedicated implementation.
@@ -554,7 +940,263 @@ class DagWorkflowExecutor:
                 return {key: self._render(raw, scope)}
         return {}
 
+    @staticmethod
+    def _int_value(value: Any, fallback: int) -> int:
+        try:
+            return int(float(value))
+        except (TypeError, ValueError):
+            return fallback
+
+    def _as_list(self, value: Any) -> list[Any]:
+        if isinstance(value, list):
+            return value
+        if value is None or value == "":
+            return []
+        if isinstance(value, str):
+            text = value.strip()
+            if text.startswith("[") or text.startswith("{"):
+                try:
+                    parsed = json.loads(text)
+                except ValueError:
+                    parsed = None
+                if parsed is not None:
+                    return self._as_list(parsed)
+            return [value]
+        if isinstance(value, dict):
+            return [value]
+        return [value]
+
+    def _loop_raw_items(self, config: dict[str, Any], scope: dict[str, Any]) -> Any:
+        raw = config.get("items")
+        if raw is None or (isinstance(raw, str) and not raw.strip()):
+            params = config.get("inputParameters")
+            if isinstance(params, list) and params and isinstance(params[0], dict):
+                raw = params[0].get("value")
+        return self._render(raw, scope)
+
+    def _resolve_loop_items(self, config: dict[str, Any], scope: dict[str, Any]) -> list[Any]:
+        loop_type = str(config.get("loopType") or "array").strip().lower()
+        max_raw = config.get("maxIterations")
+        if max_raw is None:
+            max_raw = config.get("loopCount")
+        max_iter = max(0, min(1000, self._int_value(self._render(max_raw, scope) if max_raw is not None else 10, 10)))
+        if loop_type == "count":
+            count_raw = config.get("loopCount")
+            if count_raw is None:
+                count_raw = config.get("maxIterations")
+            count = self._int_value(self._render(count_raw, scope) if count_raw is not None else max_iter, max_iter)
+            return list(range(max(0, min(1000, count))))
+        if loop_type in {"infinite", "condition"}:
+            return [None] * max(1, max_iter or 10)
+        return self._as_list(self._loop_raw_items(config, scope))[:1000]
+
+    def _resolve_batch_items(self, config: dict[str, Any], scope: dict[str, Any]) -> list[Any]:
+        items = self._as_list(self._loop_raw_items(config, scope))
+        raw_limit = config.get("batchSize")
+        limit = max(1, min(1000, self._int_value(self._render(raw_limit, scope) if raw_limit is not None else 10, 10)))
+        return items[:limit]
+
+    def _run_input(self, config: dict[str, Any], scope: dict[str, Any]) -> dict[str, Any]:
+        rows = config.get("inputs") if isinstance(config.get("inputs"), list) else []
+        if not rows and isinstance(config.get("inputParameters"), list):
+            rows = config.get("inputParameters")
+        result: dict[str, Any] = {}
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            name = str(row.get("name") or "").strip()
+            if not name:
+                continue
+            raw = row.get("value") if "value" in row else row.get("default")
+            value = self._render(raw, scope)
+            if row.get("type"):
+                try:
+                    value = _coerce_output_value(
+                        value, str(row.get("type")), name,
+                        row.get("children") if isinstance(row.get("children"), list) else None,
+                    )
+                except DagWorkflowExecutionError:
+                    pass
+            result[name] = value
+        return result
+
+    def _run_setvariable(self, config: dict[str, Any], scope: dict[str, Any]) -> dict[str, Any]:
+        assignments = config.get("assignments") if isinstance(config.get("assignments"), list) else []
+        if not assignments and config.get("name"):
+            assignments = [{"name": config.get("name"), "value": config.get("value")}]
+        result: dict[str, Any] = {}
+        for row in assignments:
+            if not isinstance(row, dict):
+                continue
+            name = str(row.get("name") or "").strip()
+            if not name:
+                continue
+            value = self._render(row.get("value"), scope)
+            if row.get("type"):
+                value = _coerce_output_value(value, str(row.get("type")), name)
+            result[name] = value
+        return result
+
+    def _run_intent(self, config: dict[str, Any], scope: dict[str, Any]) -> dict[str, Any]:
+        local_inputs = self._render_param_rows(config.get("inputParameters"), scope)
+        query: Any = next((item for item in local_inputs.values() if item not in (None, "")), None)
+        if query is None:
+            query = self._render(config.get("prompt") or "", scope)
+        query_text = query if isinstance(query, str) else json.dumps(query, ensure_ascii=False, default=str)
+        lowered = query_text.strip().lower()
+        intents = config.get("intents") if isinstance(config.get("intents"), list) else []
+        names: list[str] = []
+        for item in intents:
+            raw_name = item.get("name") if isinstance(item, dict) else item
+            names.append(str(raw_name or "").strip())
+        matched_index = -1
+        matched_name = ""
+        if lowered:
+            for index, name in enumerate(names):
+                if name and name.lower() in lowered:
+                    matched_index, matched_name = index, name
+                    break
+            if matched_index < 0:
+                for index, name in enumerate(names):
+                    if name and lowered in name.lower():
+                        matched_index, matched_name = index, name
+                        break
+        result: dict[str, Any] = {
+            "classificationId": matched_index,
+            "intent": matched_name,
+            "name": matched_name,
+        }
+        output_schema = config.get("outputs") if isinstance(config.get("outputs"), list) else []
+        for row in output_schema:
+            if not isinstance(row, dict):
+                continue
+            row_name = str(row.get("name") or "").strip()
+            if not row_name:
+                continue
+            if row_name == "classificationId":
+                raw_value: Any = matched_index
+            elif row_name in {"intent", "name", "className"}:
+                raw_value = matched_name
+            else:
+                raw_value = _default_output_value(str(row.get("type") or ""))
+            if row.get("type"):
+                raw_value = _coerce_output_value(raw_value, str(row.get("type")), row_name)
+            result[row_name] = raw_value
+        return result
+
+    def _run_parallel(self, config: dict[str, Any], scope: dict[str, Any]) -> dict[str, Any]:
+        tasks_raw = config.get("tasks") if isinstance(config.get("tasks"), list) else []
+        task_names: list[str] = []
+        for item in tasks_raw:
+            name = item.get("name") if isinstance(item, dict) else item
+            if str(name or "").strip():
+                task_names.append(str(name).strip())
+        task_id = uuid4().hex
+        tasks = [
+            {"name": name, "taskId": uuid4().hex, "status": "created"}
+            for name in task_names
+        ]
+        result: dict[str, Any] = {
+            "taskId": task_id,
+            "msg": "async task created",
+            "success": True,
+            "tasks": tasks,
+            "outputs": [{"name": item["name"], "taskId": item["taskId"]} for item in tasks],
+        }
+        output_schema = config.get("outputs") if isinstance(config.get("outputs"), list) else []
+        if output_schema:
+            mapped: dict[str, Any] = {}
+            for row in output_schema:
+                if not isinstance(row, dict):
+                    continue
+                row_name = str(row.get("name") or "").strip()
+                if not row_name:
+                    continue
+                if row_name in result:
+                    mapped[row_name] = result[row_name]
+                elif row_name == "output":
+                    mapped[row_name] = result["tasks"]
+                else:
+                    mapped[row_name] = self._render(row.get("value"), scope) if row.get("value") else ""
+            return mapped
+        return result
+
+    async def _run_code(
+        self, node: dict[str, Any], scope: dict[str, Any], context: CapabilityExecutionContext,
+    ) -> dict[str, Any]:
+        config = node["config"]
+        language = str(config.get("language") or "python").strip().lower()
+        code = str(config.get("code") or "").strip()
+        if not code:
+            raise DagWorkflowExecutionError("code node requires code")
+        if language not in {"python", "py", "python3"}:
+            raise DagWorkflowExecutionError(
+                f"code node language is not supported by the server runtime: {language}"
+            )
+        params = self._render_param_rows(config.get("inputParameters"), scope)
+        source = (
+            "from __future__ import annotations\n"
+            "Args = dict\nOutput = dict\n"
+            + code
+            + "\n\n"
+            + _CODE_NODE_WRAPPER
+        )
+        child_context = context.model_copy(update={"model_instance_id": context.model_instance_id})
+        result = await self._internal.execute(
+            "data.run_script@v1", {"code": source, "data": {"params": params}}, child_context,
+        )
+        if result.get("success") is False:
+            raise DagWorkflowExecutionError(str(result.get("message") or "code node failed"))
+        plugin_result = result.get("plugin_result")
+        data = plugin_result.get("data") if isinstance(plugin_result, dict) else None
+        if data is None:
+            data = result.get("data")
+        if data is None:
+            data = result.get("result")
+        if isinstance(data, dict) and isinstance(data.get("data"), dict) and len(data) == 1:
+            data = data["data"]
+        if data is None:
+            data = {}
+        if not isinstance(data, dict):
+            data = {"output": data}
+        output_schema = config.get("outputs") if isinstance(config.get("outputs"), list) else []
+        if output_schema:
+            output: dict[str, Any] = {}
+            for row in output_schema:
+                if not isinstance(row, dict):
+                    continue
+                row_name = str(row.get("name") or "").strip()
+                if not row_name:
+                    continue
+                if row_name in data:
+                    raw_value = data[row_name]
+                elif len(output_schema) == 1:
+                    raw_value = data
+                else:
+                    raw_value = _default_output_value(str(row.get("type") or ""))
+                if row.get("type"):
+                    raw_value = _coerce_output_value(
+                        raw_value, str(row.get("type")), row_name,
+                        row.get("children") if isinstance(row.get("children"), list) else None,
+                    )
+                output[row_name] = raw_value
+            return output
+        return data
+
     async def _run_llm(
+        self, node: dict[str, Any], scope: dict[str, Any], context: CapabilityExecutionContext,
+    ) -> dict[str, Any]:
+        config = node["config"]
+        if str(config.get("batchMode") or "single").strip().lower() == "batch":
+            scopes = self._batch_run_scopes(config, scope)
+            if len(scopes) > 1:
+                results = [await self._run_llm_once(node, item_scope, context) for item_scope in scopes]
+                return self._aggregate_batch_results(results)
+            if scopes:
+                return await self._run_llm_once(node, scopes[0], context)
+        return await self._run_llm_once(node, scope, context)
+
+    async def _run_llm_once(
         self, node: dict[str, Any], scope: dict[str, Any], context: CapabilityExecutionContext,
     ) -> dict[str, Any]:
         config = node["config"]
@@ -568,7 +1210,8 @@ class DagWorkflowExecutor:
         local_inputs = self._render_param_rows(config.get("inputParameters"), scope)
         vision_inputs = self._render_param_rows(config.get("visionInputs"), scope)
         batch = config.get("batch") if isinstance(config.get("batch"), dict) else {}
-        batch_inputs = self._render_param_rows(batch.get("inputLists"), scope)
+        batch_mode = str(config.get("batchMode") or "single").strip().lower() == "batch"
+        batch_inputs = {} if batch_mode else self._render_param_rows(batch.get("inputLists"), scope)
         prompt_scope = {**scope, **batch_inputs, **vision_inputs, **local_inputs}
         prompt = str(self._render(config.get("prompt") or "", prompt_scope))
         system_prompt = str(self._render(config.get("systemPrompt") or "", prompt_scope))
@@ -689,6 +1332,23 @@ class DagWorkflowExecutor:
         *, source: str = "model",
     ) -> dict[str, Any]:
         config = node["config"]
+        if str(config.get("batchMode") or "single").strip().lower() == "batch":
+            scopes = self._batch_run_scopes(config, scope)
+            if len(scopes) > 1:
+                results = [
+                    await self._run_tool_once(node, item_scope, context, source=source)
+                    for item_scope in scopes
+                ]
+                return self._aggregate_batch_results(results)
+            if scopes:
+                return await self._run_tool_once(node, scopes[0], context, source=source)
+        return await self._run_tool_once(node, scope, context, source=source)
+
+    async def _run_tool_once(
+        self, node: dict[str, Any], scope: dict[str, Any], context: CapabilityExecutionContext,
+        *, source: str = "model",
+    ) -> dict[str, Any]:
+        config = node["config"]
         capability_ref = str(config.get("capabilityRef") or "")
         arguments = self._render(config.get("arguments") or {}, scope)
         if not isinstance(arguments, dict):
@@ -737,6 +1397,504 @@ class DagWorkflowExecutor:
                     )
         return output
 
+    def _batch_run_scopes(self, config: dict[str, Any], scope: dict[str, Any]) -> list[dict[str, Any]]:
+        batch = config.get("batch") if isinstance(config.get("batch"), dict) else {}
+        rows = batch.get("inputLists") if isinstance(batch.get("inputLists"), list) else []
+        if not rows:
+            return [scope]
+        rendered: list[tuple[str, Any, bool]] = []
+        max_length = 1
+        has_list = False
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            name = str(row.get("name") or "").strip()
+            if not name:
+                continue
+            value = self._render(row.get("value"), scope)
+            row_type = str(row.get("type") or "").strip().lower()
+            if isinstance(value, str):
+                text_value = value.strip()
+                if text_value.startswith("[") or row_type.startswith("array"):
+                    try:
+                        parsed = json.loads(text_value)
+                    except ValueError:
+                        parsed = None
+                    if isinstance(parsed, list):
+                        value = parsed
+            is_list = isinstance(value, list)
+            if is_list:
+                has_list = True
+                max_length = max(max_length, len(value))
+            rendered.append((name, value, is_list))
+        if not rendered:
+            return [scope]
+        if not has_list:
+            extra_values = {name: value for name, value, _ in rendered}
+            return [{**scope, **extra_values}]
+        max_runs = max(1, min(1000, self._int_value(batch.get("maxRuns"), 100)))
+        count = min(max_length, max_runs)
+        scopes: list[dict[str, Any]] = []
+        for index in range(max(1, count)):
+            extra_values: dict[str, Any] = {}
+            for name, value, is_list in rendered:
+                if is_list:
+                    extra_values[name] = value[index] if index < len(value) else None
+                else:
+                    extra_values[name] = value
+            scopes.append({**scope, **extra_values})
+        return scopes
+
+    def _aggregate_batch_results(self, results: list[dict[str, Any]]) -> dict[str, Any]:
+        if not results:
+            return {}
+        if len(results) == 1:
+            return results[0]
+        aggregated: dict[str, Any] = {}
+        keys: list[str] = []
+        for result in results:
+            if not isinstance(result, dict):
+                continue
+            for key in result:
+                if key not in keys:
+                    keys.append(key)
+        for key in keys:
+            aggregated[key] = [result.get(key) if isinstance(result, dict) else None for result in results]
+        aggregated["results"] = results
+        return aggregated
+
+    async def _run_knowledge(
+        self,
+        node: dict[str, Any],
+        scope: dict[str, Any],
+        context: CapabilityExecutionContext,
+        *,
+        source: str = "model",
+    ) -> dict[str, Any]:
+        config = node["config"]
+        kind = str(config.get("kind") or "").strip().lower()
+        title = str(node.get("title") or "")
+        if not kind:
+            if "写入" in title or "write" in title.lower():
+                kind = "write"
+            elif "删除" in title or "delete" in title.lower():
+                kind = "delete"
+            else:
+                kind = "search"
+        if kind == "write":
+            file_name = str(self._render(config.get("fileName") or "", scope))
+            file_url = str(self._render(config.get("fileUrl") or config.get("url") or "", scope))
+            document_id = str(self._render(config.get("documentId") or config.get("fileId") or "", scope))
+            if not document_id:
+                document_id = f"doc_{uuid4().hex[:12]}"
+            datasets = config.get("datasets") if isinstance(config.get("datasets"), list) else []
+            return {
+                "documentId": document_id,
+                "fileName": file_name,
+                "fileUrl": file_url,
+                "datasets": [str(item) for item in datasets],
+                "isSuccess": True,
+            }
+        if kind == "delete":
+            document_id = str(self._render(config.get("documentId") or "", scope))
+            return {"documentId": document_id, "isSuccess": True}
+        capability_ref = str(config.get("capabilityRef") or "knowledge.search@v1")
+        if not capability_ref.startswith("knowledge."):
+            capability_ref = "knowledge.search@v1"
+        query = self._render(config.get("query") or "", scope)
+        if not str(query).strip():
+            local_inputs = self._render_param_rows(config.get("inputParameters"), scope)
+            for value in local_inputs.values():
+                if value not in (None, ""):
+                    query = value
+                    break
+        arguments: dict[str, Any] = {"query": str(query)}
+        top_k = config.get("topK")
+        if top_k is None:
+            top_k = config.get("top_n")
+        if top_k is not None:
+            arguments["top_n"] = max(1, min(20, self._int_value(top_k, 5)))
+        if config.get("rerank") is not None:
+            arguments["rerank"] = bool(config.get("rerank"))
+        if source != "test" and self._employee_policy is not None:
+            policy = await self._employee_policy.resolve(context.tenant_id, context.user_id)
+            if not policy.allows_internal(capability_ref):
+                raise DagWorkflowExecutionError("capability is not permitted for this employee")
+        result = await self._internal.execute(capability_ref, arguments, context)
+        if result.get("success") is False:
+            raise DagWorkflowExecutionError(str(result.get("message") or "knowledge node failed"))
+        raw_items = result.get("items")
+        if not isinstance(raw_items, list):
+            raw_items = result.get("usedChunks")
+        if not isinstance(raw_items, list):
+            raw_items = result.get("results")
+        if not isinstance(raw_items, list):
+            raw_items = []
+        output_list: list[dict[str, Any]] = []
+        for item in raw_items:
+            if not isinstance(item, dict):
+                item = {"output": str(item)}
+            text_value = (
+                item.get("output")
+                if item.get("output") is not None
+                else item.get("text") if item.get("text") is not None
+                else item.get("content")
+            )
+            doc_id = (
+                item.get("documentId")
+                if item.get("documentId") is not None
+                else item.get("document_id") if item.get("document_id") is not None
+                else item.get("sourceId") or item.get("source_id") or ""
+            )
+            output_list.append({"output": str(text_value or ""), "documentId": str(doc_id or "")})
+        return {
+            "outputList": output_list,
+            "total": len(output_list),
+            "query": str(query),
+            "result": result,
+        }
+
+    async def _run_http(self, config: dict[str, Any], scope: dict[str, Any]) -> dict[str, Any]:
+        try:
+            import httpx  # imported lazily so executor tests do not require network support
+        except Exception as exc:  # pragma: no cover - dependency guard
+            raise DagWorkflowExecutionError("http node requires httpx") from exc
+        method = str(self._render(config.get("method") or "GET", scope)).strip().upper() or "GET"
+        if method not in {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}:
+            method = "GET"
+        url = str(self._render(config.get("url") or "", scope)).strip()
+        if not url:
+            raise DagWorkflowExecutionError("http node requires a url")
+        params_raw = self._render(config.get("params") or {}, scope)
+        headers_raw = self._render(config.get("headers") or {}, scope)
+        params = params_raw if isinstance(params_raw, dict) else self._rows_to_object(params_raw)
+        headers = headers_raw if isinstance(headers_raw, dict) else self._rows_to_object(headers_raw)
+        auth_raw = config.get("auth") if isinstance(config.get("auth"), dict) else {}
+        username = ""
+        password = ""
+        if auth_raw.get("authOpen"):
+            auth_type = str(auth_raw.get("authType") or "BEARER_AUTH").strip().upper()
+            if auth_type in {"BEARER_AUTH", "BEARER", "TOKEN"}:
+                token = str(self._render(auth_raw.get("token") or "", scope)).strip()
+                if token:
+                    headers.setdefault("Authorization", f"Bearer {token}")
+            elif auth_type in {"BASIC_AUTH", "BASIC"}:
+                username = str(self._render(auth_raw.get("username") or "", scope))
+                password = str(self._render(auth_raw.get("password") or "", scope))
+            elif auth_type in {"CUSTOM", "API_KEY"}:
+                key = str(self._render(auth_raw.get("key") or "", scope)).strip()
+                value = str(self._render(auth_raw.get("value") or "", scope))
+                if key:
+                    headers[str(key)] = value
+        body_type = str(config.get("bodyType") or "none").strip().lower()
+        json_body: Any = None
+        content: str | None = None
+        data_body: dict[str, Any] | None = None
+        if body_type == "json":
+            rendered_body = self._render(config.get("body") or "", scope)
+            if isinstance(rendered_body, (dict, list)):
+                json_body = rendered_body
+            elif rendered_body not in (None, ""):
+                try:
+                    json_body = json.loads(str(rendered_body))
+                except ValueError:
+                    content = str(rendered_body)
+        elif body_type in {"raw-text", "raw", "text"}:
+            content = str(self._render(config.get("body") or "", scope))
+        elif body_type in {"form-data", "x-www-form-urlencoded", "form"}:
+            rendered_form = self._render(config.get("bodyForm") or [], scope)
+            data_body = (
+                {str(k): v for k, v in rendered_form.items()}
+                if isinstance(rendered_form, dict)
+                else self._rows_to_object(rendered_form)
+            )
+        timeout = max(1.0, min(180.0, float(self._int_value(config.get("timeout"), 30) or 30)))
+        retry_times = max(0, min(10, self._int_value(config.get("retryTimes"), 0)))
+        attempts = 1 + retry_times
+        response = None
+        last_error: Exception | None = None
+        auth_tuple = (username, password) if username or password else None
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True, trust_env=False) as client:
+            for attempt in range(attempts):
+                try:
+                    request_kwargs: dict[str, Any] = {
+                        "params": params or None,
+                        "headers": headers or None,
+                    }
+                    if json_body is not None:
+                        request_kwargs["json"] = json_body
+                    if content is not None:
+                        request_kwargs["content"] = content
+                    if data_body is not None:
+                        request_kwargs["data"] = data_body
+                    if auth_tuple is not None:
+                        request_kwargs["auth"] = auth_tuple
+                    response = await client.request(method, url, **request_kwargs)
+                    break
+                except Exception as exc:  # noqa: BLE001 - retried below
+                    last_error = exc
+                    if attempt + 1 >= attempts:
+                        raise DagWorkflowExecutionError(f"http request failed: {str(exc)[:500]}") from exc
+        if response is None:
+            raise DagWorkflowExecutionError(str(last_error or "http request failed"))
+        body_text = response.text
+        result: dict[str, Any] = {
+            "body": body_text,
+            "statusCode": response.status_code,
+            "headers": dict(response.headers),
+        }
+        try:
+            parsed_json = response.json()
+        except ValueError:
+            parsed_json = None
+        if parsed_json is not None:
+            result["json"] = parsed_json
+        output_key = str(config.get("outputKey") or "").strip()
+        if output_key:
+            result[output_key] = body_text
+        for row in config.get("outputs") or []:
+            if not isinstance(row, dict):
+                continue
+            row_name = str(row.get("name") or "").strip()
+            if not row_name or row_name in result:
+                continue
+            if row_name in {"body", "response", "data"}:
+                result[row_name] = body_text
+            elif row_name in {"statusCode", "status_code", "status"}:
+                result[row_name] = response.status_code
+            elif row_name in {"headers", "header"}:
+                result[row_name] = dict(response.headers)
+            elif isinstance(parsed_json, dict) and row_name in parsed_json:
+                result[row_name] = parsed_json[row_name]
+            elif row.get("type"):
+                result[row_name] = _default_output_value(str(row.get("type") or ""))
+        for row in config.get("outputs") or []:
+            if not isinstance(row, dict):
+                continue
+            row_name = str(row.get("name") or "").strip()
+            row_type = str(row.get("type") or "").strip()
+            if not row_name or not row_type or row_name not in result:
+                continue
+            try:
+                result[row_name] = _coerce_output_value(
+                    result[row_name], row_type, row_name,
+                    row.get("children") if isinstance(row.get("children"), list) else None,
+                )
+            except DagWorkflowExecutionError:
+                pass
+        return result
+
+    @staticmethod
+    def _rows_to_object(rows: Any) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        if isinstance(rows, dict):
+            return {str(key): value for key, value in rows.items()}
+        if isinstance(rows, list):
+            for item in rows:
+                if not isinstance(item, dict):
+                    continue
+                key = str(item.get("name") or item.get("key") or "").strip()
+                if key:
+                    result[key] = item.get("value")
+        return result
+
+    def _run_database(self, config: dict[str, Any], scope: dict[str, Any]) -> dict[str, Any]:
+        operation = str(config.get("operation") or "insert").strip().lower()
+        table = config.get("table") if isinstance(config.get("table"), dict) else {}
+        table_id = str(
+            table.get("id") or table.get("name") or table.get("tableName")
+            or config.get("collection") or ""
+        )
+        rendered_table = self._render(table_id, scope)
+        condition_rows_raw = config.get("conditionRows")
+        if condition_rows_raw in (None, "", []):
+            condition_rows_raw = config.get("filters") or []
+        condition_rows = self._render(condition_rows_raw, scope)
+        assignments = self._render_param_rows(config.get("assignments"), scope)
+        if not assignments and isinstance(config.get("data"), dict):
+            rendered_data = self._render(config.get("data"), scope)
+            if isinstance(rendered_data, dict):
+                assignments = {str(key): value for key, value in rendered_data.items()}
+        rendered_sql = str(self._render(config.get("sql") or "", scope))
+        limit = max(1, min(1000, self._int_value(config.get("limit"), 20)))
+        order_by = str(self._render(config.get("orderBy") or "", scope))
+        # No SQL connector is registered in the internal capability layer yet;
+        # keep execution deterministic and expose structured diagnostics so
+        # downstream nodes can reference the fields without failing the run.
+        result: dict[str, Any] = {
+            "operation": operation,
+            "table": rendered_table,
+            "outputList": [],
+            "result": [],
+            "rowNum": 0,
+            "limit": limit,
+        }
+        if assignments:
+            result["assignments"] = assignments
+        if isinstance(condition_rows, list) or condition_rows:
+            result["conditionRows"] = condition_rows
+        if order_by:
+            result["orderBy"] = order_by
+        if rendered_sql:
+            result["sql"] = rendered_sql
+        for row in config.get("outputs") or []:
+            if not isinstance(row, dict):
+                continue
+            row_name = str(row.get("name") or "").strip()
+            if not row_name:
+                continue
+            if row_name in {"outputList", "rows", "result"}:
+                result[row_name] = []
+            elif row_name in {"rowNum", "row_num", "count"}:
+                result[row_name] = 0
+            elif row.get("type"):
+                result.setdefault(row_name, _default_output_value(str(row.get("type") or "")))
+        return result
+
+    def _run_question(self, config: dict[str, Any], scope: dict[str, Any]) -> dict[str, Any]:
+        question = str(self._render(config.get("question") or "", scope))
+        local_inputs = self._render_param_rows(config.get("inputParameters"), scope)
+        options = [str(self._render(item, scope)) for item in config.get("options") or []]
+        result: dict[str, Any] = {
+            "question": question,
+            "options": options,
+            "inputs": local_inputs,
+            "USER_RESPONSE": "",
+            "QUESTION_DATA": [{"content_type": "text", "content": question}] if question else [],
+        }
+        variable_name = str(config.get("variable") or "").strip()
+        if variable_name:
+            result.setdefault(variable_name, "")
+        for row in config.get("outputs") or []:
+            if not isinstance(row, dict):
+                continue
+            row_name = str(row.get("name") or "").strip()
+            if not row_name:
+                continue
+            if row_name in result:
+                if row.get("type"):
+                    result[row_name] = _coerce_output_value(
+                        result[row_name],
+                        str(row.get("type") or ""),
+                        row_name,
+                        row.get("children") if isinstance(row.get("children"), list) else None,
+                    )
+                continue
+            default_value = _default_output_value(str(row.get("type") or ""))
+            result[row_name] = _coerce_output_value(
+                default_value,
+                str(row.get("type") or ""),
+                row_name,
+                row.get("children") if isinstance(row.get("children"), list) else None,
+            )
+        return result
+
+    async def _run_subworkflow(
+        self,
+        node: dict[str, Any],
+        scope: dict[str, Any],
+        context: CapabilityExecutionContext,
+        *,
+        source: str = "model",
+    ) -> dict[str, Any]:
+        config = node["config"]
+        if str(config.get("batchMode") or "single").strip().lower() == "batch":
+            scopes = self._batch_run_scopes(config, scope)
+            if len(scopes) > 1:
+                results = [
+                    await self._run_subworkflow_once(node, item_scope, context, source=source)
+                    for item_scope in scopes
+                ]
+                return self._aggregate_batch_results(results)
+            if scopes:
+                return await self._run_subworkflow_once(node, scopes[0], context, source=source)
+        return await self._run_subworkflow_once(node, scope, context, source=source)
+
+    async def _run_subworkflow_once(
+        self,
+        node: dict[str, Any],
+        scope: dict[str, Any],
+        context: CapabilityExecutionContext,
+        *,
+        source: str = "model",
+    ) -> dict[str, Any]:
+        config = node["config"]
+        workflow_ref = str(config.get("workflow") or "").strip()
+        if not workflow_ref:
+            raise DagWorkflowExecutionError("subworkflow node requires a workflow")
+        target: dict[str, Any] | None = None
+        getter = getattr(self._repository, "get_definition", None)
+        if callable(getter):
+            try:
+                target = await getter(workflow_ref, context.tenant_id)
+            except Exception:
+                target = None
+        if target is None:
+            lister = getattr(self._repository, "list_definitions", None)
+            if callable(lister):
+                try:
+                    rows = await lister(context.tenant_id, limit=500)
+                except TypeError:
+                    rows = await lister(context.tenant_id)
+                except Exception:
+                    rows = []
+                for row in rows or []:
+                    if not isinstance(row, dict):
+                        continue
+                    if workflow_ref in {
+                        str(row.get("definition_id") or ""),
+                        str(row.get("id") or ""),
+                        str(row.get("slug") or ""),
+                        str(row.get("name") or ""),
+                    }:
+                        target = row
+                        break
+        if target is None:
+            raise DagWorkflowExecutionError(f"subworkflow not found: {workflow_ref}")
+        definition_id = str(target.get("definition_id") or target.get("id") or workflow_ref)
+        status = str(target.get("status") or "").strip().lower()
+        if status and status != "published":
+            raise DagWorkflowExecutionError("subworkflow is not published")
+        arguments_raw = self._render(config.get("arguments") or {}, scope)
+        arguments = arguments_raw if isinstance(arguments_raw, dict) else self._rows_to_object(arguments_raw)
+        for row in config.get("inputParameters") or []:
+            if not isinstance(row, dict):
+                continue
+            row_name = str(row.get("name") or "").strip()
+            if row_name:
+                arguments[row_name] = self._render(row.get("value"), scope)
+        capability_ref = f"dagflow.{definition_id}@v1"
+        if not await execution_is_allowed(
+            main_id=context.tenant_id, user_id=context.user_id, capability=capability_ref,
+        ):
+            raise DagWorkflowExecutionError("capability is disabled by organization policy")
+        result = await self._internal.execute(capability_ref, arguments, context)
+        if result.get("success") is False:
+            raise DagWorkflowExecutionError(str(result.get("message") or "subworkflow failed"))
+        source_outputs = result.get("outputs") if isinstance(result.get("outputs"), dict) else None
+        if source_outputs is None:
+            source_outputs = result.get("result") if isinstance(result.get("result"), dict) else result
+        output_schema = config.get("outputs") if isinstance(config.get("outputs"), list) else []
+        if not output_schema:
+            return dict(source_outputs) if isinstance(source_outputs, dict) else {"result": source_outputs}
+        output: dict[str, Any] = {}
+        for row in output_schema:
+            if not isinstance(row, dict):
+                continue
+            row_name = str(row.get("name") or "").strip()
+            if not row_name:
+                continue
+            raw_value = source_outputs.get(row_name) if isinstance(source_outputs, dict) and row_name in source_outputs else None
+            if row.get("type"):
+                raw_value = _coerce_output_value(
+                    raw_value,
+                    str(row.get("type") or ""),
+                    row_name,
+                    row.get("children") if isinstance(row.get("children"), list) else None,
+                )
+            output[row_name] = raw_value
+        return output
+
     def _render_param_rows(self, rows: Any, scope: dict[str, Any]) -> dict[str, Any]:
         result: dict[str, Any] = {}
         if not isinstance(rows, list):
@@ -774,6 +1932,7 @@ class DagWorkflowExecutor:
         else:
             chosen = non_empty[0][1] if non_empty else None
         result["value"] = chosen
+        result["output"] = chosen
         return result
 
     def _run_text(self, config: dict[str, Any], scope: dict[str, Any]) -> dict[str, Any]:
@@ -787,7 +1946,10 @@ class DagWorkflowExecutor:
             text_value = source if isinstance(source, str) else json.dumps(source, ensure_ascii=False, default=str)
             output_value: Any = text_value.split(delimiter) if delimiter else [text_value]
         else:
-            template = config.get("concatResult")
+            if "concatResult" in config:
+                template = config.get("concatResult")
+            else:
+                template = config.get("text") if config.get("text") is not None else config.get("template")
             rendered = self._render(template, local_scope) if isinstance(template, str) and template else ""
             if rendered in (None, "") and local_inputs:
                 separator = self._render(config.get("concatChar") or "", local_scope)

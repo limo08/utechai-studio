@@ -5,6 +5,7 @@ import { apiClient } from './client'
 // business-specific behaviour is added.
 export type DagNodeType =
   | 'start'
+  | 'input'
   | 'end'
   | 'llm'
   | 'tool'
@@ -15,6 +16,8 @@ export type DagNodeType =
   | 'intent'
   | 'loop'
   | 'batch'
+  | 'break'
+  | 'continue'
   | 'variable'
   | 'setvariable'
   | 'parallel'
@@ -206,5 +209,57 @@ export async function listDagRuns(definitionId?: string, limit = 50): Promise<Da
 
 export async function getDagRun(runId: string): Promise<DagRun> {
   const { data } = await apiClient.get(`/api/dag-workflows/runs/${runId}`)
+  return data
+}
+
+export interface DagWorkflowShare {
+  shareId: string
+  token: string
+  definitionId: string
+  name: string
+  status: string
+  createdBy: string
+  createdAt: string | null
+  expiresAt: string | null
+  revokedAt?: string | null
+  lastViewedAt?: string | null
+}
+
+export interface SharedDagWorkflow {
+  shareId: string
+  definitionId: string
+  name: string
+  description: string
+  whenToUse: string
+  status: DagWorkflowStatus
+  version: number
+  graph: DagGraph
+  inputSchema: Record<string, any>
+  outputSchema: Record<string, any>
+  timeoutMs: number
+  publishedAt: string | null
+  updatedAt: string | null
+  createdBy: string
+  createdAt: string | null
+  expiresAt: string | null
+}
+
+export async function createDagWorkflowShare(id: string, expiresInDays = 30): Promise<DagWorkflowShare> {
+  const { data } = await apiClient.post(`/api/dag-workflows/definitions/${id}/shares`, { expiresInDays })
+  return data
+}
+
+export async function listDagWorkflowShares(id: string): Promise<DagWorkflowShare[]> {
+  const { data } = await apiClient.get(`/api/dag-workflows/definitions/${id}/shares`)
+  return data
+}
+
+export async function revokeDagWorkflowShare(id: string, shareId: string): Promise<{ shareId: string; revoked: boolean }> {
+  const { data } = await apiClient.delete(`/api/dag-workflows/definitions/${id}/shares/${shareId}`)
+  return data
+}
+
+export async function getSharedDagWorkflow(token: string): Promise<SharedDagWorkflow> {
+  const { data } = await apiClient.get(`/api/dag-workflows/shares/${encodeURIComponent(token)}`)
   return data
 }

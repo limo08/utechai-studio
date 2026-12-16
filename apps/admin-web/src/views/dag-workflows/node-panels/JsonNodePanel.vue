@@ -35,7 +35,7 @@
             :options="OUTPUT_TYPE_OPTIONS"
             :compact="false"
             :allow-file="false"
-            @update:value="(value: string) => updateOutput(index, { type: value })"
+            @update:value="(value: string) => updateOutputType(index, value)"
           />
           <ExpandToggle
             :expanded="isExpanded(index)"
@@ -55,6 +55,11 @@
             @update:value="(value: string) => updateOutput(index, { description: value })"
           />
         </div>
+        <OutputChildrenEditor
+          v-if="isObjectOutputType(row.type)"
+          :model-value="(row as any).children || []"
+          @update:model-value="(children: any[]) => updateOutput(index, { children })"
+        />
       </div>
     </FormSection>
 
@@ -75,7 +80,8 @@ import FormSection from './FormSection.vue';
 import OutputListField from './OutputListField.vue';
 import TypeSelect from './TypeSelect.vue';
 import VariableValueInput from './VariableValueInput.vue';
-import { OUTPUT_TYPE_OPTIONS } from './constants';
+import { OUTPUT_TYPE_OPTIONS, isObjectOutputType } from './constants';
+import OutputChildrenEditor from './OutputChildrenEditor.vue';
 import { ensureString } from './helpers';
 import ExpandToggle from './ExpandToggle.vue';
 
@@ -96,8 +102,8 @@ if (!Array.isArray(cfg.inputParameters) || !cfg.inputParameters.length) {
 }
 if (!Array.isArray(cfg.outputs) || !cfg.outputs.length) {
   cfg.outputs = isParse.value
-    ? [{ name: 'output', type: 'object' }]
-    : [{ name: 'output', type: 'string' }];
+    ? [{ name: 'output', type: 'object', children: [] }]
+    : [{ name: 'output', type: 'string', children: [] }];
 }
 if (isParse.value) {
   cfg.outputs[0].type = cfg.outputs[0].type || 'object';
@@ -124,6 +130,12 @@ function updateInputType(index: number, type: string) {
 }
 function updateOutput(index: number, patch: Record<string, any>) {
   cfg.outputs[index] = { ...cfg.outputs[index], ...patch };
+}
+function updateOutputType(index: number, type: string) {
+  const row = cfg.outputs[index] || {};
+  const patch: Record<string, any> = { type };
+  if (isObjectOutputType(type) && !Array.isArray(row.children)) patch.children = [];
+  updateOutput(index, patch);
 }
 function removeOutput(index: number) {
   if (cfg.outputs.length <= 1) return;

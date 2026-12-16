@@ -11,27 +11,34 @@
         <span>{{ t('dagWorkflows.npVariableValue') }}</span>
         <span />
       </div>
-      <div v-for="(row, index) in cfg.outputs" :key="index" class="np-param-row">
-        <n-input
-          :value="row.name"
-          size="small"
-          :placeholder="t('dagWorkflows.npVariableName')"
-          @update:value="(value: string) => updateOutput(index, { name: value })"
+      <div v-for="(row, index) in cfg.outputs" :key="index" class="np-output-var-item">
+        <div class="np-param-row">
+          <n-input
+            :value="row.name"
+            size="small"
+            :placeholder="t('dagWorkflows.npVariableName')"
+            @update:value="(value: string) => updateOutput(index, { name: value })"
+          />
+          <VariableValueInput
+            :model-value="row.value"
+            :type-value="row.type || 'string'"
+            :allow-file="false"
+            @update:model-value="(value: string) => updateOutput(index, { value })"
+            @update:type-value="(value: string) => updateOutputType(index, value)"
+          />
+          <button
+            class="np-minus-btn"
+            type="button"
+            :title="t('dagWorkflows.npDelete')"
+            :disabled="cfg.outputs.length <= 1"
+            @click="removeOutput(index)"
+          >−</button>
+        </div>
+        <OutputChildrenEditor
+          v-if="isObjectOutputType(row.type)"
+          :model-value="row.children || []"
+          @update:model-value="(children: any[]) => updateOutput(index, { children })"
         />
-        <VariableValueInput
-          :model-value="row.value"
-          :type-value="row.type || 'string'"
-          :allow-file="false"
-          @update:model-value="(value: string) => updateOutput(index, { value })"
-          @update:type-value="(value: string) => updateOutput(index, { type: value })"
-        />
-        <button
-          class="np-minus-btn"
-          type="button"
-          :title="t('dagWorkflows.npDelete')"
-          :disabled="cfg.outputs.length <= 1"
-          @click="removeOutput(index)"
-        >−</button>
       </div>
     </FormSection>
 
@@ -62,6 +69,8 @@ import FormSection from './FormSection.vue';
 import InfoTip from './InfoTip.vue';
 import VariableValueInput from './VariableValueInput.vue';
 import ValueExpressionInput from './ValueExpressionInput.vue';
+import OutputChildrenEditor from './OutputChildrenEditor.vue';
+import { isObjectOutputType } from './constants';
 import { ensureArray, ensureString } from './helpers';
 
 const props = defineProps<DagPanelProps>();
@@ -76,8 +85,15 @@ function updateOutput(index: number, patch: Record<string, any>) {
   cfg.outputs[index] = { ...cfg.outputs[index], ...patch };
 }
 
+function updateOutputType(index: number, type: string) {
+  const row = cfg.outputs[index] || {};
+  const patch: Record<string, any> = { type };
+  if (isObjectOutputType(type) && !Array.isArray(row.children)) patch.children = [];
+  updateOutput(index, patch);
+}
+
 function addOutput() {
-  cfg.outputs.push({ name: `output_${cfg.outputs.length + 1}`, value: '', type: 'string' });
+  cfg.outputs.push({ name: `output_${cfg.outputs.length + 1}`, value: '', type: 'string', children: [] });
 }
 
 function removeOutput(index: number) {

@@ -162,3 +162,97 @@ def test_employee_policy_applies_to_model_runs_but_not_admin_test_runs():
                 context=_context(), source=source,
             ))
             assert result["outputs"]["echo"] == "cat"
+
+
+def _loop_graph() -> dict:
+    return {
+        "nodes": [
+            {"id": "start", "type": "start", "config": {"inputs": [
+                {"name": "items", "type": "array", "default": [1, 2, 3, 4, 5]},
+            ]}},
+            {"id": "loop_1", "type": "loop", "config": {
+                "loopType": "array", "items": "{{start.items}}",
+                "outputs": [{"name": "output", "value": ""}],
+            }},
+            {"id": "setvar", "type": "setvariable", "config": {
+                "parentId": "loop_1",
+                "assignments": [{"name": "last", "value": "{{item}}", "type": "integer"}],
+            }},
+            {"id": "cond", "type": "condition", "config": {
+                "parentId": "loop_1", "left": "{{item}}", "operator": "equals", "right": "4",
+            }},
+            {"id": "brk", "type": "break", "config": {"parentId": "loop_1"}},
+            {"id": "end", "type": "end", "config": {"outputs": [
+                {"name": "last", "value": "{{vars.last}}"},
+                {"name": "loop_out", "value": "{{loop_1.output}}"},
+            ]}},
+        ],
+        "edges": [
+            {"source": "start", "target": "loop_1"},
+            {"source": "loop_1", "target": "setvar"},
+            {"source": "setvar", "target": "cond"},
+            {"source": "cond", "target": "brk", "sourcePort": "true"},
+            {"source": "loop_1", "target": "end"},
+        ],
+    }
+
+
+def test_loop_runs_body_and_break_stops_iteration():
+    repository = FakeRepository()
+    executor = DagWorkflowExecutor(repository, FakeInternal())
+    result = asyncio.run(executor.execute(
+        definition={"definition_id": "d" * 32, "name": "Loop", "published_version": 1},
+        graph=normalize_graph(_loop_graph()),
+        arguments={},
+        context=_context(),
+    ))
+    assert result["outputs"] == {"last": 4, "loop_out": [False, False, False, True]}
+    assert sum(1 for row in repository.node_results if row["node_id"] == "setvar") == 4
+
+
+def test_continue_skips_rest_of_iteration_and_intent_matches_keyword():
+    graph = normalize_graph({
+        "nodes": [
+            {"id": "start", "type": "start", "config": {"inputs": [
+                {"name": "q", "type": "string", "default": "我要退款"},
+            ]}},
+            {"id": "intent", "type": "intent", "config": {
+                "inputParameters": [{"name": "query", "value": "{{start.q}}", "type": "string"}],
+                "intents": [{"name": "售后问题"}, {"name": "退款"}],
+                "outputs": [{"name": "classificationId", "type": "integer"}],
+            }},
+            {"id": "loop_1", "type": "loop", "config": {
+                "loopType": "count", "loopCount": 4,
+                "outputs": [{"name": "output", "value": ""}],
+            }},
+            {"id": "setvar", "type": "setvariable", "config": {
+                "parentId": "loop_1",
+                "assignments": [{"name": "last", "value": "{{index}}"}],
+            }},
+            {"id": "cond", "type": "condition", "config": {
+                "parentId": "loop_1", "left": "{{index}}", "operator": "equals", "right": "2",
+            }},
+            {"id": "cont", "type": "continue", "config": {"parentId": "loop_1"}},
+            {"id": "end", "type": "end", "config": {"outputs": [
+                {"name": "cid", "value": "{{intent.classificationId}}"},
+                {"name": "intent", "value": "{{intent.intent}}"},
+                {"name": "last", "value": "{{vars.last}}"},
+            ]}},
+        ],
+        "edges": [
+            {"source": "start", "target": "intent"},
+            {"source": "intent", "target": "loop_1"},
+            {"source": "loop_1", "target": "setvar"},
+            {"source": "setvar", "target": "cond"},
+            {"source": "cond", "target": "cont", "sourcePort": "true"},
+            {"source": "loop_1", "target": "end"},
+        ],
+    })
+    executor = DagWorkflowExecutor(FakeRepository(), FakeInternal())
+    result = asyncio.run(executor.execute(
+        definition={"definition_id": "d" * 32, "name": "Loop", "published_version": 1},
+        graph=graph,
+        arguments={},
+        context=_context(),
+    ))
+    assert result["outputs"] == {"cid": 1, "intent": "退款", "last": 3}

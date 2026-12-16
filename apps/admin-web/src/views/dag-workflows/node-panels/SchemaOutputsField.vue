@@ -33,7 +33,7 @@
             :compact="false"
             :allow-file="false"
           :disabled="readonly"
-          @update:value="(value: string) => updateRow(index, { type: value })"
+          @update:value="(value: string) => updateType(index, value)"
         />
         <span v-if="showRequiredCol" class="np-req-cell">
           <n-checkbox
@@ -67,6 +67,11 @@
           @update:value="(value: string) => updateRow(index, { description: value })"
         />
       </div>
+      <OutputChildrenEditor
+        v-if="!readonly && isObjectOutputType(row.type)"
+        :model-value="row.children || []"
+        @update:model-value="(children: any[]) => updateRow(index, { children })"
+      />
     </div>
     <EmptyState v-if="!rows.length" :text="emptyText || t('dagWorkflows.npParamsEmpty')" />
     <slot />
@@ -79,9 +84,10 @@ import { t } from '@/composables/i18n';
 import FormSection from './FormSection.vue';
 import TypeSelect from './TypeSelect.vue';
 import EmptyState from './EmptyState.vue';
-import { OUTPUT_TYPE_OPTIONS } from './constants';
+import { OUTPUT_TYPE_OPTIONS, isObjectOutputType } from './constants';
 import type { OutputSchemaRow } from './types';
 import ExpandToggle from './ExpandToggle.vue';
+import OutputChildrenEditor from './OutputChildrenEditor.vue';
 
 const props = withDefaults(defineProps<{
   modelValue?: OutputSchemaRow[];
@@ -145,8 +151,15 @@ function updateRow(index: number, patch: Partial<OutputSchemaRow>) {
   emit('update:modelValue', rows.value.map((row, rowIndex) => (rowIndex === index ? { ...row, ...patch } : row)));
 }
 
+function updateType(index: number, type: string) {
+  const row = rows.value[index] || {};
+  const patch: Partial<OutputSchemaRow> = { type };
+  if (isObjectOutputType(type) && !Array.isArray(row.children)) patch.children = [];
+  updateRow(index, patch);
+}
+
 function addRow() {
-  emit('update:modelValue', [...rows.value, { name: `output_${rows.value.length + 1}`, type: 'string', description: '' }]);
+  emit('update:modelValue', [...rows.value, { name: `output_${rows.value.length + 1}`, type: 'string', description: '', children: [] }]);
 }
 
 function removeRow(index: number) {

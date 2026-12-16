@@ -113,8 +113,17 @@ function onSelectWorkflow(workflow: any) {
   if (props.node.config) props.node.config.description = workflow.slug || workflow.id;
   const raw = workflow.raw;
   const graph = raw?.editorGraph || raw?.graph;
-  const start = graph?.nodes?.find((node: any) => node.type === 'start');
-  const inputs = Array.isArray(start?.config?.inputs) ? start!.config.inputs : [];
+  const startNodes = Array.isArray(graph?.nodes) ? graph.nodes.filter((node: any) => node.type === 'start') : [];
+  const inputs: any[] = [];
+  const seenInputs = new Set<string>();
+  for (const start of startNodes) {
+    for (const item of Array.isArray(start?.config?.inputs) ? start.config.inputs : []) {
+      const name = String(item?.name || '');
+      if (!name || seenInputs.has(name)) continue;
+      seenInputs.add(name);
+      inputs.push(item);
+    }
+  }
   if (inputs.length) {
     cfg.arguments = inputs.map((item: any) => ({
       name: String(item?.name || ''),

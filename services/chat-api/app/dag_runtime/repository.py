@@ -16,6 +16,7 @@ DEFINITIONS_COLLECTION = "dag_workflow_definitions"
 VERSIONS_COLLECTION = "dag_workflow_versions"
 RUNS_COLLECTION = "dag_workflow_runs"
 NODE_RUNS_COLLECTION = "dag_workflow_node_runs"
+SHARES_COLLECTION = "dag_workflow_shares"
 
 DEFINITION_STATUSES = ("draft", "published", "disabled")
 TERMINAL_RUN_STATUSES = ("completed", "failed", "cancelled")
@@ -81,6 +82,24 @@ def version_view(doc: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def share_view(doc: dict[str, Any], *, include_snapshot: bool = False) -> dict[str, Any]:
+    view: dict[str, Any] = {
+        "shareId": doc.get("_id"),
+        "definitionId": doc.get("definition_id"),
+        "status": doc.get("status") or "active",
+        "createdBy": doc.get("created_by") or "",
+        "createdAt": _iso(doc.get("created_at")),
+        "expiresAt": _iso(doc.get("expires_at")),
+        "revokedAt": _iso(doc.get("revoked_at")),
+        "lastViewedAt": _iso(doc.get("last_viewed_at")),
+    }
+    snapshot = doc.get("snapshot") if isinstance(doc.get("snapshot"), dict) else {}
+    view["name"] = snapshot.get("name") or ""
+    if include_snapshot:
+        view["snapshot"] = snapshot
+    return view
+
+
 def run_view(doc: dict[str, Any]) -> dict[str, Any]:
     started = doc.get("started_at")
     ended = doc.get("ended_at")
@@ -142,6 +161,12 @@ class DagWorkflowRepository:
         )
         await self._db[NODE_RUNS_COLLECTION].create_index(
             [("run_id", 1), ("sequence", 1)], name="idx_dagflow_node_runs",
+        )
+        await self._db[SHARES_COLLECTION].create_index(
+            [("main_id", 1), ("token_hash", 1)], unique=True, name="uniq_dagflow_share_token",
+        )
+        await self._db[SHARES_COLLECTION].create_index(
+            [("main_id", 1), ("definition_id", 1), ("created_at", -1)], name="idx_dagflow_shares",
         )
 
     async def create_definition(
@@ -262,6 +287,68 @@ class DagWorkflowRepository:
         return await self._db[DEFINITIONS_COLLECTION].find(
             {"main_id": main_id, "status": "published"}
         ).to_list(length=500)
+
+    async def create_share(
+        self,
+        *,
+        main_id: str,
+        share_id: str,
+        definition_id: str,
+        token_hash: str,
+        snapshot: dict[str, Any],
+        created_by: str,
+        expires_at: datetime | None,
+    ) -> dict[str, Any]:
+        now = _now()
+        doc = {
+            "_id": share_id,
+            "main_id": main_id,
+            "definition_id": definition_id,
+            "token_hash": token_hash,
+            "snapshot": snapshot,
+            "status": "active",
+            "created_by": created_by,
+            "created_at": now,
+            "expires_at": expires_at,
+            "revoked_at": None,
+            "last_viewed_at": None,
+        }
+        await self._db[SHARES_COLLECTION].insert_one(doc)
+        return doc
+
+    async def get_share_by_token_hash(self, main_id: str, token_hash: str) -> dict[str, Any] | None:
+        return await self._db[SHARES_COLLECTION].find_one({
+            "main_id": main_id,
+            "token_hash": token_hash,
+        })
+
+    async def list_shares(self, definition_id: str, main_id: str) -> list[dict[str, Any]]:
+        return await self._db[SHARES_COLLECTION].find(
+            {"definition_id": definition_id, "main_id": main_id}
+        ).sort("created_at", -1).to_list(length=100)
+
+    async def revoke_share(
+        self, share_id: str, definition_id: str, main_id: str,
+    ) -> dict[str, Any] | None:
+        return await self._db[SHARES_COLLECTION].find_one_and_update(
+            {
+                "_id": share_id,
+                "definition_id": definition_id,
+                "main_id": main_id,
+                "status": "active",
+            },
+            {"$set": {
+                "status": "revoked",
+                "revoked_at": _now(),
+            }},
+            return_document=ReturnDocument.AFTER,
+        )
+
+    async def mark_share_viewed(self, share_id: str, main_id: str) -> None:
+        await self._db[SHARES_COLLECTION].update_one(
+            {"_id": share_id, "main_id": main_id},
+            {"$set": {"last_viewed_at": _now()}},
+        )
 
     async def create_run(
         self,

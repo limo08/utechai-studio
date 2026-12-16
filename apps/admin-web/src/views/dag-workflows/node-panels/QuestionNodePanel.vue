@@ -103,7 +103,7 @@
               :options="INPUT_TYPE_OPTIONS"
             :compact="false"
             :allow-file="false"
-              @update:value="(value: string) => updateOutput(index, { type: value })"
+              @update:value="(value: string) => updateOutputType(index, value)"
             />
             <span class="np-start-check"><n-checkbox size="small" :checked="!!row.required" @update:checked="(value: boolean) => updateOutput(index, { required: value })" /></span>
             <ExpandToggle
@@ -122,9 +122,9 @@
             />
           </div>
         </div>
-        <div v-if="Array.isArray(row.children) && row.children.length" class="np-question-children">
+        <div v-if="isObjectOutputType(row.type)" class="np-question-children">
           <div
-            v-for="(child, childIndex) in row.children"
+            v-for="(child, childIndex) in (row.children || [])"
             :key="childIndex"
             class="np-schema-item"
             :class="{ expanded: isExpanded(`child-${index}-${childIndex}`) }"
@@ -160,6 +160,9 @@
               />
             </div>
           </div>
+          <button class="np-question-add-child" type="button" @click="addChild(index)">
+            + {{ t('dagWorkflows.npAddSubItem') }}
+          </button>
         </div>
       </template>
     </FormSection>
@@ -177,7 +180,7 @@ import ModelSelect from './ModelSelect.vue';
 import TypeSelect from './TypeSelect.vue';
 import ValueExpressionInput from './ValueExpressionInput.vue';
 import VariableValueInput from './VariableValueInput.vue';
-import { INPUT_TYPE_OPTIONS } from './constants';
+import { INPUT_TYPE_OPTIONS, isObjectOutputType } from './constants';
 import { ensureString } from './helpers';
 import ExpandToggle from './ExpandToggle.vue';
 
@@ -244,6 +247,18 @@ function removeOption(index: number) {
 }
 function updateOutput(index: number, patch: Record<string, any>) {
   cfg.outputs[index] = { ...cfg.outputs[index], ...patch };
+}
+function updateOutputType(index: number, type: string) {
+  const row = cfg.outputs[index] || {};
+  const patch: Record<string, any> = { type };
+  if (isObjectOutputType(type) && !Array.isArray(row.children)) patch.children = [];
+  updateOutput(index, patch);
+}
+function addChild(index: number) {
+  const row = cfg.outputs[index];
+  if (!row) return;
+  if (!Array.isArray(row.children)) row.children = [];
+  row.children.push({ name: '', type: 'string', required: false, description: '' });
 }
 function removeOutput(index: number) {
   if (cfg.outputs.length <= 1) return;
@@ -312,5 +327,24 @@ function removeChild(index: number, childIndex: number) {
 .np-question-children .np-schema-item.expanded {
   margin-left: -6px;
   margin-right: -6px;
+}
+
+.np-question-add-child {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 28px;
+  margin-top: 6px;
+  border: 1px dashed #d9dde6;
+  border-radius: 6px;
+  background: transparent;
+  color: #4e40e5;
+  font-size: 11px;
+  cursor: pointer;
+}
+.np-question-add-child:hover {
+  border-color: #b9bdf5;
+  background: rgba(78, 64, 229, 0.06);
 }
 </style>

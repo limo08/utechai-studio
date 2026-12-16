@@ -104,6 +104,12 @@ export const appRoutes: RouteRecordRaw[] = [
         meta: { title: 'dagWorkflows.title', hideInMenu: true },
       },
       {
+        path: '/dag-workflows/shared/:token',
+        name: 'DagWorkflowShared',
+        component: () => import('@/views/dag-workflows/DagWorkflowSharedPage.vue'),
+        meta: { title: 'dagWorkflows.sharedWorkflow', hideInMenu: true },
+      },
+      {
         path: '/tools/new',
         name: 'ToolCreate',
         component: () => import('@/views/tools/ToolEditPage.vue'),

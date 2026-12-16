@@ -27,6 +27,10 @@ class DefinitionPayload(BaseModel):
     discardDraft: bool | None = None
 
 
+class SharePayload(BaseModel):
+    expiresInDays: int | None = 30
+
+
 class TestRunPayload(BaseModel):
     inputs: dict[str, Any] = {}
     modelInstanceId: str = ""
@@ -137,6 +141,42 @@ async def enable_definition(definition_id: str, admin=Depends(get_current_admin_
 @router.get("/definitions/{definition_id}/versions")
 async def list_versions(definition_id: str, admin=Depends(get_current_admin_user)):
     path = f"/definitions/{urllib.parse.quote(definition_id, safe='')}/versions"
+    return await asyncio.to_thread(_forward, "GET", path, str(admin["main_id"]))
+
+
+@router.post("/definitions/{definition_id}/shares")
+async def create_share(
+    definition_id: str,
+    payload: SharePayload | None = None,
+    admin=Depends(get_current_admin_user),
+):
+    path = f"/definitions/{urllib.parse.quote(definition_id, safe='')}/shares"
+    body = payload.model_dump(exclude_unset=True) if payload is not None else {}
+    return await asyncio.to_thread(
+        _forward, "POST", path, str(admin["main_id"]), body,
+    )
+
+
+@router.get("/definitions/{definition_id}/shares")
+async def list_shares(definition_id: str, admin=Depends(get_current_admin_user)):
+    path = f"/definitions/{urllib.parse.quote(definition_id, safe='')}/shares"
+    return await asyncio.to_thread(_forward, "GET", path, str(admin["main_id"]))
+
+
+@router.delete("/definitions/{definition_id}/shares/{share_id}")
+async def revoke_share(
+    definition_id: str, share_id: str, admin=Depends(get_current_admin_user),
+):
+    path = (
+        f"/definitions/{urllib.parse.quote(definition_id, safe='')}"
+        f"/shares/{urllib.parse.quote(share_id, safe='')}"
+    )
+    return await asyncio.to_thread(_forward, "DELETE", path, str(admin["main_id"]))
+
+
+@router.get("/shares/{token}")
+async def get_shared_workflow(token: str, admin=Depends(get_current_admin_user)):
+    path = f"/shares/{urllib.parse.quote(token, safe='')}"
     return await asyncio.to_thread(_forward, "GET", path, str(admin["main_id"]))
 
 

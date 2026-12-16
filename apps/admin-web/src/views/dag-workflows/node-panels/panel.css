@@ -1680,3 +1680,37 @@
 .n-dropdown-menu .n-dropdown-option-body__prefix {
   color: #4e40e5;
 }
+
+/* Dark palette for the Coze-aligned node editor surface. The light --coz-*
+   custom properties are not covered by the automatic dark color transform,
+   so declare the dark equivalents explicitly here. */
+html.dark .np-stack {
+  --coz-fg-primary: #e7edf7;
+  --coz-fg-secondary: #aebdd1;
+  --coz-fg-dim: #7f90a8;
+  --coz-bg-plus: #192333;
+  --coz-bg-max: #1e2b3d;
+  --coz-stroke-plus: #354359;
+  --coz-stroke-primary: #2a3a52;
+  --coz-mg-primary: rgba(255, 255, 255, 0.05);
+  --coz-mg-secondary: rgba(255, 255, 255, 0.08);
+  --coz-brand-5: #6f77ff;
+  --coz-fg-hglt: #9ab9ff;
+  --coz-stroke-hglt: #6f77ff;
+  --coz-mg-hglt: rgba(111, 119, 255, 0.18);
+  --coz-fg-hglt-red: #ff9ba8;
+  background: #192333;
+  color: #e7edf7;
+}
+
+html.dark .np-stack .n-input,
+html.dark .np-stack .n-input-number {
+  --n-color: #1e2b3d;
+  --n-color-focus: #1e2b3d;
+  --n-text-color: #e7edf7;
+  --n-placeholder-color: #7f90a8;
+  --n-border: 1px solid #354359;
+  --n-border-hover: 1px solid #526da0;
+  --n-border-focus: 1px solid #6f77ff;
+  --n-box-shadow-focus: 0 0 0 2px rgba(111, 119, 255, 0.2);
+}

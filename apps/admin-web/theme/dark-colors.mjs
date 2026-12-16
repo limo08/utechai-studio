@@ -32,21 +32,46 @@ function darkHex(hex, role) {
   return light < 0.31 ? '#e7edf7' : '#aebdd1';
 }
 
+function darkRgb(match, red, green, blue, alpha, role) {
+  const channels = [red, green, blue].map(Number);
+  const brightness = (channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722) / 255;
+  const opacity = alpha === undefined ? 1 : Number(alpha);
+  if (role === 'background') {
+    // Keep translucent light highlights, such as the setup hero.
+    if (opacity < 0.5) {
+      if (Math.min(...channels) >= 230) return match;
+      if (Math.max(...channels) < 120) {
+        // Subtle dark overlays (hover/selected washes) become light washes.
+        return `rgba(255, 255, 255, ${Math.min(1, Number((opacity * 1.5).toFixed(3)))})`;
+      }
+      return match;
+    }
+    if (Math.min(...channels) < 230) return match;
+    return alpha === undefined ? '#192333' : `rgba(25, 35, 51, ${alpha})`;
+  }
+  if (role === 'border') {
+    if (brightness > 0.58) return match;
+    return opacity >= 0.25 ? '#526da0' : '#354359';
+  }
+  // color
+  if (brightness > 0.6) return match;
+  if (opacity <= 0.4) return '#7f90a8';
+  if (opacity < 0.7) return '#aebdd1';
+  return '#e7edf7';
+}
+
 export function darkColorValue(property, value) {
   const name = property.toLowerCase();
   const role = name.startsWith('background') || /^--n-color(?:-|$)/.test(name) ? 'background'
-    : name.startsWith('border') || name === 'outline' || /^--n-border(?:-|$)/.test(name) ? 'border'
+    : name.startsWith('border') || name.startsWith('outline') || /^--n-border(?:-|$)/.test(name) ? 'border'
       : name === 'color' || name.endsWith('-color') || /^--n-text-color(?:-|$)/.test(name) ? 'color' : null;
   if (!role) return value;
   let changed = value.replace(HEX, (hex) => darkHex(hex, role));
+  changed = changed.replace(RGB, (match, red, green, blue, alpha) => (
+    darkRgb(match, red, green, blue, alpha, role)
+  ));
   if (role === 'background') {
     changed = changed.replace(/\bwhite\b/gi, '#192333');
-    changed = changed.replace(RGB, (match, red, green, blue, alpha) => {
-      const channels = [red, green, blue].map(Number);
-      // Keep translucent highlights over colored surfaces, such as the setup hero.
-      if (Math.min(...channels) < 230 || (alpha !== undefined && Number(alpha) < 0.5)) return match;
-      return alpha === undefined ? '#192333' : `rgba(25, 35, 51, ${alpha})`;
-    });
   }
   if (role === 'color') changed = changed.replace(/\bblack\b/gi, '#e7edf7');
   return changed;

@@ -56,6 +56,12 @@ class TestRunRequest(BaseModel):
     model_instance_id: str = Field(default="", alias="modelInstanceId")
 
 
+class ShareCreateRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    expires_in_days: int | None = Field(default=30, ge=1, le=365, alias="expiresInDays")
+
+
 class OptimizePromptRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
@@ -264,6 +270,48 @@ async def test_run(
         model_instance_id=payload.model_instance_id,
         user_id="admin",
     ))
+
+
+@router.post("/definitions/{definition_id}/shares")
+async def create_share(
+    definition_id: str,
+    payload: ShareCreateRequest,
+    principal: ApiPrincipal = Depends(require_api_principal),
+):
+    _require_admin(principal)
+    return await _execute(_service().create_share(
+        definition_id,
+        principal.main_id,
+        created_by="admin",
+        expires_in_days=payload.expires_in_days,
+    ))
+
+
+@router.get("/definitions/{definition_id}/shares")
+async def list_shares(
+    definition_id: str,
+    principal: ApiPrincipal = Depends(require_api_principal),
+):
+    _require_admin(principal)
+    return await _execute(_service().list_shares(definition_id, principal.main_id))
+
+
+@router.delete("/definitions/{definition_id}/shares/{share_id}")
+async def revoke_share(
+    definition_id: str,
+    share_id: str,
+    principal: ApiPrincipal = Depends(require_api_principal),
+):
+    _require_admin(principal)
+    return await _execute(_service().revoke_share(definition_id, share_id, principal.main_id))
+
+
+@router.get("/shares/{token}")
+async def get_shared_workflow(
+    token: str,
+    principal: ApiPrincipal = Depends(require_api_principal),
+):
+    return await _execute(_service().get_shared_workflow(token, principal.main_id))
 
 
 @router.get("/runs")

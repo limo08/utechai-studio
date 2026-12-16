@@ -89,6 +89,17 @@ export function parseTypeValue(type?: string): ParsedTypeValue {
   return { base: raw, raw };
 }
 
+/** True for object schemas that need nested child-field configuration.
+ *  Covers both Array<Object> (array<object>) and plain Object outputs. */
+export function isObjectOutputType(type?: string): boolean {
+  const parsed = parseTypeValue(type);
+  if (parsed.base === 'object') return true;
+  if (parsed.base === 'array') {
+    return !parsed.element || parsed.element === 'object';
+  }
+  return false;
+}
+
 export function normalizeTypeValue(type?: string): { value: string; label?: string } {
   const parsed = parseTypeValue(type);
   if (parsed.base === 'array') {
@@ -214,9 +225,18 @@ export function collectVariables(graph: DagGraph, excludeId: string): VariableOp
       }
       continue;
     }
+    if (node.type === 'input') {
+      for (const item of config.inputs || []) {
+        if (item?.name) pushVariable(out, group, item.name, `${node.id}.${item.name}`);
+      }
+      continue;
+    }
     if (node.type === 'end' || node.type === 'output') continue;
     if (node.type === 'variable') {
       if (config.name) pushVariable(out, 'vars', String(config.name), `vars.${config.name}`);
+      for (const group of Array.isArray(config.groups) ? config.groups : []) {
+        if (group?.name) pushVariable(out, group, String(group.name), `vars.${group.name}`);
+      }
       continue;
     }
     if (node.type === 'condition') {
@@ -232,6 +252,17 @@ export function collectVariables(graph: DagGraph, excludeId: string): VariableOp
     if (node.type === 'question') {
       pushVariable(out, group, 'answer', `${node.id}.answer`);
       continue;
+    }
+    if (node.type === 'break' || node.type === 'continue') continue;
+    if (node.type === 'loop' || node.type === 'batch') {
+      pushVariable(out, group, 'item', `${node.id}.item`);
+      pushVariable(out, group, 'index', `${node.id}.index`);
+      for (const row of Array.isArray(config.inputParameters) ? config.inputParameters : []) {
+        if (row?.name) pushVariable(out, group, String(row.name), `${node.id}.${row.name}`);
+      }
+      for (const row of Array.isArray(config.variableParameters) ? config.variableParameters : []) {
+        if (row?.name) pushVariable(out, 'vars', String(row.name), `vars.${row.name}`);
+      }
     }
     const outputs = Array.isArray(config.outputs) ? config.outputs : [];
     if (outputs.length) {

@@ -99,3 +99,46 @@ def test_version_is_stable_and_slug_is_safe():
     assert graph_version(graph, name="A", description="B") != graph_version(graph, name="A", description="C")
     assert slugify("Customer Triage", "abcdef123") == "customer_triage_abcdef"
     assert slugify("客户分流", "abcdef123").startswith("flow_")
+
+
+def test_loop_control_nodes_and_parent_id_are_preserved():
+    graph = normalize_graph({
+        "nodes": [
+            {"id": "start", "type": "start", "config": {"inputs": []}},
+            {"id": "loop_1", "type": "loop", "config": {}},
+            {"id": "cond", "type": "condition", "config": {
+                "parentId": "loop_1", "left": "{{item}}", "operator": "equals", "right": "1",
+            }},
+            {"id": "brk", "type": "break", "config": {"parentId": "loop_1"}},
+            {"id": "cont", "type": "continue", "config": {"parentId": "loop_1"}},
+            {"id": "end", "type": "end", "config": {"outputs": []}},
+        ],
+        "edges": [
+            {"source": "start", "target": "loop_1"},
+            {"source": "loop_1", "target": "cond"},
+            {"source": "cond", "target": "brk", "sourcePort": "true"},
+            {"source": "cond", "target": "cont", "sourcePort": "false"},
+            {"source": "loop_1", "target": "end"},
+        ],
+    })
+    by_id = {node["id"]: node for node in graph["nodes"]}
+    assert by_id["cond"]["config"]["parentId"] == "loop_1"
+    assert by_id["brk"]["type"] == "break"
+    assert by_id["cont"]["type"] == "continue"
+
+
+def test_rejects_outgoing_edges_from_break_node():
+    with pytest.raises(DagGraphError, match="outgoing"):
+        normalize_graph({
+            "nodes": [
+                {"id": "start", "type": "start", "config": {}},
+                {"id": "loop_1", "type": "loop", "config": {}},
+                {"id": "brk", "type": "break", "config": {"parentId": "loop_1"}},
+                {"id": "end", "type": "end", "config": {}},
+            ],
+            "edges": [
+                {"source": "start", "target": "loop_1"},
+                {"source": "loop_1", "target": "brk"},
+                {"source": "brk", "target": "end"},
+            ],
+        })

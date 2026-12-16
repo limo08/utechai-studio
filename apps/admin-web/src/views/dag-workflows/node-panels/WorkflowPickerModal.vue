@@ -99,10 +99,14 @@ watch(() => props.show, async (show) => {
     const workflows = await listDagWorkflows();
     const mapped = workflows.map((workflow, index) => {
       const graph = workflow.editorGraph || workflow.graph;
-      const start = graph?.nodes?.find((node) => node.type === 'start');
-      const tags = Array.isArray(start?.config?.inputs)
-        ? start!.config.inputs.map((item: any) => String(item?.name || '')).filter(Boolean)
-        : [];
+      const startNodes = Array.isArray(graph?.nodes) ? graph.nodes.filter((node: any) => node.type === 'start') : [];
+      const tags = [...new Set(
+        startNodes.flatMap((start: any) => (
+          Array.isArray(start?.config?.inputs)
+            ? start.config.inputs.map((item: any) => String(item?.name || '')).filter(Boolean)
+            : []
+        )),
+      )];
       return {
         id: workflow.id,
         slug: workflow.slug,

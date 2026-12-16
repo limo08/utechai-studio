@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import re
+import secrets
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import uuid4
 
@@ -28,6 +31,7 @@ from .repository import (
     definition_view,
     node_run_view,
     run_view,
+    share_view,
     version_view,
 )
 
@@ -132,6 +136,111 @@ class DagWorkflowService:
         await self.get_definition(definition_id, main_id)
         rows = await self._repository.list_versions(definition_id, main_id)
         return [version_view(row) for row in rows]
+
+    @staticmethod
+    def _share_token_hash(token: str) -> str:
+        return hashlib.sha256(str(token or "").encode("utf-8")).hexdigest()
+
+    async def create_share(
+        self,
+        definition_id: str,
+        main_id: str,
+        *,
+        created_by: str = "admin",
+        expires_in_days: int | None = 30,
+    ) -> dict[str, Any]:
+        row = await self._repository.get_definition(definition_id, main_id)
+        if row is None:
+            raise DagWorkflowNotFoundError("workflow not found")
+        view = definition_view(row)
+        graph = self._normalize(view.get("editorGraph") or row.get("graph") or _default_graph())
+        snapshot = {
+            "name": view["name"],
+            "description": view["description"],
+            "whenToUse": view["whenToUse"],
+            "status": view["status"],
+            "version": view["version"],
+            "graph": graph,
+            "inputSchema": input_schema(graph),
+            "outputSchema": output_schema(graph),
+            "timeoutMs": view["timeoutMs"],
+            "publishedAt": view["publishedAt"],
+            "updatedAt": view["updatedAt"],
+        }
+        try:
+            days = 30 if expires_in_days is None else int(expires_in_days)
+        except (TypeError, ValueError):
+            days = 30
+        days = max(1, min(365, days))
+        now = datetime.now(timezone.utc)
+        expires_at = now + timedelta(days=days)
+        token = secrets.token_urlsafe(32)
+        share_id = uuid4().hex
+        doc = await self._repository.create_share(
+            main_id=main_id,
+            share_id=share_id,
+            definition_id=definition_id,
+            token_hash=self._share_token_hash(token),
+            snapshot=snapshot,
+            created_by=created_by,
+            expires_at=expires_at,
+        )
+        return {
+            **share_view(doc),
+            "token": token,
+        }
+
+    async def list_shares(self, definition_id: str, main_id: str) -> list[dict[str, Any]]:
+        row = await self._repository.get_definition(definition_id, main_id)
+        if row is None:
+            raise DagWorkflowNotFoundError("workflow not found")
+        rows = await self._repository.list_shares(definition_id, main_id)
+        return [share_view(item) for item in rows]
+
+    async def get_shared_workflow(self, token: str, main_id: str) -> dict[str, Any]:
+        clean = str(token or "").strip()
+        if not clean:
+            raise DagWorkflowNotFoundError("share link is unavailable")
+        row = await self._repository.get_share_by_token_hash(
+            main_id, self._share_token_hash(clean),
+        )
+        if row is None or row.get("status") != "active":
+            raise DagWorkflowNotFoundError("share link is unavailable")
+        expires_at = row.get("expires_at")
+        if isinstance(expires_at, datetime):
+            now = datetime.now(timezone.utc)
+            if expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=timezone.utc)
+            if now >= expires_at:
+                raise DagWorkflowNotFoundError("share link has expired")
+        await self._repository.mark_share_viewed(str(row.get("_id") or ""), main_id)
+        snapshot = dict(row.get("snapshot") or {})
+        return {
+            "shareId": row.get("_id"),
+            "definitionId": row.get("definition_id"),
+            "name": snapshot.get("name") or "",
+            "description": snapshot.get("description") or "",
+            "whenToUse": snapshot.get("whenToUse") or "",
+            "status": snapshot.get("status") or "draft",
+            "version": int(snapshot.get("version") or 0),
+            "graph": snapshot.get("graph") or _default_graph(),
+            "inputSchema": snapshot.get("inputSchema") or {},
+            "outputSchema": snapshot.get("outputSchema") or {},
+            "timeoutMs": int(snapshot.get("timeoutMs") or 300_000),
+            "publishedAt": snapshot.get("publishedAt"),
+            "updatedAt": snapshot.get("updatedAt"),
+            "createdBy": row.get("created_by") or "",
+            "createdAt": share_view(row).get("createdAt"),
+            "expiresAt": share_view(row).get("expiresAt"),
+        }
+
+    async def revoke_share(
+        self, definition_id: str, share_id: str, main_id: str,
+    ) -> dict[str, Any]:
+        row = await self._repository.revoke_share(share_id, definition_id, main_id)
+        if row is None:
+            raise DagWorkflowNotFoundError("share link not found")
+        return {"shareId": share_id, "revoked": True}
 
     async def create_definition(
         self,

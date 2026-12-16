@@ -14,18 +14,19 @@ from collections import defaultdict, deque
 from typing import Any
 
 NODE_TYPES = frozenset({
-    "start", "end", "llm", "tool", "condition", "variable", "parallel",
-    # Coze-aligned catalogue. These execute as pass-through placeholders until
-    # business-specific behaviour is implemented.
-    "knowledge", "subworkflow", "code", "intent", "loop", "batch",
+    "start", "input", "end", "llm", "tool", "condition", "variable", "parallel",
+    # Coze-aligned business-logic and tool catalogue.
+    "knowledge", "subworkflow", "code", "intent", "loop", "batch", "break", "continue",
     "setvariable", "text", "json", "http", "database", "output", "question",
 })
-# Placeholder node types: accepted by the graph contract and rendered with a
-# minimal, deterministic behaviour so drafts can be saved and tested.
+# Pass-through node types: accepted by the graph contract and rendered with a
+# minimal, deterministic behaviour when no dedicated executor branch applies.
 PASSTHROUGH_NODE_TYPES = frozenset({
-    "knowledge", "subworkflow", "code", "intent", "loop", "batch",
+    "input", "knowledge", "subworkflow", "code", "intent", "loop", "batch", "break", "continue",
     "setvariable", "text", "json", "http", "database", "output", "question",
 })
+# Nodes that terminate a control-flow branch and cannot have outgoing edges.
+TERMINAL_NODE_TYPES = frozenset({"end", "break", "continue"})
 INPUT_TYPES = frozenset({"string", "number", "integer", "boolean", "time", "file", "object", "array"})
 CONDITION_OPERATORS = frozenset({
     "equals", "not_equals", "contains", "not_contains",
@@ -268,6 +269,56 @@ def normalize_graph(raw: Any) -> dict[str, Any]:
         })
 
     node_by_id = {node["id"]: node for node in nodes}
+    for node in nodes:
+        parent_id = str(node["config"].get("parentId") or "")
+        if not parent_id:
+            continue
+        parent = node_by_id.get(parent_id)
+        if parent is None or parent["type"] not in {"loop", "batch"}:
+            raise DagGraphError(f"node {node['id']} has an invalid loop/batch parentId: {parent_id}")
+        if parent_id == node["id"]:
+            raise DagGraphError(f"node {node['id']} cannot be its own parent")
+    for node in nodes:
+        if node["type"] in {"break", "continue"} and not node["config"].get("parentId"):
+            raise DagGraphError(f"{node['type']} node must be inside a loop or batch body")
+    for node in nodes:
+        if node["type"] not in {"loop", "batch"}:
+            continue
+        raw_links = node["config"].get("bodyEndLinks")
+        if not isinstance(raw_links, list):
+            continue
+        cleaned_links: list[dict[str, Any]] = []
+        seen_links: set[tuple[str, str]] = set()
+        for item in raw_links[:100]:
+            if not isinstance(item, dict):
+                continue
+            source = _text(item.get("source"), limit=80)
+            if not source or source not in node_by_id or source == node["id"]:
+                continue
+            # Only nodes nested inside this container can terminate at its end point.
+            cursor = node_by_id.get(source)
+            inside = False
+            visited: set[str] = set()
+            while cursor is not None and cursor["id"] not in visited:
+                visited.add(cursor["id"])
+                parent_id = str(cursor["config"].get("parentId") or "")
+                if parent_id == node["id"]:
+                    inside = True
+                    break
+                cursor = node_by_id.get(parent_id) if parent_id else None
+            if not inside:
+                continue
+            source_port = _text(item.get("sourcePort"), limit=16) or "default"
+            if node_by_id[source]["type"] == "condition":
+                source_port = source_port if source_port in {"true", "false"} else "true"
+            else:
+                source_port = "default"
+            key = (source, source_port)
+            if key in seen_links:
+                continue
+            seen_links.add(key)
+            cleaned_links.append({"source": source, "sourcePort": source_port})
+        node["config"]["bodyEndLinks"] = cleaned_links
     starts = [node for node in nodes if node["type"] == "start"]
     ends = [node for node in nodes if node["type"] == "end"]
     if len(starts) != 1:
@@ -286,8 +337,8 @@ def normalize_graph(raw: Any) -> dict[str, Any]:
             raise DagGraphError(f"edge references an unknown node: {source} -> {target}")
         source_port = _text(item.get("sourcePort"), limit=32) or "default"
         source_node = node_by_id[source]
-        if source_node["type"] == "end":
-            raise DagGraphError("an end node cannot have outgoing edges")
+        if source_node["type"] in TERMINAL_NODE_TYPES:
+            raise DagGraphError("an end/break/continue node cannot have outgoing edges")
         if source_node["type"] == "condition" and source_port not in {"true", "false"}:
             raise DagGraphError("condition edges must use the true or false port")
         if source_node["type"] != "condition" and source_port not in {"default"}:
@@ -307,6 +358,12 @@ def normalize_node_config(node_type: str, config: dict[str, Any]) -> dict[str, A
     normalized = _normalize_node_config(node_type, config)
     if isinstance(config, dict) and "description" in config:
         normalized["description"] = _text(config.get("description"), limit=500)
+    if isinstance(config, dict) and config.get("parentId") is not None:
+        # Keep loop/batch body membership for every node type, including the
+        # ones with a dedicated config normalizer (condition, llm, tool...).
+        parent_id = _text(config.get("parentId"), limit=80)
+        if parent_id:
+            normalized["parentId"] = parent_id
     return normalized
 
 
@@ -353,6 +410,53 @@ def _normalize_node_config(node_type: str, config: dict[str, Any]) -> dict[str, 
         return {
             "outputs": outputs,
             "terminatePlan": _text(config.get("terminatePlan"), limit=32) or "returnVariables",
+            "content": _text(config.get("content"), limit=20000),
+            "streamingOutput": bool(config.get("streamingOutput")),
+            "settingOnError": _limited_json(config.get("settingOnError") or {}),
+        }
+    if node_type == "input":
+        inputs = []
+        seen: set[str] = set()
+        for item in list(config.get("inputs") or [])[:40]:
+            if not isinstance(item, dict):
+                continue
+            name = _safe_identifier(item.get("name"), field="input.name")
+            if name in seen:
+                raise DagGraphError(f"duplicate input parameter: {name}")
+            seen.add(name)
+            value_type = normalize_input_type(item.get("type"))
+            inputs.append({
+                "name": name,
+                "type": value_type,
+                "required": bool(item.get("required")),
+                "description": _text(item.get("description"), limit=500),
+                "default": item.get("default"),
+                "value": _limited_json(item.get("value")) if "value" in item else item.get("default"),
+            })
+        return {
+            "inputs": inputs,
+            "settingOnError": _limited_json(config.get("settingOnError") or {}),
+        }
+    if node_type == "output":
+        outputs = []
+        for item in list(config.get("outputs") or [])[:40]:
+            if not isinstance(item, dict):
+                continue
+            name = _text(item.get("name"), limit=120)
+            if not name:
+                continue
+            output_row: dict[str, Any] = {
+                "name": name,
+                "description": _text(item.get("description"), limit=500),
+                "value": _text(item.get("value"), limit=20000),
+            }
+            if item.get("type"):
+                output_row["type"] = normalize_param_type(item.get("type"), allow_file=False)
+            if isinstance(item.get("children"), list):
+                output_row["children"] = _normalize_param_rows(item["children"], allow_file=False)
+            outputs.append(output_row)
+        return {
+            "outputs": outputs,
             "content": _text(config.get("content"), limit=20000),
             "streamingOutput": bool(config.get("streamingOutput")),
             "settingOnError": _limited_json(config.get("settingOnError") or {}),
@@ -491,36 +595,67 @@ def _assert_acyclic(nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) ->
         raise DagGraphError("workflow graph must not contain cycles")
 
 
-def _assert_reachable(node_by_id: dict[str, dict[str, Any]], start_id: str, edges: list[dict[str, Any]]) -> None:
+def _assert_reachable(
+    node_by_id: dict[str, dict[str, Any]],
+    start_ids: list[str] | str,
+    edges: list[dict[str, Any]],
+) -> None:
     outgoing: dict[str, list[str]] = defaultdict(list)
     for edge in edges:
         outgoing[edge["source"]].append(edge["target"])
-    seen = {start_id}
-    queue = deque([start_id])
-    while queue:
-        node_id = queue.popleft()
-        for target in outgoing.get(node_id, []):
-            if target not in seen:
-                seen.add(target)
-                queue.append(target)
+    starts = [start_ids] if isinstance(start_ids, str) else list(start_ids)
+    seen = set(starts)
+    queue = deque(starts)
+
+    def drain() -> None:
+        while queue:
+            node_id = queue.popleft()
+            for target in outgoing.get(node_id, []):
+                if target not in seen:
+                    seen.add(target)
+                    queue.append(target)
+
+    drain()
+    # Nodes dragged into a reachable loop/batch body are part of that container
+    # even before the user draws an explicit start wire inside the frame.
+    changed = True
+    while changed:
+        changed = False
+        for node_id, node in node_by_id.items():
+            if node_id in seen:
+                continue
+            parent_id = str((node.get("config") or {}).get("parentId") or "")
+            if parent_id and parent_id in seen:
+                seen.add(node_id)
+                queue.append(node_id)
+                changed = True
+        if changed:
+            drain()
     unreachable = sorted(set(node_by_id) - seen)
     if unreachable:
         raise DagGraphError(f"unreachable nodes: {', '.join(unreachable)}")
 
 
 def input_schema(graph: dict[str, Any]) -> dict[str, Any]:
-    start = next(node for node in graph["nodes"] if node["type"] == "start")
     properties: dict[str, Any] = {}
     required: list[str] = []
-    for item in start["config"].get("inputs") or []:
-        prop: dict[str, Any] = dict(input_type_schema(item["type"]))
-        if item.get("description"):
-            prop["description"] = item["description"]
-        if item.get("default") is not None:
-            prop["default"] = item["default"]
-        properties[item["name"]] = prop
-        if item.get("required"):
-            required.append(item["name"])
+    seen: set[str] = set()
+    for node in graph["nodes"]:
+        if node["type"] != "start":
+            continue
+        for item in node["config"].get("inputs") or []:
+            name = item["name"]
+            if name in seen:
+                continue
+            seen.add(name)
+            prop: dict[str, Any] = dict(input_type_schema(item["type"]))
+            if item.get("description"):
+                prop["description"] = item["description"]
+            if item.get("default") is not None:
+                prop["default"] = item["default"]
+            properties[name] = prop
+            if item.get("required"):
+                required.append(name)
     schema: dict[str, Any] = {
         "type": "object",
         "properties": properties,
