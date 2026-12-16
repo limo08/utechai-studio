@@ -37,24 +37,33 @@ and asset names in English, consistent with the user-web code rules.
 
 ## Content structure
 
-The page leads with enterprise adoption blockers — permission control, data
-isolation and responsiveness — instead of a generic capability list. Keep the
-anchors stable when editing navigation or the footer:
+The page leads with the six industry blockers that keep enterprise Agent pilots
+from reaching production, then explains the systemic root cause and the
+"Agent on Rails" path, before mapping those directions to UTECH capabilities.
+Keep the anchors stable when editing navigation or the footer:
 
 | Anchor | What it explains |
 | --- | --- |
-| `#challenges` | The four blockers: knowledge overreach, coarse permissions, shared data, slow response |
-| `#permissions` | The permission matrix, department/directory ACL, deny-over-allow, field masking, audit |
-| `#isolation` | Tenant/session/file/sandbox isolation and streaming/scheduling behavior |
-| `#features` | The enterprise control plane plus the DSH product base |
-| `#roles` | Employee and administrator entry points |
+| `#pain` | Six adoption blockers — reliability, integration, cost/ROI, security/compliance, organization/talent, scenario/value — each with a market data point, plus the systemic diagnosis (ownership, governance, cost visibility) |
+| `#breakthrough` | Four converging directions: Agent on Rails, gradual governance, AI + engineering + human triad, data governance and value measurement first |
+| `#capabilities` | The four capability layers: know, act, deliver, scale |
+| `#dag` | Visual DAG, node library, publish/version, run observability, lifecycle |
+| `#knowledge` | RAG parsing, citations, directory ACL, masking and edition boundaries |
+| `#integration` | Model-facing tools, system/capability/delivery connections |
+| `#governance` | Organization, permissions, data isolation, approvals, audit, quota, access matrix |
 | `#architecture` | DSH vs UTECH responsibility split |
+| `#scenarios` | Typical high-frequency workflow scenarios |
+
+The pain-point data points come from the public industry research summary in the
+brief (EY, KPMG, IDC, Deloitte, Tencent Cloud, Jiemian). Keep the source
+footnote in `#pain` when updating the numbers; do not present statistics without
+attribution.
 
 When describing access control, distinguish what ships in this repository from
 what the enterprise extension package provides. The matrix footer and the
 README's community/enterprise comparison are the source of truth:
 
-- Community edition: tenant isolation (`main_id`), position-role capability
+- Community edition: instance data isolation (`main_id`), position-role capability
   gating, session ownership/sharing, personal file spaces and sandbox isolation.
 - Enterprise extension: department/role/user knowledge ACL, field-level
   masking, SSO, access approvals and policy export.

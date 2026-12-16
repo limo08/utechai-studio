@@ -1223,6 +1223,8 @@ section[id] {
 
 .pain-card {
   position: relative;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   padding: 1.45rem;
   border: 1px solid var(--line);
@@ -1283,9 +1285,39 @@ section[id] {
 
 .pain-card > p {
   position: relative;
+  margin-bottom: 1rem;
   color: var(--muted);
   font-size: 0.83rem;
   line-height: 1.75;
+}
+
+.pain-stat {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 0.65rem;
+  margin: 0.7rem 0 0.85rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--pain-accent, var(--cyan));
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.pain-stat b {
+  flex: none;
+  font-size: 1.12rem;
+  font-weight: 820;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--pain-accent, var(--cyan));
+}
+
+.pain-stat span {
+  font-size: 0.68rem;
+  line-height: 1.55;
+  color: var(--muted);
 }
 
 .pain-answer {
@@ -1293,7 +1325,7 @@ section[id] {
   display: flex;
   align-items: flex-start;
   gap: 0.55rem;
-  margin-top: 1rem;
+  margin-top: auto;
   padding-top: 0.9rem;
   border-top: 1px solid var(--line);
   font-size: 0.76rem;
@@ -1308,6 +1340,221 @@ section[id] {
   font-family: var(--mono);
   font-size: 0.6rem;
   letter-spacing: 0.08em;
+}
+
+.pain-source {
+  margin-top: 0.9rem;
+  font-size: 0.68rem;
+  line-height: 1.7;
+  color: rgba(139, 155, 180, 0.78);
+}
+
+/* ---------- Diagnosis ---------- */
+
+.diagnosis {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 1.6rem;
+  margin-top: 1.4rem;
+  padding: 1.8rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(420px 220px at 100% 0%, rgba(139, 108, 255, 0.12), transparent 70%),
+    linear-gradient(150deg, rgba(15, 23, 42, 0.78), rgba(7, 11, 22, 0.68));
+}
+
+.diagnosis-main .eyebrow {
+  margin-bottom: 0.45rem;
+}
+
+.diagnosis-main h3 {
+  margin: 0 0 0.85rem;
+  font-size: clamp(1.35rem, 2.2vw, 1.9rem);
+  font-weight: 780;
+  line-height: 1.25;
+  letter-spacing: -0.03em;
+}
+
+.diagnosis-main p {
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.85;
+}
+
+.diagnosis-main .diagnosis-note {
+  margin-top: 0.7rem;
+  color: var(--text-soft);
+}
+
+.diagnosis-list {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.6rem;
+}
+
+.diagnosis-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.8rem;
+  padding: 0.85rem 0.95rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.diagnosis-index {
+  flex: none;
+  padding-top: 0.18rem;
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.12em;
+  color: var(--violet);
+}
+
+.diagnosis-list b {
+  display: block;
+  margin-bottom: 0.15rem;
+  font-size: 0.9rem;
+  font-weight: 720;
+}
+
+.diagnosis-list small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.6;
+}
+
+/* ---------- Breakthrough ---------- */
+
+.section-breakthrough {
+  background:
+    radial-gradient(760px 380px at 18% 0%, rgba(62, 230, 255, 0.07), transparent 62%),
+    radial-gradient(760px 380px at 84% 100%, rgba(139, 108, 255, 0.08), transparent 62%);
+  border-block: 1px solid var(--line);
+}
+
+.breakthrough-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1rem;
+}
+
+.breakthrough-card {
+  position: relative;
+  padding: 1.55rem 1.6rem 1.45rem 1.9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(160deg, rgba(15, 23, 42, 0.74), rgba(7, 11, 22, 0.66));
+  transition: transform 0.25s ease, border-color 0.25s ease;
+}
+
+.breakthrough-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 1.4rem;
+  bottom: 1.4rem;
+  width: 2px;
+  background: linear-gradient(to bottom, transparent, var(--bt-accent, var(--cyan)), transparent);
+  opacity: 0.9;
+}
+
+.breakthrough-card::after {
+  content: "";
+  position: absolute;
+  left: -3.5px;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--bt-accent, var(--cyan));
+  box-shadow: 0 0 0 4px rgba(4, 6, 13, 0.9), 0 0 14px var(--bt-accent, var(--cyan));
+  transform: translateY(-50%);
+}
+
+.breakthrough-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--line-strong);
+}
+
+.bt-index {
+  display: block;
+  font-family: var(--mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.14em;
+  color: var(--bt-accent, var(--cyan));
+}
+
+.bt-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  margin: 0.9rem 0 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--bt-accent, var(--cyan));
+  font-size: 20px;
+}
+
+.breakthrough-card h3 {
+  margin-bottom: 0.5rem;
+  font-size: 1.14rem;
+  font-weight: 740;
+  letter-spacing: -0.015em;
+}
+
+.breakthrough-card p {
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.8;
+}
+
+.bt-map {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem 0.6rem;
+  margin-top: 1.05rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.75rem;
+  color: var(--text-soft);
+}
+
+.bt-map b {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.08em;
+  color: var(--bt-accent, var(--cyan));
+}
+
+@media (max-width: 980px) {
+  .diagnosis {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .breakthrough-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .diagnosis {
+    padding: 1.25rem;
+  }
+
+  .pain-stat {
+    flex-direction: column;
+    gap: 0.2rem;
+  }
 }
 
 /* ---------- Capability layers ---------- */

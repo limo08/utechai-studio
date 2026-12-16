@@ -90,6 +90,7 @@
 
         <nav class="nav-links" id="nav-links" aria-label="主导航">
           <a href="#pain">落地痛点</a>
+          <a href="#breakthrough">破局路径</a>
           <a href="#dag">DAG 编排</a>
           <a href="#knowledge">知识与权限</a>
           <a href="#governance">规模化治理</a>
@@ -134,10 +135,6 @@
               </a>
             </div>
 
-            <p class="hero-hint">
-              管理员首次部署请先完成 <a href="/admin/setup">初始化设置</a>，再进入 <a href="/admin">管理后台</a>。
-            </p>
-
             <div class="demo-accounts" aria-label="演示账号">
               <span class="demo-accounts-title">
                 <svg class="ic" aria-hidden="true"><use href="#i-key" /></svg>
@@ -171,6 +168,7 @@
               <li>可视化 DAG</li>
               <li>不可变版本</li>
               <li>发布即模型工具</li>
+              <li>私有化部署</li>
             </ul>
           </div>
 
@@ -312,57 +310,164 @@
 
           <div class="pain-grid">
             <article class="pain-card reveal" style="--pain-accent: #f472b6">
-              <span class="pain-tag">PAIN 01 · KNOWLEDGE</span>
-              <span class="pain-icon"><svg class="ic" aria-hidden="true"><use href="#i-lock" /></svg></span>
-              <h3>知识进不来，也不敢给</h3>
-              <p>文档散落在网盘、OA 与业务系统里；好不容易接进来，又怕越权访问和敏感信息泄露。</p>
-              <div class="pain-answer"><b>UTECH</b><span>解析、检索与引用是基础；目录 ACL、字段脱敏、租户隔离让知识可用也可控。</span></div>
+              <span class="pain-tag">PAIN 01 · RELIABILITY</span>
+              <span class="pain-icon"><svg class="ic" aria-hidden="true"><use href="#i-refresh" /></svg></span>
+              <h3>演示惊艳，生产「掉链子」</h3>
+              <div class="pain-stat">
+                <b>67.4%</b>
+                <span>从业者把「AI 幻觉与错误决策」列为安全合规首要风险</span>
+              </div>
+              <p>无状态的模型在多步任务里容易丢失上下文：刚才做到哪一步、用户改过的需求还算不算数。遇到网络抖动、鉴权失败、参数异常，还可能编造逻辑让问题更糟。连续超过 5 步的自主流程，在高可靠场景中往往直接失效。</p>
+              <div class="pain-answer"><b>UTECH</b><span>用显式 DAG 把复杂任务切成可验证的最小单元，步骤、条件与输入输出固定下来，节点级状态可定位、可重跑。</span></div>
             </article>
 
             <article class="pain-card reveal" style="--pain-accent: #3ee6ff">
-              <span class="pain-tag">PAIN 02 · EXECUTION</span>
+              <span class="pain-tag">PAIN 02 · INTEGRATION</span>
               <span class="pain-icon"><svg class="ic" aria-hidden="true"><use href="#i-puzzle" /></svg></span>
-              <h3>会聊天，不会干活</h3>
-              <p>能给建议、能写方案，却进不了业务系统、走不完审批，也交付不了最终结果。</p>
-              <div class="pain-answer"><b>UTECH</b><span>Tools、MCP、HTTP、数据库与代码节点，把 Agent 真正接到业务系统。</span></div>
+              <h3>卡在「最后一公里」的对接</h3>
+              <div class="pain-stat">
+                <b>8+</b>
+                <span>大型企业平均拥有 8 个以上核心系统，多数建于十年前</span>
+              </div>
+              <p>Agent 要真正干活，必须进入 ERP、CRM、财务等系统完成鉴权、调用与状态回写。但接口封闭、文档缺失、协议老旧，协议不一致或数据格式不兼容就可能让任务中断。MCP 降低了集成复杂度，却没有消除遗留系统的历史包袱。</p>
+              <div class="pain-answer"><b>UTECH</b><span>HTTP、数据库、代码、插件与 MCP 节点统一接入，把系统差异封进可测试、可复用的流程资产。</span></div>
             </article>
 
             <article class="pain-card reveal" style="--pain-accent: #ffb15c">
-              <span class="pain-tag">PAIN 03 · RELIABILITY</span>
-              <span class="pain-icon"><svg class="ic" aria-hidden="true"><use href="#i-refresh" /></svg></span>
-              <h3>结果不稳定，难以复现</h3>
-              <p>同一个任务，今天能跑通，明天可能跑偏；多步骤执行中间错一步，后面全错。</p>
-              <div class="pain-answer"><b>UTECH</b><span>用显式 DAG 固定步骤、条件与输入输出，执行顺序与结果可复现。</span></div>
+              <span class="pain-tag">PAIN 03 · COST &amp; ROI</span>
+              <span class="pain-icon"><svg class="ic" aria-hidden="true"><use href="#i-clock" /></svg></span>
+              <h3>算不平的经济账</h3>
+              <div class="pain-stat">
+                <b>5×</b>
+                <span>对 AI 运营成本有完整可视化的企业，确立 ROI 的可能性是缺乏可视化企业的 5 倍（毕马威）</span>
+              </div>
+              <p>为追求稳健引入「反思」后，一句「查销售额」背后可能是 20 次模型调用、45 秒等待。更反直觉的是维护成本倒挂：Prompt 随模型升级而失效，本为降本，反而要养一支高薪提示词团队。</p>
+              <div class="pain-answer"><b>UTECH</b><span>确定性步骤交给 DAG 与代码节点，减少无谓的模型往返；Token 配额、用量与运行记录按成员和模型组可见。</span></div>
             </article>
 
             <article class="pain-card reveal" style="--pain-accent: #8b6cff">
-              <span class="pain-tag">PAIN 04 · OBSERVABILITY</span>
-              <span class="pain-icon"><svg class="ic" aria-hidden="true"><use href="#i-eye" /></svg></span>
-              <h3>过程是黑盒，出问题说不清</h3>
-              <p>不知道 Agent 做了什么、慢在哪、错在哪；出了问题无法定位，更无法追责。</p>
-              <div class="pain-answer"><b>UTECH</b><span>节点级状态、耗时、输出与错误完整记录，长任务可取消、可追溯。</span></div>
+              <span class="pain-tag">PAIN 04 · SECURITY &amp; COMPLIANCE</span>
+              <span class="pain-icon"><svg class="ic" aria-hidden="true"><use href="#i-shield" /></svg></span>
+              <h3>高监管行业的「紧箍咒」</h3>
+              <div class="pain-stat">
+                <b>50%</b>
+                <span>企业宁愿承担更高成本也要私有化部署，只为「数据不出厂」（IDC）</span>
+              </div>
+              <p>当 Agent 处理客户数据、财务信息与商业机密，数据泄露、越权访问、行为不可追溯都是硬风险。金融、医疗、政务领域里，任何一次幻觉或越权都可能引发法律责任；征信类场景只能「本地化 + 人工复核」。</p>
+              <div class="pain-answer"><b>UTECH</b><span>私有化部署，数据留在企业自有环境；会话、文件与沙箱隔离，权限在服务端判定，敏感调用可审批，发布、运行与工具调用统一留痕。</span></div>
             </article>
 
             <article class="pain-card reveal" style="--pain-accent: #3ddc97">
-              <span class="pain-tag">PAIN 05 · REUSE</span>
+              <span class="pain-tag">PAIN 05 · ORGANIZATION &amp; TALENT</span>
               <span class="pain-icon"><svg class="ic" aria-hidden="true"><use href="#i-users" /></svg></span>
-              <h3>经验留在个人手里</h3>
-              <p>专家会写一套好提示词，换个人就复制不了；每做一个新任务，都要重新调教。</p>
-              <div class="pain-answer"><b>UTECH</b><span>流程是可复用资产：子流程、导入导出、发布一次即可被组织调用。</span></div>
+              <h3>技术之外的隐性阻力</h3>
+              <div class="pain-stat">
+                <b>74% / 20%</b>
+                <span>领导者预计 2030 年半数业务流程围绕 Agent 重构，员工准备度却只有 20%（德勤）</span>
+              </div>
+              <p>超过 70% 的 AI 项目失败源于需求错位：业务人员说不清需求，技术人员听不懂业务，做出来的 Agent 只能演示不能投产。Agent 还会重构岗位职责与考核方式，某企业部署智能排产 Agent 后，因计划员集体抵制而恢复人工排产。</p>
+              <div class="pain-answer"><b>UTECH</b><span>用可视化流程作为业务与技术的共同语言；草稿先在小范围测试、建立信任，再把经验沉淀为可复用的流程资产，而不是替代岗位。</span></div>
             </article>
 
             <article class="pain-card reveal" style="--pain-accent: #60a5fa">
-              <span class="pain-tag">PAIN 06 · SCALE</span>
-              <span class="pain-icon"><svg class="ic" aria-hidden="true"><use href="#i-shield" /></svg></span>
-              <h3>一放开，就管不住</h3>
-              <p>人一多，权限、成本、模型调用与敏感操作开始失控，业务团队不敢真正用起来。</p>
-              <div class="pain-answer"><b>UTECH</b><span>组织角色、配额、审批、审计与隔离，让效率可以放心规模化。</span></div>
+              <span class="pain-tag">PAIN 06 · SCENARIO &amp; VALUE</span>
+              <span class="pain-icon"><svg class="ic" aria-hidden="true"><use href="#i-target" /></svg></span>
+              <h3>不知道把 Agent 用在哪</h3>
+              <div class="pain-stat">
+                <b>60%+</b>
+                <span>企业把「客户需求碎片化」视为规模化落地最大障碍（腾讯云调研）</span>
+              </div>
+              <p>找对场景本身就是难题：需求碎片化、产品易用性不足、运营稳定性差，价值又缺少可量化的度量体系，无法与核心经营指标挂钩，就难以支撑长期投资决策。</p>
+              <div class="pain-answer"><b>UTECH</b><span>从经营简报、合同审阅、多源研究与数据批处理等高频场景起步，用节点耗时与输出记录持续验证价值，再扩大接管范围。</span></div>
             </article>
+          </div>
+
+          <p class="pain-source reveal">
+            数据来源：公开行业调研与咨询机构报告（安永、毕马威、IDC、德勤、腾讯云、界面等）。不同调研口径存在差异，此处用于呈现共性趋势。
+          </p>
+
+          <div class="diagnosis reveal">
+            <div class="diagnosis-main">
+              <span class="eyebrow">症结 · DIAGNOSIS</span>
+              <h3>这不是技术问题，<br />而是系统性工程问题</h3>
+              <p>
+                把六类痛点串起来看，真正的分水岭不在于部署了多少 Agent，而在于是否建立了清晰的责任归属、健全的治理机制，以及对运行成本的真实可视化能力。
+              </p>
+              <p class="diagnosis-note">
+                行业三大咨询机构的共同结论：企业在「部署」上行动迅速，但在「重构人与 Agent 协同的运营模式」这一更难的工作上进展缓慢——用例扩展困难与技能缺口，几乎每季度都在翻倍。
+              </p>
+            </div>
+            <ul class="diagnosis-list" aria-label="系统性工程的三个关键支点">
+              <li>
+                <span class="diagnosis-index">01</span>
+                <div><b>责任归属</b><small>谁定义流程、谁批准发布、谁对最终结果负责。</small></div>
+              </li>
+              <li>
+                <span class="diagnosis-index">02</span>
+                <div><b>治理机制</b><small>跨部门权限、审批与审计，让 Agent 在边界内自主。</small></div>
+              </li>
+              <li>
+                <span class="diagnosis-index">03</span>
+                <div><b>成本可视化</b><small>调用、耗时、配额与产出可度量，ROI 才算得清。</small></div>
+              </li>
+            </ul>
           </div>
 
           <blockquote class="insight-band reveal">
             <span>判断</span>
             <p>企业缺的不是一个更聪明的聊天机器人，<strong>而是一条能把模型能力稳定交付到业务里的路径</strong>。</p>
+          </blockquote>
+        </div>
+      </section>
+
+      <!-- Breakthrough: Agent on Rails -->
+      <section class="section section-breakthrough" id="breakthrough">
+        <div class="container">
+          <div class="section-head reveal">
+            <span class="eyebrow">破局方向 · AGENT ON RAILS</span>
+            <h2>不追求一步到位的数字员工，<br />做「轨道上」的 Agent</h2>
+            <p>
+              2025 年的「降温」不是技术失败，而是一次路径修正：把流程的确定性交给代码，把内容生成与判断交给模型，让 Agent 作为「增强型函数」嵌入现有流程。
+            </p>
+          </div>
+
+          <div class="breakthrough-grid">
+            <article class="breakthrough-card reveal" style="--bt-accent: #3ee6ff">
+              <span class="bt-index">01 / ON RAILS</span>
+              <span class="bt-icon"><svg class="ic" aria-hidden="true"><use href="#i-route" /></svg></span>
+              <h3>从「全自主」到「轨道上的 Agent」</h3>
+              <p>不追求让 Agent 模拟人走完全流程，而是用显式流程划定轨道：确定性步骤交给代码，内容生成与判断交给模型，每一步都可验证。</p>
+              <div class="bt-map"><b>UTECH 落点</b><span>可视化 DAG · 代码与工具节点 · 不可变版本</span></div>
+            </article>
+
+            <article class="breakthrough-card reveal" style="--bt-accent: #3ddc97">
+              <span class="bt-index">02 / GRADUAL TAKEOVER</span>
+              <span class="bt-icon"><svg class="ic" aria-hidden="true"><use href="#i-layers" /></svg></span>
+              <h3>分级治理，渐进接管</h3>
+              <p>先在高容错的分析类场景（如报表挖掘、多源研究）大量试错，积累长尾数据与人机信任，再逐步介入低容错的交易类场景，如同自动驾驶从辅助到无人。</p>
+              <div class="bt-map"><b>UTECH 落点</b><span>草稿测试 · 条件分支 · 权限矩阵 · 审批与审计</span></div>
+            </article>
+
+            <article class="breakthrough-card reveal" style="--bt-accent: #ffb15c">
+              <span class="bt-index">03 / TRIAD</span>
+              <span class="bt-icon"><svg class="ic" aria-hidden="true"><use href="#i-users" /></svg></span>
+              <h3>AI + 工程 + 人工三元体系</h3>
+              <p>用人工干预和流程切分保障可靠性；大企业从项目制转向平台化、产品化，把通用能力沉淀为可组合资产，避免每条产线重复建设。</p>
+              <div class="bt-map"><b>UTECH 落点</b><span>子流程复用 · 人工确认 · 导入导出 · 企业控制面</span></div>
+            </article>
+
+            <article class="breakthrough-card reveal" style="--bt-accent: #8b6cff">
+              <span class="bt-index">04 / VALUE FIRST</span>
+              <span class="bt-icon"><svg class="ic" aria-hidden="true"><use href="#i-sliders" /></svg></span>
+              <h3>数据治理与价值度量前置</h3>
+              <p>非结构化数据治理是基础；同时建立与经营指标挂钩的 ROI 度量，并让调用成本、耗时与用量透明可见，才能支撑长期投入决策。</p>
+              <div class="bt-map"><b>UTECH 落点</b><span>RAG 引用与 ACL · 节点级运行观测 · Token 配额与用量</span></div>
+            </article>
+          </div>
+
+          <blockquote class="insight-band reveal">
+            <span>PATH SHIFT</span>
+            <p>真正的机会不在让 Agent 模拟人完成全流程，<strong>而在把它作为「增强型函数」嵌入现有流程，在真实场景里创造可持续的价值</strong>。</p>
           </blockquote>
         </div>
       </section>
@@ -609,7 +714,7 @@
                     <li><svg class="ic" aria-hidden="true"><use href="#i-check" /></svg>草稿测试不会暴露给模型</li>
                     <li><svg class="ic" aria-hidden="true"><use href="#i-check" /></svg>每次发布生成不可变版本</li>
                     <li><svg class="ic" aria-hidden="true"><use href="#i-check" /></svg>停用后下一轮对话移除工具</li>
-                    <li><svg class="ic" aria-hidden="true"><use href="#i-check" /></svg>发布与调用沿用租户与能力权限</li>
+                    <li><svg class="ic" aria-hidden="true"><use href="#i-check" /></svg>发布与调用沿用组织与能力权限</li>
                   </ul>
 
                   <div class="code-card">
@@ -736,7 +841,7 @@
             <li class="step">
               <span class="step-num">03 / PUBLISH</span>
               <h3>发布</h3>
-              <p>生成不可变版本，流程成为租户内可见的模型工具。</p>
+              <p>生成不可变版本，流程成为组织内可见的模型工具。</p>
             </li>
             <li class="step">
               <span class="step-num">04 / INVOKE</span>
@@ -786,7 +891,7 @@
           </div>
 
           <p class="knowledge-note reveal">
-            社区版提供租户隔离、个人知识归属与授权分享；部门/角色/字段级 ACL、脱敏与访问审批由企业扩展包提供。
+            社区版提供个人知识归属与授权分享；部门/角色/字段级 ACL、脱敏与访问审批由企业扩展包提供。
           </p>
         </div>
       </section>
@@ -856,7 +961,7 @@
                 <li>回传结果</li>
               </ol>
 
-              <p class="output-note">发布后的 DAG 是租户级模型工具；工具名、描述与输入输出 schema 由流程定义生成。</p>
+              <p class="output-note">发布后的 DAG 是组织级模型工具；工具名、描述与输入输出 schema 由流程定义生成。</p>
             </div>
           </div>
         </div>
@@ -882,9 +987,9 @@
             </article>
             <article class="gov-card reveal">
               <span class="gov-icon"><svg class="ic" aria-hidden="true"><use href="#i-lock" /></svg></span>
-              <h3>租户与数据隔离</h3>
-              <p>流程定义、发布版本与运行数据按租户收口；知识检索仍受目录与文档 ACL 约束。</p>
-              <ul class="gov-tags"><li>Tenant</li><li>会话</li><li>知识 ACL</li></ul>
+              <h3>数据与运行隔离</h3>
+              <p>流程定义、发布版本与运行数据留在企业自有环境；知识检索仍受目录与文档 ACL 约束。</p>
+              <ul class="gov-tags"><li>私有化</li><li>会话</li><li>知识 ACL</li></ul>
             </article>
             <article class="gov-card reveal">
               <span class="gov-icon"><svg class="ic" aria-hidden="true"><use href="#i-shield" /></svg></span>
@@ -995,7 +1100,7 @@
                   <b>UTECH 企业控制面</b>
                 </div>
                 <div class="arch-tags">
-                  <span>组织身份</span><span>权限策略</span><span>租户隔离</span><span>审批</span><span>配额</span><span>审计</span>
+                  <span>组织身份</span><span>权限策略</span><span>数据隔离</span><span>审批</span><span>配额</span><span>审计</span>
                 </div>
               </div>
 
@@ -1057,7 +1162,7 @@
             </div>
             <div class="arch-point reveal">
               <span class="point-dot"></span>
-              <p><b>隔离在数据层生效</b>：租户按 main_id 收口，会话与文件按用户隔离，任务在独立沙箱执行。</p>
+              <p><b>隔离在数据层生效</b>：企业数据留在自有环境，会话与文件按用户隔离，任务在独立沙箱执行。</p>
             </div>
             <div class="arch-point reveal">
               <span class="point-dot"></span>
@@ -1140,7 +1245,6 @@
                 <span class="btn-label">进入管理后台<small>配置组织、流程与权限</small></span>
               </a>
             </div>
-            <p class="cta-note">首次部署？前往 <a href="/admin/setup">初始化设置</a> 完成管理员配置。</p>
             <p class="cta-note cta-demo">
               测试账号：用户 <code>user01</code> / <code>User123456</code>
               <span aria-hidden="true">·</span>
@@ -1166,7 +1270,6 @@
           <h4>进入</h4>
           <a href="/">员工工作台</a>
           <a href="/admin">管理后台</a>
-          <a href="/admin/setup">初始化设置</a>
         </div>
 
         <div class="footer-col">
@@ -1179,6 +1282,7 @@
         <div class="footer-col">
           <h4>产品</h4>
           <a href="#pain">落地痛点</a>
+          <a href="#breakthrough">破局路径</a>
           <a href="#capabilities">能力分层</a>
           <a href="#dag">DAG 编排</a>
           <a href="#knowledge">知识与权限</a>
