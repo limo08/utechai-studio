@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { existsSync } from 'node:fs'
-import { mkdtemp, mkdir, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
@@ -92,7 +92,7 @@ test('creates a local Code session, streams a turn, and projects V3 events to th
   })
   try {
     const workspace = await bridge.invoke('dshWorkspace', 'select', [])
-    assert.equal(workspace.path, projectDir)
+    assert.equal(await realpath(workspace.path), await realpath(projectDir))
     assert.ok(workspace.workspace_id)
 
     const session = await bridge.invoke('dshWorkspace', 'createCodeSession',
@@ -131,6 +131,6 @@ test('creates a local Code session, streams a turn, and projects V3 events to th
     bridge.dispose()
     modelServer.closeAllConnections()
     await new Promise(resolve => modelServer.close(resolve))
-    await rm(root, { recursive: true, force: true })
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   }
 })

@@ -10,12 +10,13 @@
   "scripts": {
     "dev": "electron .",
     "start": "electron .",
-    "test": "node --test tests/*.test.mjs",
+    "test": "node --test tests/event-projector.test.mjs tests/git-workspace.test.mjs tests/permission-config.test.mjs tests/settings.test.mjs tests/bridge.test.mjs",
     "prepare:bundle": "node scripts/prepare-runtime.mjs",
     "dist": "npm run prepare:bundle && electron-builder --config electron-builder.yml"
   },
   "devDependencies": {
     "electron": "^33.0.0",
     "electron-builder": "^25.1.8"
-  }
+  },
+  "homepage": "https://github.com/limo08/utechai-studio"
 }

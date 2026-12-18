@@ -44,6 +44,9 @@ mac:
   gatekeeperAssess: false
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
+  binaries:
+    - Contents/Resources/node/node-x64
+    - Contents/Resources/node/node-arm64
   extendInfo:
     NSHighResolutionCapable: true
 dmg:

@@ -84,8 +84,9 @@ export class RuntimeHostManager {
       '--storage-root', this.storageRoot,
     ]
     const strategies = []
+    const nodeCommand = process.platform === 'win32' ? 'node.exe' : 'node'
     if (this.nodePath) strategies.push({ label: 'node', command: this.nodePath, args: hostArgs, env: {} })
-    else strategies.push({ label: 'node', command: 'node', args: hostArgs, env: {} })
+    else strategies.push({ label: 'node', command: nodeCommand, args: hostArgs, env: {} })
     if (this.electronPath) {
       strategies.push({
         label: 'electron-node',
@@ -206,13 +207,28 @@ export class RuntimeHostManager {
     }
   }
 
+  async #closeLogStream() {
+    const stream = this.logStream
+    this.logStream = null
+    if (!stream) return
+    await new Promise(resolvePromise => {
+      const timer = setTimeout(resolvePromise, 500)
+      timer.unref?.()
+      try {
+        stream.end(() => { clearTimeout(timer); resolvePromise() })
+      } catch {
+        clearTimeout(timer)
+        resolvePromise()
+      }
+    })
+  }
+
   async stop() {
     const child = this.child
     this.child = null
     this.baseUrl = ''
     if (!child || child.exitCode !== null) {
-      this.logStream?.end()
-      this.logStream = null
+      await this.#closeLogStream()
       return
     }
     await new Promise(resolvePromise => {
@@ -225,8 +241,7 @@ export class RuntimeHostManager {
       })
       try { child.kill('SIGTERM') } catch { clearTimeout(timer); resolvePromise() }
     })
-    this.logStream?.end()
-    this.logStream = null
+    await this.#closeLogStream()
   }
 
   killSync() {

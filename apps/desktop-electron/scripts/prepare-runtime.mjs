@@ -35,16 +35,37 @@ async function copyHostSources() {
   }
 }
 
+function listEnvValues(name) {
+  return String(process.env[name] || '').split(',').map(item => item.trim()).filter(Boolean)
+}
+
+async function applySupportedArchitectures() {
+  const osList = listEnvValues('UTECH_DESKTOP_BUNDLE_OS')
+  const cpuList = listEnvValues('UTECH_DESKTOP_BUNDLE_CPU')
+  if (osList.length === 0 && cpuList.length === 0) return
+  // pnpm 11 reads supportedArchitectures from pnpm-workspace.yaml. Its --cpu
+  // CLI flag only accepts one value, so a macOS universal build needs the
+  // workspace setting to keep both x64 and arm64 optional native packages.
+  const workspacePath = join(targetHostDir, 'pnpm-workspace.yaml')
+  const existing = await readFile(workspacePath, 'utf8')
+  const lines = ['supportedArchitectures:']
+  if (osList.length > 0) {
+    lines.push('  os:')
+    for (const value of osList) lines.push(`    - ${value}`)
+  }
+  if (cpuList.length > 0) {
+    lines.push('  cpu:')
+    for (const value of cpuList) lines.push(`    - ${value}`)
+  }
+  await writeFile(workspacePath, `${existing.trimEnd()}\n${lines.join('\n')}\n`, 'utf8')
+  log(`runtime host supported architectures: os=${osList.join(',') || 'host'} cpu=${cpuList.join(',') || 'host'}`)
+}
+
 async function installProductionModules() {
   const pnpm = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm'
-  const args = ['install', '--prod', '--frozen-lockfile', '--config.node-linker=hoisted']
+  const args = ['install', '--prod', '--frozen-lockfile', '--node-linker=hoisted']
   if (process.env.UTECH_NPM_REGISTRY) args.push(`--registry=${process.env.UTECH_NPM_REGISTRY}`)
-  for (const value of String(process.env.UTECH_DESKTOP_BUNDLE_OS || '').split(',').map(item => item.trim()).filter(Boolean)) {
-    args.push('--os', value)
-  }
-  for (const value of String(process.env.UTECH_DESKTOP_BUNDLE_CPU || '').split(',').map(item => item.trim()).filter(Boolean)) {
-    args.push('--cpu', value)
-  }
+  await applySupportedArchitectures()
   try {
     log('installing production runtime host dependencies with hoisted node_modules')
     execFileSync(pnpm, args, {

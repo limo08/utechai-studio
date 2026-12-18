@@ -103,10 +103,16 @@ jobs:
       - name: Build Windows installer
         if: runner.os == 'Windows'
         working-directory: apps/desktop-electron
+        shell: pwsh
         env:
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-        run: npx electron-builder --config electron-builder.yml --win nsis --x64 --publish never
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:CSC_LINK)) {
+            Remove-Item Env:CSC_LINK -ErrorAction SilentlyContinue
+            Remove-Item Env:CSC_KEY_PASSWORD -ErrorAction SilentlyContinue
+          }
+          npx electron-builder --config electron-builder.yml --win nsis --x64 --publish never
       - name: Build Linux installers
         if: runner.os == 'Linux'
         working-directory: apps/desktop-electron
@@ -114,13 +120,21 @@ jobs:
       - name: Build macOS installer
         if: runner.os == 'macOS'
         working-directory: apps/desktop-electron
+        shell: bash
         env:
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: npx electron-builder --config electron-builder.yml --mac dmg zip --universal --publish never
+        run: |
+          if [ -z "${CSC_LINK:-}" ]; then
+            unset CSC_LINK CSC_KEY_PASSWORD
+          fi
+          if [ -z "${APPLE_ID:-}" ]; then
+            unset APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
+          fi
+          npx electron-builder --config electron-builder.yml --mac dmg zip --universal --publish never
       - name: Upload installers
         uses: actions/upload-artifact@v7
         with:
@@ -153,8 +167,10 @@ jobs:
           INPUT_TAG: ${{ github.event.inputs.tag }}
         run: |
           tag="${INPUT_TAG}"
-          if [ -z "$tag" ]; then tag="${GITHUB_REF_NAME}"; fi
-          if [ -z "$tag" ] || [ "$tag" = "main" ] || [ "$tag" = "master" ]; then
+          if [ -z "$tag" ] && [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            tag="${GITHUB_REF_NAME}"
+          fi
+          if [ -z "$tag" ]; then
             version="$(node -p "require('./apps/desktop-electron/package.json').version")"
             tag="desktop-v${version}"
           fi
