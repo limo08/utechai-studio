@@ -52,7 +52,9 @@ mac:
   # so its Mach-O files are byte-identical in the x64 and arm64 temp builds.
   # Without x64ArchFiles @electron/universal refuses to merge identical
   # binaries ("Detected file ... that's the same in both x64 and arm64 builds").
-  x64ArchFiles: "Contents/Resources/{dsh-runtime-host,node}/**"
+  # .pnpm is listed explicitly because minimatch globs do not descend into
+  # dot-directories, and realpath'd symlinks can resolve into the virtual store.
+  x64ArchFiles: "{Contents/Resources/{dsh-runtime-host,node}/**,Contents/Resources/dsh-runtime-host/node_modules/.pnpm/**}"
   extendInfo:
     NSHighResolutionCapable: true
 dmg:

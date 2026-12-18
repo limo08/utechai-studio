@@ -132,8 +132,9 @@ The macOS universal build merges the x64 and arm64 app bundles with
 `@electron/universal`. Because `.bundle/` is staged once and ships both
 architectures' native files, its Mach-O binaries are identical in both builds;
 `mac.x64ArchFiles` in `electron-builder.yml` marks
-`Contents/Resources/dsh-runtime-host/**` and `Contents/Resources/node/**` so
-those files are kept as-is instead of being lipo-merged a second time.
+`Contents/Resources/dsh-runtime-host/**` (including its `.pnpm` store) and
+`Contents/Resources/node/**` so those files are kept as-is instead of being
+lipo-merged a second time.
 
 `npm run prepare:bundle` builds `.bundle/` and can be run locally. To package on
 your own machine:
