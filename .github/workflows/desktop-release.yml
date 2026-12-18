@@ -1,0 +1,169 @@
+name: Desktop Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (defaults to desktop-v<package version>)"
+        required: false
+        default: ""
+      service_url:
+        description: "Default enterprise service URL baked into installers"
+        required: false
+        default: ""
+  push:
+    tags:
+      - "desktop-v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: windows
+            bundle_os: win32
+            bundle_cpu: x64
+          - os: ubuntu-22.04
+            artifact: linux
+            bundle_os: linux
+            bundle_cpu: x64
+          - os: macos-14
+            artifact: macos
+            bundle_os: darwin
+            bundle_cpu: x64,arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: "11.28.5"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.19.0"
+      - name: Install Runtime Host dependencies
+        working-directory: services/chat-api/dsh/runtime-host
+        run: pnpm install --frozen-lockfile --registry=https://registry.npmjs.org
+      - name: Install Desktop dependencies
+        working-directory: apps/desktop-electron
+        run: npm install --no-audit --no-fund
+      - name: Desktop tests
+        working-directory: apps/desktop-electron
+        run: npm test
+      - name: Prepare Runtime Host bundle
+        working-directory: apps/desktop-electron
+        env:
+          UTECH_NPM_REGISTRY: https://registry.npmjs.org
+          UTECH_DESKTOP_DEFAULT_SERVICE_URL: ${{ github.event.inputs.service_url || vars.UTECH_DESKTOP_SERVICE_URL }}
+          UTECH_DESKTOP_BUNDLE_OS: ${{ matrix.bundle_os }}
+          UTECH_DESKTOP_BUNDLE_CPU: ${{ matrix.bundle_cpu }}
+        run: node scripts/prepare-runtime.mjs
+      - name: Stage Node.js runtime (Windows)
+        if: runner.os == 'Windows'
+        working-directory: apps/desktop-electron
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path .bundle/node | Out-Null
+          Copy-Item (node -p "process.execPath") .bundle/node/node.exe -Force
+      - name: Stage Node.js runtime (Linux)
+        if: runner.os == 'Linux'
+        working-directory: apps/desktop-electron
+        shell: bash
+        run: |
+          mkdir -p .bundle/node
+          cp "$(node -p 'process.execPath')" .bundle/node/node
+          chmod +x .bundle/node/node
+      - name: Stage Node.js runtime (macOS universal)
+        if: runner.os == 'macOS'
+        working-directory: apps/desktop-electron
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .bundle/node
+          version="$(node -p 'process.version')"
+          for arch in x64 arm64; do
+            archive="/tmp/node-${arch}.tar.gz"
+            extract="/tmp/node-${arch}"
+            rm -rf "$archive" "$extract"
+            curl -fsSL "https://nodejs.org/dist/${version}/node-${version}-darwin-${arch}.tar.gz" -o "$archive"
+            mkdir -p "$extract"
+            tar -xzf "$archive" -C "$extract" --strip-components=1
+            cp "$extract/bin/node" ".bundle/node/node-${arch}"
+            chmod +x ".bundle/node/node-${arch}"
+          done
+          ls -l .bundle/node
+      - name: Build Windows installer
+        if: runner.os == 'Windows'
+        working-directory: apps/desktop-electron
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: npx electron-builder --config electron-builder.yml --win nsis --x64 --publish never
+      - name: Build Linux installers
+        if: runner.os == 'Linux'
+        working-directory: apps/desktop-electron
+        run: npx electron-builder --config electron-builder.yml --linux AppImage deb --x64 --publish never
+      - name: Build macOS installer
+        if: runner.os == 'macOS'
+        working-directory: apps/desktop-electron
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: npx electron-builder --config electron-builder.yml --mac dmg zip --universal --publish never
+      - name: Upload installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.artifact }}
+          if-no-files-found: error
+          path: |
+            apps/desktop-electron/release/*.exe
+            apps/desktop-electron/release/*.dmg
+            apps/desktop-electron/release/*.zip
+            apps/desktop-electron/release/*.AppImage
+            apps/desktop-electron/release/*.deb
+
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/desktop-v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.19.0"
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Resolve release tag
+        id: release
+        shell: bash
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          tag="${INPUT_TAG}"
+          if [ -z "$tag" ]; then tag="${GITHUB_REF_NAME}"; fi
+          if [ -z "$tag" ] || [ "$tag" = "main" ] || [ "$tag" = "master" ]; then
+            version="$(node -p "require('./apps/desktop-electron/package.json').version")"
+            tag="desktop-v${version}"
+          fi
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release.outputs.tag }}
+          name: UTECH Desktop ${{ steps.release.outputs.tag }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: dist/*

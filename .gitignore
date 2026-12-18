@@ -21,6 +21,7 @@ apps/desktop-electron/build/*
 !apps/desktop-electron/build/icon.png
 !apps/desktop-electron/build/icon.icns
 !apps/desktop-electron/build/icon.ico
+!apps/desktop-electron/build/entitlements.mac.plist
 develop-eggs/
 dist/
 downloads/
@@ -110,6 +111,7 @@ ppt/
 !.github/workflows/dsh-upgrade-candidate.yml
 !.github/workflows/container-release.yml
 !.github/workflows/container-promote.yml
+!.github/workflows/desktop-release.yml
 !.github/security/
 .github/security/*
 !.github/security/document-parser.trivyignore.yaml
