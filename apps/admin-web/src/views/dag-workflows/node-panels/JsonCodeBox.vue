@@ -3,13 +3,13 @@
     <div class="np-json-box-head">
       <span>{{ title || t('dagWorkflows.npCustomReturn') }}</span>
       <div class="np-json-box-actions">
-        <button type="button" title="格式化" @click="formatJson">
+        <button type="button" :title="t('dagWorkflows.npFormatJson')" @click="formatJson">
           <svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 3v3h-3" /></svg>
         </button>
-        <button type="button" title="自动补全">
+        <button type="button" :title="t('dagWorkflows.npAutocomplete')">
           <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2" /><path d="M8 1.8v1.7M8 12.5v1.7M1.8 8h1.7M12.5 8h1.7M3.6 3.6l1.2 1.2M11.2 11.2l1.2 1.2M12.4 3.6l-1.2 1.2M4.8 11.2l-1.2 1.2" /></svg>
         </button>
-        <button type="button" title="复制" @click="copy">
+        <button type="button" :title="t('dagWorkflows.npCopy')" @click="copy">
           <svg viewBox="0 0 16 16"><rect x="5" y="5" width="8" height="9" rx="1.5" /><path d="M10.5 5V3.5A1.5 1.5 0 0 0 9 2H4.5A1.5 1.5 0 0 0 3 3.5v7A1.5 1.5 0 0 0 4.5 12H5" /></svg>
         </button>
       </div>

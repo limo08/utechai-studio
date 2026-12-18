@@ -175,6 +175,13 @@ _ENGLISH_DETAILS = {
     "请填写邮箱": "Enter an email address",
     "请填写手机号": "Enter a phone number",
     "同级线下已存在同名目录": "A directory with this name already exists at this level",
+    "不支持的数据源类型": "Unsupported data source type",
+    "数据源名称不能为空": "Data source name is required",
+    "数据源名称已存在": "Data source name already exists",
+    "数据源不存在": "Data source not found",
+    "数据源未启用": "Data source is not enabled",
+    "缺少服务地址": "Service address is required",
+    "服务地址格式无效": "Invalid service address format",
 }
 
 _STATUS_FALLBACKS = {
