@@ -164,6 +164,7 @@ def git_changed_paths(base_ref: str, head_ref: str) -> list[str]:
         ["git", "diff", "--name-only", "-z", base_ref, head_ref],
         check=True,
         stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
     )
     return [item.decode("utf-8") for item in result.stdout.split(b"\0") if item]
 
@@ -171,7 +172,14 @@ def git_changed_paths(base_ref: str, head_ref: str) -> list[str]:
 def build_plan(
     base_ref: str | None, head_ref: str, force_all: bool = False
 ) -> dict[str, object]:
-    paths = git_changed_paths(base_ref, head_ref) if base_ref and not force_all else []
+    paths: list[str] = []
+    if base_ref and not force_all:
+        try:
+            paths = git_changed_paths(base_ref, head_ref)
+        except subprocess.CalledProcessError:
+            # An unavailable base ref (for example a stale or unfetched release
+            # tag) must never block a release: fall back to rebuilding everything.
+            base_ref = None
     changed, unchanged = select_images(paths, force_all=force_all or not base_ref)
     return {
         "base_ref": base_ref or "",

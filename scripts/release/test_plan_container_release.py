@@ -83,6 +83,17 @@ class ContainerReleasePlanTests(unittest.TestCase):
         self.assertEqual(len(IMAGES), len(plan["images"]))
         self.assertEqual(len(IMAGES), len(plan["changed"]))
 
+    def test_unavailable_base_ref_falls_back_to_full_rebuild(self):
+        plan = build_plan("refs/tags/this-ref-does-not-exist", "HEAD")
+        self.assertEqual("", plan["base_ref"])
+        self.assertEqual(len(IMAGES), len(plan["changed"]))
+        self.assertEqual([], plan["unchanged"])
+
+    def test_release_plan_fetches_missing_previous_tag(self):
+        workflow = (REPOSITORY_ROOT / ".github/workflows/container-release.yml").read_text()
+        self.assertIn("git fetch --force --tags origin", workflow)
+        self.assertIn("Previous container release ref", workflow)
+
     def test_private_repository_skips_unsupported_github_attestation(self):
         workflow = (REPOSITORY_ROOT / ".github/workflows/container-release.yml").read_text()
         self.assertIn(

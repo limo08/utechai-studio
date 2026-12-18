@@ -87,6 +87,15 @@ jobs:
                 --json headBranch \
                 --jq '.[0].headBranch // ""'
             )"
+            if [[ -n "$base_ref" ]] && ! git rev-parse --verify "${base_ref}^{commit}" >/dev/null 2>&1; then
+              # The previous release is normally a tag; make sure it exists in
+              # this clone before the planner diffs against it.
+              git fetch --force --tags origin >/dev/null 2>&1 || true
+            fi
+            if [[ -n "$base_ref" ]] && ! git rev-parse --verify "${base_ref}^{commit}" >/dev/null 2>&1; then
+              echo "::warning::Previous container release ref '${base_ref}' is unavailable; rebuilding every image"
+              base_ref=""
+            fi
           fi
           echo "ref=${base_ref}" >> "$GITHUB_OUTPUT"
       - name: Calculate image build plan
