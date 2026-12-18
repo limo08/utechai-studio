@@ -67,11 +67,14 @@ test('native context pressure and overflow recovery compact before continuing', 
   try {
     await withModelServer(async (request, response) => {
       const body = await requestBody(request)
-      const lastUser = body.messages.findLast(message => message.role === 'user')
-      const lastUserText = typeof lastUser?.content === 'string'
-        ? lastUser.content
-        : (lastUser?.content ?? []).filter(block => block.type === 'text').map(block => block.text).join('')
-      if (rejectNext && lastUserText === 'Continue after overflow') {
+      const userText = message => typeof message?.content === 'string'
+        ? message.content
+        : (message?.content ?? []).filter(block => block.type === 'text').map(block => block.text).join('')
+      // Runtime context reminders are injected as trailing user messages, so
+      // look for the actual prompt instead of only the last user-role message.
+      const overflowRequest = body.messages.some(message =>
+        message.role === 'user' && userText(message).trim() === 'Continue after overflow')
+      if (rejectNext && overflowRequest) {
         rejectNext = false
         overflowInjected = true
         ndjson(response, [{ type: 'error', error: { code: 'context_window_exceeded', message: 'Context window exceeded', retryable: false } }])
