@@ -14,7 +14,6 @@ BLOCKED_PARTS = (
 )
 BLOCKED_PREFIXES = (
     "docs/",
-    "apps/desktop-electron/",
     "apps/local-browser-agent/",
     "apps/official-website/",
     "apps/crm/",

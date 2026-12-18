@@ -161,6 +161,8 @@ cd "$ROOT_DIR"
 PLATFORM_PID=$!
 if [ "$START_DESKTOP" = true ]; then
     echo "Starting Electron desktop after the Web development server is ready..."
+    export UTECH_DESKTOP_DEV_SERVER_URL="${UTECH_DESKTOP_DEV_SERVER_URL:-http://localhost:3000}"
+    export UTECH_DESKTOP_FORCE_DEV_SERVER="${UTECH_DESKTOP_FORCE_DEV_SERVER:-1}"
     cd "$DESKTOP_DIR"
     npm run dev &
     DESKTOP_PID=$!

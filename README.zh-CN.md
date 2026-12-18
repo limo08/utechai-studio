@@ -136,18 +136,18 @@ DAG_WORKFLOW_MAX_RUNTIME_SECONDS=1800
 
 ### 浏览器 Agent 与 Code Agent
 
-私有化部署的 Web 工作台支持对话、研究、知识、文件和内容生成。如需使用**浏览器 Agent** 或 **Code Agent**，请从[发布页面](https://github.com/limo08/utechai-studio/releases)下载安装 UTECH Desktop，并将它连接到你自行部署的 UTECH 服务。
+私有化部署的 Web 工作台支持对话、研究、知识、文件和内容生成。如需处理**本地文件夹**或使用 **Code Agent**，本仓库提供源码化的社区版桌面壳 [`apps/desktop-electron/`](apps/desktop-electron/README.md)：它基于 Electron 连接你自行部署的 UTECH 服务，由本机 DSH Runtime Host 提供本地工作区文件、Code Agent、项目终端和 Git 集成。
 
-UTECH Desktop 为这些能力提供本地浏览器会话、代码工作区、项目终端和 Git 集成。该桌面客户端是独立分发的专有软件，源码不包含在本仓库中，也不属于社区版源码发布范围。
+如需使用**浏览器 Agent**，请从[发布页面](https://github.com/limo08/utechai-studio/releases)下载安装 UTECH Desktop，并将它连接到你自行部署的 UTECH 服务。官方 UTECH Desktop 是独立分发的专有软件，源码不包含在本仓库中，也不属于社区版源码发布范围。
 
-| 能力 | 私有化 Web 端 | UTECH Desktop |
+| 能力 | 私有化 Web 端 | 桌面端 |
 | --- | :---: | :---: |
 | 对话、研究与企业知识 | ✓ | ✓ |
 | 文档理解与内容生成 | ✓ | ✓ |
-| 浏览器 Agent | — | ✓ |
-| Code Agent、本地项目、终端与 Git | — | ✓ |
+| 本地文件夹、Code Agent、终端与 Git | — | ✓（本仓库桌面壳） |
+| 浏览器 Agent | — | ✓（官方 UTECH Desktop） |
 | 是否需要私有化部署 UTECH 服务 | ✓ | ✓，连接该服务 |
-| 源码是否包含在本仓库 | ✓ | —，独立分发 |
+| 源码是否包含在本仓库 | ✓ | 社区版桌面壳包含；官方 UTECH Desktop 独立分发 |
 
 ## 社区版与企业版对比
 

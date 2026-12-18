@@ -169,7 +169,7 @@ cd services/chat-api && python -m app.migrations
 
 ## Contribution constraints
 
-- Run the hygiene script before any PR. It blocks files under `docs/`, `apps/desktop-electron/`, `apps/local-browser-agent/`, `apps/official-website/`, `apps/crm/`, `services/crm-service/`, runtime storage/log paths, and several internal READMEs; it also scans for private deployment URLs, credentials, and secrets.
+- Run the hygiene script before any PR. It blocks files under `docs/`, `apps/local-browser-agent/`, `apps/official-website/`, `apps/crm/`, `services/crm-service/`, runtime storage/log paths, and several internal READMEs; it also scans for private deployment URLs, credentials, and secrets.
 - Keep changes modular. Do not append unrelated logic to already-large endpoint files or Vue components.
 - Document public API, stored-data, environment-variable, deployment-topology, and licensing changes in the PR template.
 - Frontend runtime baselines are pinned and checked; avoid dependency or runtime churn without updating the baseline intentionally.

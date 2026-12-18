@@ -134,18 +134,18 @@ The repository includes the Web user workspace, administration console, conversa
 
 ### Browser Agent and Code Agent
 
-The self-hosted Web workspace supports chat, research, knowledge, files and content generation. To use **Browser Agent** or **Code Agent**, install UTECH Desktop from the [releases page](https://github.com/limo08/utechai-studio/releases) and connect it to your self-hosted UTECH service.
+The self-hosted Web workspace supports chat, research, knowledge, files and content generation. To work with **local folders** or use **Code Agent**, this repository includes a source-available community desktop shell under [`apps/desktop-electron/`](apps/desktop-electron/README.md). It runs an Electron window connected to your self-hosted UTECH service and uses a local DSH Runtime Host for workspace files, Code Agent, project terminal and Git integration.
 
-UTECH Desktop provides the local browser session, code workspace, project terminal and Git integration required by these capabilities. It is distributed separately as proprietary software; its source code is not included in this repository and is not part of the Community Edition source release.
+To use **Browser Agent**, install UTECH Desktop from the [releases page](https://github.com/limo08/utechai-studio/releases) and connect it to your self-hosted UTECH service. The official UTECH Desktop is distributed separately as proprietary software; its source code is not included in this repository and is not part of the Community Edition source release.
 
-| Capability | Self-hosted Web | UTECH Desktop |
+| Capability | Self-hosted Web | Desktop |
 | --- | :---: | :---: |
 | Chat, research and enterprise knowledge | ✓ | ✓ |
 | Document understanding and content generation | ✓ | ✓ |
-| Browser Agent | — | ✓ |
-| Code Agent, local projects, terminal and Git | — | ✓ |
+| Local folders, Code Agent, terminal and Git | — | ✓ (desktop shell in this repository) |
+| Browser Agent | — | ✓ (official UTECH Desktop) |
 | Requires a self-hosted UTECH service | ✓ | ✓, connects to that service |
-| Source included in this repository | ✓ | —, distributed separately |
+| Source included in this repository | ✓ | Community desktop shell included; official UTECH Desktop distributed separately |
 
 ## Community Edition vs. Enterprise Edition
 

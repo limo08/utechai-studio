@@ -1,0 +1,60 @@
+appId: com.utech.desktop
+productName: UTECH Desktop
+copyright: Copyright © 2026 UTECH
+directories:
+  output: release
+  buildResources: build
+files:
+  - src/**/*
+  - renderer/**/*
+  - config/**/*
+  - package.json
+extraResources:
+  - from: .bundle/dsh-runtime-host
+    to: dsh-runtime-host
+  - from: .bundle/node
+    to: node
+asar: true
+npmRebuild: false
+nodeGypRebuild: false
+artifactName: UTECH-Desktop-${version}-${os}-${arch}.${ext}
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: true
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: UTECH Desktop
+  deleteAppDataOnUninstall: false
+  artifactName: UTECH-Desktop-Setup-${version}-${arch}.${ext}
+mac:
+  icon: build/icon.png
+  category: public.app-category.productivity
+  target:
+    - dmg
+    - zip
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  extendInfo:
+    NSHighResolutionCapable: true
+dmg:
+  artifactName: UTECH-Desktop-${version}-${arch}.${ext}
+linux:
+  icon: build/icon.png
+  category: Office
+  synopsis: UTECH Desktop
+  description: UTECH Desktop client for local Workspaces
+  maintainer: UTECH
+  target:
+    - AppImage
+    - deb
+  artifactName: UTECH-Desktop-${version}-${arch}.${ext}

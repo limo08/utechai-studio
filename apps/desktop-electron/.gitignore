@@ -1,0 +1,4 @@
+node_modules/
+.bundle/
+release/
+config/default-service.generated.json

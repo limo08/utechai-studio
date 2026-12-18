@@ -2,6 +2,8 @@ import type { AgentStatus, BrowserBounds, BrowserOwner, BrowserPreviewFrame, Bro
 import { cloneQuestionAnswers } from './cloneQuestionAnswers'
 
 interface ElectronApi {
+  /** Optional shell-provided capability overrides (for example features this build does not ship). */
+  capabilities?: Partial<PlatformCapabilities>
   pluginUi: { relay(url: string): Promise<string> }
   compatibility: {
     state(): Promise<import('./types').DesktopCompatibilityState>
@@ -94,7 +96,7 @@ function api(): ElectronApi {
   return value
 }
 
-export const capabilities: PlatformCapabilities = {
+const defaultCapabilities: PlatformCapabilities = {
   isDesktop: true,
   localAgentControl: true,
   localSettings: true,
@@ -108,6 +110,11 @@ export const capabilities: PlatformCapabilities = {
   workspaceChanges: true,
   projectTerminal: true,
   desktopUpdates: true,
+}
+
+export const capabilities: PlatformCapabilities = {
+  ...defaultCapabilities,
+  ...((globalThis as any).__ASKAI_ELECTRON__?.capabilities ?? {}),
 }
 
 export const getSettings = () => api().settings.get()
