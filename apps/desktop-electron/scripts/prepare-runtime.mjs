@@ -47,7 +47,13 @@ async function installProductionModules() {
   }
   try {
     log('installing production runtime host dependencies with hoisted node_modules')
-    execFileSync(pnpm, args, { cwd: targetHostDir, stdio: 'inherit' })
+    execFileSync(pnpm, args, {
+      cwd: targetHostDir,
+      stdio: 'inherit',
+      // Windows cannot spawn .cmd wrappers (pnpm.cmd) with execFile unless a
+      // shell is used; Node >=18.20 throws EINVAL otherwise.
+      shell: process.platform === 'win32',
+    })
   } catch (error) {
     log(`pnpm hoisted install failed: ${error instanceof Error ? error.message : String(error)}`)
     const existingModules = join(hostDir, 'node_modules')

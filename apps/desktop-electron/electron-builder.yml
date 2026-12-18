@@ -17,7 +17,7 @@ extraResources:
 asar: true
 npmRebuild: false
 nodeGypRebuild: false
-artifactName: UTECH-Desktop-${version}-${os}-${arch}.${ext}
+artifactName: UTECH-Desktop-${version}.${ext}
 win:
   icon: build/icon.ico
   target:
@@ -33,7 +33,7 @@ nsis:
   createStartMenuShortcut: true
   shortcutName: UTECH Desktop
   deleteAppDataOnUninstall: false
-  artifactName: UTECH-Desktop-Setup-${version}-${arch}.${ext}
+  artifactName: UTECH-Desktop-${version}.${ext}
 mac:
   icon: build/icon.png
   category: public.app-category.productivity
@@ -47,7 +47,7 @@ mac:
   extendInfo:
     NSHighResolutionCapable: true
 dmg:
-  artifactName: UTECH-Desktop-${version}-${arch}.${ext}
+  artifactName: UTECH-Desktop-${version}.${ext}
 linux:
   icon: build/icon.png
   category: Office
@@ -57,4 +57,4 @@ linux:
   target:
     - AppImage
     - deb
-  artifactName: UTECH-Desktop-${version}-${arch}.${ext}
+  artifactName: UTECH-Desktop-${version}.${ext}
